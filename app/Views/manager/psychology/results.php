@@ -14,7 +14,13 @@
     <section class="manager-section-card mb-3">
         <div class="card-body">
             <label class="cbt-form-label" for="psychResultSchedule">Jadwal Psikologis</label>
-            <select class="form-select" id="psychResultSchedule"><option value="">Pilih Jadwal Psikologis</option></select>
+            <div class="d-flex flex-wrap gap-2 align-items-end">
+                <div class="flex-grow-1">
+                    <label class="cbt-form-label" for="psychResultSchedule">Jadwal Psikologis</label>
+                    <select class="form-select" id="psychResultSchedule"><option value="">Pilih Jadwal Psikologis</option></select>
+                </div>
+                <button class="btn btn-cbt-primary" type="button" id="psychFinalizeResults" disabled>Finalisasi Hasil</button>
+            </div>
             <div class="cbt-inline-feedback mt-2" id="psychResultFeedback" role="status" aria-live="polite"></div>
         </div>
     </section>
