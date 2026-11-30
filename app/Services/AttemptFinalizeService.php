@@ -87,7 +87,9 @@ class AttemptFinalizeService
             }
             if ($deadlineTs !== false && $nowTs > $deadlineTs) $reason = 'TIMEOUT';
 
-            $snapshot = (new AcademicScoringService())->snapshot($db, $attempt, true);
+            $snapshot = $attempt['psych_instrument_id'] !== null
+                ? (new PsychologyScoringService())->snapshot($db, $attempt, true)
+                : (new AcademicScoringService())->snapshot($db, $attempt, true);
             $finishAt = date('Y-m-d H:i:s');
 
             $db->table('attempt')->where('id', $attemptId)->update([
@@ -134,7 +136,9 @@ class AttemptFinalizeService
         if (($attempt['status'] ?? '') !== 'ACTIVE')
             throw new RuntimeException('Attempt sudah tidak aktif.');
 
-        $snapshot = (new AcademicScoringService())->snapshot($db, $attempt, true);
+        $snapshot = ($attempt['psych_instrument_id'] ?? null) !== null
+            ? (new PsychologyScoringService())->snapshot($db, $attempt, true)
+            : (new AcademicScoringService())->snapshot($db, $attempt, true);
         $finishAt = date('Y-m-d H:i:s');
 
         $db->table('attempt')->where('id', $attemptId)->update([
