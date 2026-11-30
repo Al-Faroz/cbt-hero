@@ -398,3 +398,15 @@ Temuan ini tidak langsung diubah menjadi penolakan semua mutation terlambat kare
 File yang diaudit: `app/Services/AnswerSyncService.php` (`withinAuthority()` dan `clientDate()`).
 
 Status: OPEN — perlu keputusan kebijakan dan pengujian manipulasi waktu. Jangan menganggap toleransi client timestamp sebagai proteksi anti-cheat.
+
+
+### 5D-27 — domain Ujian Psikologi belum tersedia pada runtime saat ini
+Pemeriksaan `app/Config/Routes.php` dan `AcademicAnswerService.php` menunjukkan route/API dan validator runtime yang tersedia saat ini masih berorientasi pada alur akademik; belum ada domain instrumen Psikologi tersendiri. Ini bukan alasan untuk menambah tipe Psikologi ke `AcademicAnswerService` atau memakai randomisasi akademik untuk instrumen.
+
+Tindak lanjut lintas-batch:
+- Batch 5F harus membangun domain Psikologi tersendiri dengan versioning instrumen, section, item, aturan scoring/norma, hasil, akses, dan laporan.
+- Fondasi lifecycle Attempt, jadwal, Preparation, client guard, fullscreen, monitoring, sync, dan finalisasi tetap digunakan bersama.
+- Urutan section objektif lalu isian dipertahankan; urutan instrumen tidak tunduk pada randomisasi akademik.
+- Rancangan baseline: `docs/CBT-HERO_BATCH_5F_PSIKOLOGI_DESIGN_BASELINE.md`.
+
+Status: PLANNED — belum ada implementasi runtime Psikologi dan belum ada acceptance Psikologi yang dijalankan.
