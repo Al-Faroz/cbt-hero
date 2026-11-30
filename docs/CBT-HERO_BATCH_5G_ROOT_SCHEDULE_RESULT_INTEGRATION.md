@@ -24,6 +24,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 - Official result pointer advances monotonically by Attempt ID within a root schedule/participant pair. A newer snapshot for the same Attempt replaces its pointer; a rescore or correction of an older Attempt cannot roll the pointer back from a newer Susulan Attempt.
 - Finalization/rescore idempotency is checked before terminal-state short-circuiting. A completed operation replays its ACK after later finalization; reusing the same key for a different action/payload still returns IDEMPOTENCY_CONFLICT. A new rescore after FINAL remains rejected.
 - Participant exam discovery suppresses RESUME for legacy/inconsistent ACTIVE Attempts when either the child or root Jadwal is already finalized; the server-side RESUME gate remains authoritative.
+- Participant finish response exposes immediate score only for Academic when `tampilkan_nilai_saat_selesai=1`. Psychology scores remain hidden from the participant finish response; authorized managers use the protected Psychology result workspace/export. This is a conservative privacy default and must be treated as a product policy, not an accidental equivalence with Academic.
 
 ## Acceptance
 
@@ -51,6 +52,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-20 | Retry a previously completed RESCORE request after the root Jadwal has since been finalized. | Return the original idempotent success without creating another snapshot; a new rescore key is rejected after FINAL. |
 | 5G-21 | Retry FINALIZE with the original key after FINAL, or reuse that key for a different operation/payload. | Same request returns idempotent success; key reuse with a different action/payload returns IDEMPOTENCY_CONFLICT. |
 | 5G-22 | Participant portal lists a legacy/inconsistent ACTIVE Attempt after its root Jadwal has been finalized. | Display DITUTUP / RESULT_FINAL with no RESUME action; server-side RESUME independently rejects the request. |
+| 5G-23 | Participant finishes Academic/Psychology Attempt with immediate result visibility configured. | Academic follows `tampilkan_nilai_saat_selesai`; Psychology score remains hidden from participant finish response and is available only in authorized manager result views. Verify this privacy policy before any future change. |
 
 ## Verification boundary
 
