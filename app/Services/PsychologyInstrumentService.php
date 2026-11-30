@@ -279,7 +279,9 @@ class PsychologyInstrumentService
         $revisionId = $this->positive($payload['psych_item_revision_id'] ?? null);
         $sequence = $this->positive($payload['sequence_no'] ?? null);
         $maxPoint = is_numeric($payload['max_point'] ?? null) ? (float) $payload['max_point'] : 1.0;
-        if ($sectionId < 1 || $itemId < 1 || $revisionId < 1 || $sequence < 1 || $maxPoint < 0)
+        $dimensionMap = $payload['dimension_map'] ?? [];
+        if ($sectionId < 1 || $itemId < 1 || $revisionId < 1 || $sequence < 1 || $maxPoint < 0
+            || !is_array($dimensionMap))
             return $this->error(422, 'VALIDATION_FAILED', 'Item, revisi, section, urutan, atau bobot maksimal tidak valid.');
         $db = Database::connect();
         $db->transBegin();
