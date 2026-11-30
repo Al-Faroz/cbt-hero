@@ -117,6 +117,8 @@ dapat mengambil jawaban yang hanya masih tersimpan di IndexedDB perangkat.
 | E23 | Biarkan Monitoring terbuka. | Refresh tidak overlap; interval melambat saat tab background. |
 | E24 | Cek Audit Log. | Token dan seluruh command kritis tercatat. |
 | E25 | Dua request bersamaan memakai Idempotency-Key dan payload command yang sama untuk Reset Akses/Tambah Waktu/Paksa Selesai. | Hanya satu operasi dieksekusi; request berikutnya menunggu hasil transaksi lalu menerima replay COMPLETED tanpa menggandakan efek. |
+| E26 | START/RESUME berhasil di server tetapi response hilang; token global berotasi sebelum client mengulang request dengan Idempotency-Key dan payload yang sama. | Server mengembalikan hasil operasi yang sudah COMPLETED tanpa menolak replay hanya karena token lama sudah berotasi; generation/client ownership tetap divalidasi pada RESUME. |
+| E27 | Dua request START/RESUME bersamaan memakai Idempotency-Key baru yang sama. | Satu operasi dibuat dan diselesaikan; request pesaing menunggu transaksi pertama, lalu menerima replay hasil yang sama. Tidak ada duplicate-key error atau Attempt ganda. |
 
 ## Status
 
