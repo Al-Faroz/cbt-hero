@@ -8,6 +8,7 @@ use Throwable;
 
 class PsychologyPreparationService
 {
+    private const CHUNK_SIZE = 100;
     public function status(int $jadwalId): array
     {
         $db = Database::connect();
@@ -95,8 +96,6 @@ class PsychologyPreparationService
                 ]);
             }
 
-            $version = (new PsychologyInstrumentService())->lockForPreparation($db, (int) $context['psych_instrument_version_id']);
-            $context['version_status'] = 'LOCKED';
             $targets = $this->targets($db, $context);
             if ($scope === 'SELECTED') {
                 $unknown = array_diff($selected, array_keys($targets));
@@ -104,8 +103,11 @@ class PsychologyPreparationService
                 $targets = array_intersect_key($targets, array_flip($selected));
             }
             if (!$targets) { $db->transRollback(); return $this->error(409, 'NO_TARGET', 'Belum ada peserta target untuk Preparation.'); }
+
+            $version = (new PsychologyInstrumentService())->lockForPreparation($db, (int) $context['psych_instrument_version_id']);
+            $context['version_status'] = 'LOCKED';
             $fingerprint = $this->scheduleFingerprint($context);
-            $processed = 0;
+            $queue = [];
             foreach ($targets as $pkId => $target) {
                 $existing = $db->table('prepared_assignment')
                     ->where('generated_for_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $pkId)
@@ -115,11 +117,16 @@ class PsychologyPreparationService
                 if ($existing !== null && $existing['status'] === 'READY'
                     && hash_equals((string) ($existing['fingerprint'] ?? ''), $expected) && !$force) continue;
                 if ($rebuildOnly && ($existing === null || !in_array($existing['status'], ['STALE', 'FAILED'], true))) continue;
+                $queue[] = [$pkId, $target, $expected, $existing];
+            }
+            $batch = array_slice($queue, 0, self::CHUNK_SIZE);
+            foreach ($batch as [$pkId, $target, $expected, $existing]) {
                 if ($existing !== null && $existing['used_at'] === null && $existing['status'] === 'READY')
                     $db->table('prepared_assignment')->where('id', (int) $existing['id'])->update(['status' => 'STALE']);
                 $this->buildAssignment($db, $context, $target, $expected, $version, $actor, $existing);
-                $processed++;
             }
+            $processed = count($batch);
+            $hasMore = count($queue) > $processed;
             $db->table('jadwal_operations')->where('idempotency_key', $idempotencyKey)->update([
                 'status' => 'COMPLETED', 'finished_at' => date('Y-m-d H:i:s'),
             ]);
@@ -127,12 +134,13 @@ class PsychologyPreparationService
                 $rebuildOnly ? 'REBUILD_PSYCHOLOGY_PREPARATION' : 'PREPARE_PSYCHOLOGY',
                 'MASTER_UJIAN', 'Preparation Psikologi Jadwal #' . $jadwalId . ': ' . $processed . ' assignment',
                 (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
-                'jadwal', $jadwalId, null, ['processed_count' => $processed, 'version_id' => (int) $version['id']]);
+                'jadwal', $jadwalId, null, ['processed_count' => $processed, 'has_more' => $hasMore, 'version_id' => (int) $version['id']]);
             if ($db->transStatus() === false || $db->transCommit() === false)
                 throw new RuntimeException('Commit Psychology Preparation failed.');
             $status = $this->status($jadwalId);
             if ($status['ok'] ?? false) {
                 $status['data']['processed_count'] = $processed;
+                $status['data']['has_more'] = $hasMore;
                 $status['data']['replayed'] = false;
             }
             return $status;
