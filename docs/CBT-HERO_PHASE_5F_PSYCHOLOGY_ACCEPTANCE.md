@@ -40,3 +40,4 @@ Scope: Psychology instrument authoring, immutable versions, Jadwal, Preparation,
 | P23 | Manager mengekspor hasil Psikologi. | CSV terpisah memuat skor mentah dan dimensi, memakai no-store, melindungi teks dari formula injection, dan setiap export dicatat pada audit log. |
 | P24 | Publish instrument dengan alokasi dimensi tidak valid. | Preflight menolak bobot yang tidak berjumlah 100%, dimensi yang tidak terdaftar pada versi tersebut, dan matrix yang menunjuk dimensi lintas versi. |
 | P25 | Psychology schedule muncul pada public Live Scoring. | Tidak boleh muncul; public Live Scoring tetap akademik saja karena hasil Psikologi bersifat sensitif dan hanya tersedia melalui manager authorization. |
+| P26 | Manager melihat ringkasan hasil Psikologi. | Halaman menampilkan statistik deskriptif total dan dimensi hanya dari hasil scoring COMPLETE; tidak menghasilkan norma, diagnosis, atau interpretasi klinis otomatis. |
