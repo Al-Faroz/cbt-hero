@@ -25,10 +25,18 @@ class RescoreService
                 $db->transRollback();
                 return $this->error(404, 'NOT_FOUND', 'Jadwal tidak ditemukan.');
             }
+            if ($jadwal['jenis_jadwal'] !== 'MAIN' || $jadwal['parent_jadwal_id'] !== null) {
+                $db->transRollback();
+                return $this->error(422, 'ROOT_SCHEDULE_REQUIRED', 'Rescore dilakukan dari Jadwal utama, bukan Jadwal Susulan.');
+            }
             if ($jadwal['results_finalized_at'] !== null) {
                 $db->transRollback();
                 return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal sudah FINAL dan tidak dapat di-rescore.');
             }
+            $db->query(
+                'SELECT id FROM jadwal WHERE parent_jadwal_id = ? FOR UPDATE',
+                [$jadwalId]
+            )->getResultArray();
 
             $operation = $ops->begin(
                 $db,
@@ -51,10 +59,12 @@ class RescoreService
                 ]];
             }
 
-            $attempts = $db->table('attempt')
-                ->where('jadwal_id', $jadwalId)
-                ->where('status', 'FINISHED')
-                ->orderBy('id', 'ASC')
+            $attempts = $db->table('attempt AS a')
+                ->select('a.*, j.psych_instrument_id AS attempt_psych_instrument_id')
+                ->join('jadwal AS j', 'j.id = a.jadwal_id')
+                ->where('a.root_jadwal_id', $jadwalId)
+                ->where('a.status', 'FINISHED')
+                ->orderBy('a.id', 'ASC')
                 ->get()
                 ->getResultArray();
 
@@ -63,8 +73,9 @@ class RescoreService
             $snapshots = new ResultSnapshotService();
             $count = 0;
             foreach ($attempts as $attempt) {
-                $attempt['psych_instrument_id'] = $jadwal['psych_instrument_id'];
-                $snapshot = $jadwal['psych_instrument_id'] !== null
+                $attempt['psych_instrument_id'] = $attempt['attempt_psych_instrument_id'] ?? $jadwal['psych_instrument_id'];
+                unset($attempt['attempt_psych_instrument_id']);
+                $snapshot = $attempt['psych_instrument_id'] !== null
                     ? $psychologyScoring->snapshot($db, $attempt, true)
                     : $academicScoring->snapshot($db, $attempt, true);
                 $snapshots->create($db, $attempt, $snapshot, false);

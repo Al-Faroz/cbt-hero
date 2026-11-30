@@ -1,0 +1,35 @@
+# CBT-HERO Batch 5G — Root Schedule Result Integration
+
+Status: **IMPLEMENTED IN SOURCE — NOT TESTED — NOT READY TO MERGE**
+
+## Scope
+
+Result aggregation and finalization follow the root/main Jadwal boundary. A root Jadwal includes its own Attempts and all Attempts created through its Susulan Jadwal children. This matches `attempt.root_jadwal_id` and `official_result_pointer.root_jadwal_id`.
+
+## Changes
+
+- Result finalization and rescore are initiated from a root MAIN Jadwal only; a child Susulan Jadwal cannot be finalized or rescored independently.
+- Active-attempt checks include all Attempts sharing the root Jadwal ID.
+- Finalization creates final snapshots for every FINISHED Attempt in the root group, including Susulan Attempts.
+- Scoring dispatch uses each Attempt's actual Jadwal domain/instrument.
+- The root Jadwal and its child Susulan Jadwal rows are locked during finalization. Child rows receive the root finalization timestamp/actor, preventing new Attempts through the existing AttemptStartService gate.
+- Repeated root finalization repairs child rows that were not marked final, without overwriting an existing child finalization timestamp.
+- Manual score correction checks both the Attempt's own Jadwal and its root Jadwal, so a finalized root cannot be changed through a Susulan response.
+- Psychology result list, pending-scoring queue, and CSV export accept root MAIN Jadwal IDs only; child Susulan IDs return NOT_FOUND.
+
+## Acceptance
+
+| ID | Scenario | Expected |
+|---|---|---|
+| 5G-01 | Finalize a root Jadwal while any root or Susulan Attempt is ACTIVE. | Reject; no result snapshots or finalization timestamps are committed. |
+| 5G-02 | Finalize root with FINISHED Attempts on root and one or more Susulan Jadwal. | Every FINISHED Attempt in the root group receives a FINAL snapshot and the official result pointer is updated. |
+| 5G-03 | Finalize root successfully. | Root and all child Susulan Jadwal are marked final; new Attempts on children are blocked. |
+| 5G-04 | Submit manual score correction for a Susulan response after root finalization. | Reject with RESULT_ALREADY_FINAL. |
+| 5G-05 | Call finalization or rescore directly with a child Susulan Jadwal ID. | Reject with ROOT_SCHEDULE_REQUIRED. |
+| 5G-06 | Rescore from root before finalization. | Recalculate all FINISHED Attempts in the root group, including Susulan, without finalizing them. |
+| 5G-07 | Repeat finalization after it is already complete. | Idempotent success; child schedules remain locked and existing child timestamps are preserved. |
+| 5G-08 | Request Psychology result list, pending queue, or export using a child Susulan ID. | Reject with NOT_FOUND; these aggregate views are addressed by the root MAIN Jadwal only. |
+
+## Verification boundary
+
+No PHP lint, database migration, concurrency test, API integration test, or end-to-end regression has been run in this batch. GitHub mergeability is not evidence of runtime correctness. Keep this PR in Draft until the planned comprehensive test phase.
