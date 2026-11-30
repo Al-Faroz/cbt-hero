@@ -217,8 +217,13 @@ class PsychologyInstrumentService
         unset($section);
         $version['sections'] = $sections;
         $version['dimensions'] = $db->table('psych_version_dimension AS vd')
-            ->select('d.*')->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
-            ->where('vd.psych_instrument_version_id', $versionId)->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
+            ->select('d.id, d.psych_instrument_id, '
+                . 'COALESCE(vd.dimension_code_snapshot, d.code) AS code, '
+                . 'COALESCE(vd.dimension_name_snapshot, d.name) AS name, '
+                . 'd.description, vd.sort_order', false)
+            ->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
+            ->where('vd.psych_instrument_version_id', $versionId)
+            ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
         $version['norms'] = $db->table('psych_version_norm')
             ->where('psych_instrument_version_id', $versionId)
             ->orderBy('sort_order', 'ASC')->get()->getResultArray();
