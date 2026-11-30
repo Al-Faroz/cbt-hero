@@ -135,7 +135,8 @@
             for (const item of section.items || []) {
                 const li = document.createElement('li');
                 li.textContent = item.stable_key + ' · ' + item.item_type + ' · revisi #' + item.psych_item_revision_id
-                    + ' · ' + (item.options || []).length + ' opsi';
+                    + ' · ' + (item.options || []).length + ' opsi'
+                    + ((item.dimension_map || []).length ? ' · dimensi ' + item.dimension_map.map(map => map.dimension_code + ' ' + map.weight_percent + '%').join(', ') : '');
                 list.append(li);
             }
             card.append(title, sub, list); wrapper.append(card);
