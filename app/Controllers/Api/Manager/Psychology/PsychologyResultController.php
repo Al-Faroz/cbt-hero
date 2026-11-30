@@ -12,6 +12,7 @@ class PsychologyResultController extends BaseController
 
     public function index(string $jadwalId)
     {
+        $this->response->setHeader('Cache-Control', 'no-store, private');
         return $this->respond((new PsychologyResultService())->index((int) $jadwalId, $this->actor()));
     }
 
