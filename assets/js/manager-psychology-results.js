@@ -29,9 +29,9 @@
     };
     const loadSchedules = async () => {
         const options = await api(jadwalApi + '/options');
-        const rows = (options.jadwal || []).filter(item => item.psych_instrument_name);
+        const rows = options.psychology_schedules || [];
         $('psychResultSchedule').replaceChildren(new Option('Pilih Jadwal Psikologis', ''),
-            ...rows.map(item => new Option(item.kegiatan_nama + ' · ' + item.psych_instrument_name
+            ...rows.map(item => new Option(item.kegiatan_nama + ' · ' + item.psych_instrument_name + ' · ' + item.psych_version_label
                 + ' · ' + item.mulai_at, item.id)));
     };
     const loadResults = async () => {
