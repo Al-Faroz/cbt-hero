@@ -17,7 +17,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 - Susulan creation, structural updates, and BUKA/TAHAN access changes lock/check the root schedule and reject after root finalization; child operations use the same root-then-child order as finalization to reduce deadlock risk.
 - Participant START also locks/checks the root schedule before the child Jadwal, so a stale/missing child finalization timestamp cannot reopen a Susulan under a finalized root.
 - Participant exam discovery also reads root finalization state, so the portal displays a finalized Susulan as closed even if a legacy/stale child timestamp is missing.
-- Durable Answer Sync ledger stores a canonical payload fingerprint (including answer content and flag state); reusing a mutation ID with altered content is rejected as IDEMPOTENCY_CONFLICT, while identical ACK replay remains valid after deadline.
+- Durable Answer Sync ledger stores a canonical payload fingerprint (including answer content and flag state); reusing a mutation ID with altered content is rejected as IDEMPOTENCY_CONFLICT, while identical ACK replay remains valid after deadline. Existing installations receive the fingerprint column through the separate one-time `CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql`; legacy rows remain NULL and fail closed for unverifiable replay.
 - Manual score correction checks both the Attempt's own Jadwal and its root Jadwal, so a finalized root cannot be changed through a Susulan response. It locks root → child → response/Attempt to serialize against concurrent finalization.
 - Psychology result list, pending-scoring queue, and CSV export accept root MAIN Jadwal IDs only; child Susulan IDs return NOT_FOUND.
 - Psychology manager API routes register the `master.exam.manage` role filter before use, so authentication alone is not sufficient to read sensitive Psychology results or operate instruments.
@@ -44,6 +44,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-15 | Rescore or correct an older Attempt after a participant has a newer Susulan Attempt. | Keep official_result_pointer on the newer Attempt; update pointer only for a newer Attempt or a newer snapshot of the same Attempt. |
 | 5G-16 | Participant portal discovers a Susulan whose root is FINAL but child finalization timestamp is missing/stale. | Display the Susulan as closed; server START remains independently guarded. |
 | 5G-17 | An authenticated manager without `master.exam.manage` calls Psychology instrument/result APIs. | Reject at the route role filter; only authorized exam managers can access Psychology data/APIs. |
+| 5G-18 | Upgrade an existing Answer Sync ledger created by the earlier Phase 6D migration. | Apply the separate payload-hash ALTER once; existing rows remain NULL and cannot receive an unverifiable duplicate ACK, while new mutations are fingerprinted. |
 
 ## Verification boundary
 
