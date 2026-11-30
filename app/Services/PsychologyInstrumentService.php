@@ -205,6 +205,13 @@ class PsychologyInstrumentService
                     ->join('psych_dimension AS d', 'd.id = im.psych_dimension_id')
                     ->where('im.psych_version_item_id', (int) $versionItem['id'])
                     ->get()->getResultArray();
+                $versionItem['revision_history'] = $db->table('psych_item_revision')
+                    ->select('id, revision_no, change_kind, change_note, created_at, created_by')
+                    ->where('psych_item_id', (int) $versionItem['psych_item_id'])
+                    ->orderBy('revision_no', 'DESC')->get()->getResultArray();
+                $versionItem['current_revision_no'] = (int) $db->table('psych_item_revision')
+                    ->select('revision_no')->where('id', (int) $versionItem['psych_item_revision_id'])
+                    ->get()->getRowArray()['revision_no'];
                 $versionItem['scoring_matrix'] = $db->table('psych_scoring_matrix AS sm')
                     ->select('sm.psych_option_id, o.option_key, sm.psych_dimension_id, d.code AS dimension_code, sm.response_role, sm.points')
                     ->join('psych_option AS o', 'o.id = sm.psych_option_id')
