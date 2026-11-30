@@ -385,3 +385,16 @@ Perbaikan: event server-resumed membatalkan retry timer lama, mengembalikan back
 File: assets/js/exam-sync.js  
 Commit: c8d5f9e09c63c9a4892e823480c8d6f894644e87.  
 Acceptance E62 ditambahkan; belum diuji dengan pause/resume dan queue retry fixture.
+
+
+### 5D-26 — bukti waktu mutation offline belum dapat dianggap tepercaya
+Audit Answer Sync menemukan bahwa `withinAuthority()` menerima mutation setelah deadline berdasarkan `answered_at_client` dan `client_elapsed_ms` yang dikirim browser. Batas durasi dan toleransi lima detik membatasi nilai yang tidak masuk akal, tetapi kedua field tetap dapat dimodifikasi oleh client; keduanya bukan bukti kriptografis bahwa jawaban benar-benar dibuat sebelum deadline.
+
+Temuan ini tidak langsung diubah menjadi penolakan semua mutation terlambat karena akan merusak kebutuhan recovery jawaban offline yang sah. Sebelum penutupan Phase 6, kebijakan harus membedakan:
+- mutation yang diterima server sebelum deadline;
+- mutation yang sudah berada di antrean lokal sebelum deadline tetapi baru terkirim setelah koneksi pulih;
+- klaim waktu client yang tidak dapat diverifikasi.
+
+File yang diaudit: `app/Services/AnswerSyncService.php` (`withinAuthority()` dan `clientDate()`).
+
+Status: OPEN — perlu keputusan kebijakan dan pengujian manipulasi waktu. Jangan menganggap toleransi client timestamp sebagai proteksi anti-cheat.
