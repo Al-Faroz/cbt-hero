@@ -34,3 +34,5 @@ Scope: Psychology instrument authoring, immutable versions, Jadwal, Preparation,
 - Reverse-scoring points are explicitly represented in the configured scoring matrix; no generic reverse formula is assumed without instrument-specific scale rules.
 - Norm rows are versioned but are not automatically applied without an explicit compatible norm-group selection.
 - Fine-grained result permissions beyond the current `master.exam.manage` boundary remain a security-policy decision to finalize before production.
+
+| P22 | Item revision berisi token gambar lokal atau Audio/Video Google Drive. | Media diikat ke psych_item_revision_media, divalidasi ACTIVE/provider, ikut frozen assignment media manifest, dan tidak terhapus oleh cleanup asset akademik. |
