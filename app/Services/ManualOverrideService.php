@@ -31,6 +31,40 @@ class ManualOverrideService
         $db->transBegin();
 
         try {
+            // Serialize manual scoring against root finalization. Lock root first,
+            // then the child schedule, before locking the response/Attempt rows.
+            $link = $db->query(
+                'SELECT a.root_jadwal_id, a.jadwal_id FROM attempt_response ar '
+                . 'JOIN attempt a ON a.id = ar.attempt_id WHERE ar.id = ?',
+                [$responseId]
+            )->getRowArray();
+            if ($link === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Jawaban peserta tidak ditemukan.');
+            }
+            $rootSchedule = $db->query(
+                'SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE',
+                [(int) $link['root_jadwal_id']]
+            )->getRowArray();
+            if ($rootSchedule === null) {
+                $db->transRollback();
+                return $this->error(409, 'STATE_CONFLICT', 'Jadwal utama Attempt tidak tersedia.');
+            }
+            if ($rootSchedule['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal sudah FINAL dan tidak dapat dikoreksi.');
+            }
+            if ((int) $link['jadwal_id'] !== (int) $link['root_jadwal_id']) {
+                $childSchedule = $db->query(
+                    'SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE',
+                    [(int) $link['jadwal_id']]
+                )->getRowArray();
+                if ($childSchedule === null || $childSchedule['results_finalized_at'] !== null) {
+                    $db->transRollback();
+                    return $this->error(423, 'RESULT_ALREADY_FINAL', 'Jadwal Susulan sudah FINAL dan tidak dapat dikoreksi.');
+                }
+            }
+
             $row = $db->query(
                 "SELECT ar.*, a.jadwal_id, a.root_jadwal_id, a.peserta_kegiatan_id, a.prepared_assignment_id, "
                 . "a.status AS attempt_status, COALESCE(root_j.results_finalized_at, j.results_finalized_at) AS results_finalized_at, j.psych_instrument_id, "
