@@ -75,6 +75,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-36 | A root Psychology Jadwal has a Susulan Attempt with a different instrument version/domain due to inconsistent legacy or manually changed data; open results, export, detail, rescore, or finalization. | Mismatched rows are visibly flagged and excluded from descriptive statistics; export/detail are blocked; pending scoring is scoped to the root version; rescore/finalization fail closed before snapshots or finalization timestamps are committed. |
 | 5G-37 | A root Psychology results list contains an Attempt snapshot whose schedule uses a different instrument version. | The row remains visible for investigation but its score is hidden and its status is `VERSION_MISMATCH`; it is excluded from statistics and cannot open detail/export. |
 | 5G-38 | Open Psychology result page and pending-scoring queue, including a queue belonging to a FINAL schedule. | Manager page and APIs send private no-store cache policy; access to pending queue is audit-logged whether open or already FINAL. |
+| 5G-39 | Correct a manual-scoring response belonging to a Susulan Attempt whose domain/instrument/version differs from the root Jadwal. | The correction is rejected after root→child locks and before response, adjustment log, or result snapshot writes. |
 
 ## Verification boundary
 
