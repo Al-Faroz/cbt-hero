@@ -378,6 +378,9 @@ class PsychologyInstrumentService
                 ]);
                 $optionIds[$key] = (int) $db->insertID();
             }
+            (new QuestionMediaService())->attachPsychology($db, $revisionId, [
+                'content_html' => $content, 'options' => $options,
+            ], $actor);
             foreach ($scoreMap as $score) {
                 if (!is_array($score)) throw new RuntimeException('Scoring matrix format invalid.');
                 $optionKey = $this->scalar($score['option_key'] ?? '');
@@ -480,6 +483,9 @@ class PsychologyInstrumentService
                 ]);
                 $optionIds[$key] = (int) $db->insertID();
             }
+            (new QuestionMediaService())->attachPsychology($db, $revisionId, [
+                'content_html' => $content, 'options' => $options,
+            ], $actor);
             foreach ($scoreMap as $score) {
                 if (!is_array($score)) throw new RuntimeException('Scoring matrix format invalid.');
                 $key = $this->scalar($score['option_key'] ?? '');
