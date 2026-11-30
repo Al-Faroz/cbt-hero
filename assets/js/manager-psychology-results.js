@@ -27,6 +27,10 @@
     const cell = value => {
         const td = document.createElement('td'); td.textContent = value == null || value === '' ? '-' : String(value); return td;
     };
+    const htmlToText = value => {
+        const parsed = new DOMParser().parseFromString(String(value || ''), 'text/html');
+        return (parsed.body.textContent || '').replace(/\\s+/g, ' ').trim();
+    };
     const loadSchedules = async () => {
         const options = await api(jadwalApi + '/options');
         const rows = options.psychology_schedules || [];
@@ -101,7 +105,7 @@
             const title = document.createElement('div'); title.className = 'fw-semibold';
             title.textContent = item.nomor_peserta_snapshot + ' · ' + item.nama_snapshot + ' · Item ' + item.sequence_no;
             const question = document.createElement('div'); question.className = 'mt-2';
-            question.textContent = item.content_html || '';
+            question.textContent = htmlToText(item.content_html);
             const answer = document.createElement('div'); answer.className = 'small text-secondary mt-2';
             const value = item.answer?.text ?? item.answer?.selected ?? '';
             answer.textContent = 'Jawaban: ' + (Array.isArray(value) ? value.join(', ') : String(value || '(kosong)'));
