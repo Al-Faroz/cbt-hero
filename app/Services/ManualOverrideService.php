@@ -56,7 +56,7 @@ class ManualOverrideService
             }
             if ((int) $link['jadwal_id'] !== (int) $link['root_jadwal_id']) {
                 $childSchedule = $db->query(
-                    'SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE',
+                    'SELECT id, results_finalized_at, psych_instrument_id, psych_instrument_version_id FROM jadwal WHERE id = ? FOR UPDATE',
                     [(int) $link['jadwal_id']]
                 )->getRowArray();
                 if ($childSchedule === null || $childSchedule['results_finalized_at'] !== null) {
