@@ -25,10 +25,6 @@ class RescoreService
                 $db->transRollback();
                 return $this->error(404, 'NOT_FOUND', 'Jadwal tidak ditemukan.');
             }
-            if ($jadwal['psych_instrument_id'] !== null) {
-                $db->transRollback();
-                return $this->error(422, 'VALIDATION_FAILED', 'Rescore akademik hanya berlaku untuk Jadwal akademik.');
-            }
             if ($jadwal['results_finalized_at'] !== null) {
                 $db->transRollback();
                 return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal sudah FINAL dan tidak dapat di-rescore.');
@@ -62,11 +58,14 @@ class RescoreService
                 ->get()
                 ->getResultArray();
 
-            $scoring = new AcademicScoringService();
+            $academicScoring = new AcademicScoringService();
+            $psychologyScoring = new PsychologyScoringService();
             $snapshots = new ResultSnapshotService();
             $count = 0;
             foreach ($attempts as $attempt) {
-                $snapshot = $scoring->snapshot($db, $attempt, true);
+                $snapshot = $jadwal['psych_instrument_id'] !== null
+                    ? $psychologyScoring->snapshot($db, $attempt, true)
+                    : $academicScoring->snapshot($db, $attempt, true);
                 $snapshots->create($db, $attempt, $snapshot, false);
                 $count++;
             }
