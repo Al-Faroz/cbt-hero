@@ -57,7 +57,7 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 2. Nama/kode dimensi Psikologi dibaca melalui master `psych_dimension`; perlu dipastikan identitas/label dimensi tidak dapat diubah setelah suatu versi instrumen dipublikasikan, atau label perlu disalin ke snapshot versi.
 3. Hasil Psikologi saat ini tidak ditampilkan ke peserta pada halaman selesai; hanya manager yang memiliki permission dapat melihat hasil. Perlakuan ini adalah default privasi saat ini.
 4. Rekap Akademik dan hasil Psikologi memang dua ruang laporan terpisah; belum ada agregasi lintas-domain dan tidak boleh mencampur skor Psikologi ke rata-rata nilai akademik.
-5. Acceptance 5G-25 sampai 5G-27 memverifikasi pemisahan revisi pada analisis item, Live Scoring, dan workspace Penilaian.\n6. Riwayat koreksi tersimpan pada `score_adjustment_log` dan audit log, tetapi belum ada tampilan khusus riwayat per response pada workspace Penilaian; ini masih perlu diputuskan/diimplementasikan.\n7. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test.
+5. Acceptance 5G-25 sampai 5G-27 memverifikasi pemisahan revisi pada analisis item, Live Scoring, dan workspace Penilaian.\n6. Riwayat koreksi kini tersedia per response pada workspace Penilaian melalui endpoint terlindungi; data menampilkan nilai lama/baru, alasan, waktu, dan ID manager. Nama manager belum ditampilkan, hanya ID.\n7. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test.
 
 ## Acceptance tambahan
 
