@@ -81,13 +81,19 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 
 **Perbaikan:** discovery kini memanggil readiness gate yang sama dengan START melalui `PreparationService::readyAssignmentForStart()`, termasuk dispatch ke Psychology Preparation. Assignment stale tidak lagi ditampilkan sebagai siap dimulai. Acceptance 5G-34 ditambahkan.
 
+### R10 — Media pada opsi instrumen Psikologi belum praktis dari builder
+
+**Temuan:** layanan attachment media Psikologi sudah menerima token media pada konten pertanyaan maupun opsi, dan Preparation sudah memasukkan referensi media revisi Psikologi ke manifest assignment. Namun UI builder hanya menyediakan tombol upload yang menyisipkan token ke konten pertanyaan; pengguna belum mendapat cara praktis untuk mengarahkan upload ke opsi tertentu.
+
+**Perbaikan:** builder kini menyediakan target `option_key`. Jika diisi, upload memvalidasi bahwa tepat satu opsi pada JSON opsi cocok, lalu menyisipkan token ke `content_html` opsi tersebut. Jika kosong, perilaku lama menyisipkan ke konten pertanyaan. Acceptance 5G-35 ditambahkan. Ini melengkapi jalur input; verifikasi tampilan aktual pada renderer tetap bagian dari uji browser/mobile menyeluruh.
+
 ## Batasan / tindak lanjut
 
 1. Statistik Psikologi saat ini statistik deskriptif skor mentah, bukan norma, diagnosis, atau interpretasi klinis.
 2. Label dimensi Psikologi sudah dibekukan pada `psych_version_dimension` saat versi instrumen disimpan dan disalin ke `psych_dimension_result` saat snapshot hasil dibuat. Migration Phase 5G melakukan backfill best-effort untuk data lama; untuk hasil lama, label historis sebelum migration tidak dapat dipulihkan bila sebelumnya sudah berubah.
 3. Hasil Psikologi saat ini tidak ditampilkan ke peserta pada halaman selesai; hanya manager yang memiliki permission dapat melihat hasil. Perlakuan ini adalah default privasi saat ini.
 4. Rekap Akademik dan hasil Psikologi memang dua ruang laporan terpisah; belum ada agregasi lintas-domain dan tidak boleh mencampur skor Psikologi ke rata-rata nilai akademik.
-5. Acceptance 5G-25 sampai 5G-31 memverifikasi pemisahan revisi pada analisis item, Live Scoring, dan workspace Penilaian.\n6. Riwayat koreksi kini tersedia per response pada workspace Penilaian melalui endpoint terlindungi; data menampilkan nilai lama/baru, alasan, waktu, dan ID manager. Nama manager belum ditampilkan, hanya ID.\n7. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test. Migration `CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql` serta `CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql` wajib diterapkan sesuai urutan dokumentasi sebelum deployment.
+5. Acceptance 5G-25 sampai 5G-31 memverifikasi pemisahan revisi pada analisis item, Live Scoring, dan workspace Penilaian.\n6. Media opsi Psikologi kini dapat diunggah melalui target `option_key`; tampilan token/media di browser dan mobile tetap harus diverifikasi pada tahap pengujian.\n7. Riwayat koreksi kini tersedia per response pada workspace Penilaian melalui endpoint terlindungi; data menampilkan nilai lama/baru, alasan, waktu, dan ID manager. Nama manager belum ditampilkan, hanya ID.\n8. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test. Migration `CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql` serta `CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql` wajib diterapkan sesuai urutan dokumentasi sebelum deployment.
 
 ## Acceptance tambahan
 
@@ -95,5 +101,6 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 - 5G-32: perubahan operasional BUKA/TAHAN tidak mengubah fingerprint Prepared Assignment Akademik maupun Psikologi; START tetap tunduk pada access state terbaru.
 - 5G-33: perubahan `tampilkan_nilai_saat_selesai` tidak mengubah fingerprint Prepared Assignment Akademik; respons selesai mengikuti pengaturan Jadwal terbaru.
 - 5G-34: portal peserta memakai pemeriksaan fingerprint Preparation yang sama dengan server START sehingga assignment stale tidak ditampilkan siap dimulai.
+- 5G-35: media upload Psychology builder dapat diarahkan ke opsi melalui `option_key`; media direferensikan pada revisi item dan Prepared Assignment manifest.
 
 **Jangan merge/deploy sebelum tahap pengujian menyeluruh.**
