@@ -265,6 +265,8 @@
                     $('psychItemOrder').value = String(item.sequence_no);
                     $('psychItemMaxPoint').value = String(item.max_point);
                     $('psychItemContent').value = item.content_html;
+                    $('psychItemReverseScoring').value = String(Number(item.reverse_scoring || 0));
+                    $('psychRevisionNote').value = '';
                     $('psychItemOptions').value = JSON.stringify((item.options || []).map(option => ({option_key:option.option_key,content_html:option.content_html})));
                     $('psychItemScoreMap').value = JSON.stringify((item.scoring_matrix || []).map(row => ({option_key:row.option_key,dimension_id:Number(row.psych_dimension_id),points:Number(row.points),response_role:row.response_role})));
                     $('psychItemDimensionMap').value = JSON.stringify((item.dimension_map || []).map(row => ({dimension_id:Number(row.psych_dimension_id),weight_percent:Number(row.weight_percent)})));
@@ -443,14 +445,15 @@
                 item_type: $('psychItemType').value.trim(), content_html: $('psychItemContent').value,
                 sequence_no: Number($('psychItemOrder').value), max_point: Number($('psychItemMaxPoint').value),
                 options, score_map, dimension_map: dimensionMap,
-                reverse_scoring: $('psychItemReverseScoring')?.value === '1',
-                change_note: $('psychRevisionNote')?.value.trim() || '',
+                reverse_scoring: $('psychItemReverseScoring').value === '1',
+                change_note: $('psychRevisionNote').value.trim(),
             };
             const data = editing
                 ? await api(base + '/versions/' + versionId + '/items/revise', 'PUT', payload)
                 : await api(base + '/versions/' + versionId + '/items/create', 'POST', payload);
             await selectVersion(versionId);
             $('psychItemKey').value = ''; $('psychItemContent').value = '';
+            $('psychItemReverseScoring').value = '0'; $('psychRevisionNote').value = '';
             feedback(editing
                 ? 'Revisi item #' + data.psych_item_revision_id + ' tersimpan; revisi sebelumnya tetap ada.'
                 : 'Item #' + data.psych_item_id + ' berhasil ditambahkan.');
