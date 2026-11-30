@@ -10,7 +10,7 @@ Status: **RUNTIME SOURCE IMPLEMENTED IN PARTS — NOT TESTED**
 - Added immutable `psych_instrument_version` records and version-bound `psych_section`, `psych_version_item`, `psych_version_dimension`, and `psych_version_norm`.
 - Added schedule and prepared-assignment references to the exact instrument version.
 - Manager API/page supports create instrument, create version, configure sections, dimensions, items/revisions, per-item dimension allocation, norms, preflight and publish.
-- Version fingerprint covers section order, item/revision mappings, dimensions and norms.
+- Version fingerprint covers section order, item/revision mappings, per-item dimension allocations, revision media references, dimensions and norms.
 - READY versions are immutable; first Preparation locks the version. Subsequent changes require a new version.
 - The manager instrument page exposes the current authoring workflow. Objective sections support SINGLE_CHOICE/MULTIPLE_CHOICE; written sections support TEXT.
 
