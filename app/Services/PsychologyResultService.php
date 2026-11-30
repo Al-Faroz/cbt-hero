@@ -50,8 +50,11 @@ class PsychologyResultService
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->where('j.id', $jadwalId)->get()->getRowArray();
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
-        if ($schedule['results_finalized_at'] !== null)
-            return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal sudah FINAL dan tidak dapat dikoreksi.');
+        if ($schedule['results_finalized_at'] !== null) {
+            return ['ok' => true, 'status' => 200, 'data' => [
+                'schedule' => $schedule, 'pending_count' => 0, 'items' => [], 'finalized' => true,
+            ]];
+        }
 
         $rows = $db->table('attempt_response AS ar')
             ->select('ar.id AS response_id, ar.answer_payload, ar.auto_score, ar.manual_score, ar.effective_score, '
