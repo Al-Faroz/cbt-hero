@@ -48,7 +48,7 @@ class PsychologyScoringService
             ];
         }
 
-        $items = []; $total = 0.0; $complete = true; $writtenCount = 0; $writtenPending = 0;
+        $items = []; $total = 0.0; $complete = true; $writtenCount = 0; $writtenPending = 0; $manualPending = 0;
         foreach ($rows as $row) {
             $meta = json_decode((string) ($row['metadata_json'] ?? ''), true);
             $meta = is_array($meta) ? $meta : [];
@@ -65,7 +65,7 @@ class PsychologyScoringService
                 } else {
                     $score = $row['effective_score'] !== null ? (float) $row['effective_score'] : null;
                     if ($score === null) {
-                        $complete = false; $writtenPending++;
+                        $complete = false; $writtenPending++; $manualPending++;
                         $state = 'PENDING_MANUAL';
                     } else {
                         $raw = $score; $total += $score;
@@ -84,7 +84,7 @@ class PsychologyScoringService
                         $raw = 0.0;
                         $state = 'AUTO_ZERO';
                     } elseif ($row['effective_score'] === null) {
-                        $complete = false; $writtenPending++;
+                        $complete = false; $manualPending++;
                         $state = 'PENDING_MANUAL';
                     } else {
                         $raw = (float) $row['effective_score'];
@@ -130,6 +130,7 @@ class PsychologyScoringService
             'total_raw_score' => $complete ? $total : null,
             'written_item_count' => $writtenCount,
             'written_pending_count' => $writtenPending,
+            'manual_pending_count' => $manualPending,
             'norm_status' => 'NOT_APPLIED',
             'dimensions' => $dimensionResults,
         ];
