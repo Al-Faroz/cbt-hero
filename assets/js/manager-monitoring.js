@@ -120,7 +120,7 @@
 
     const scheduleLabel = item => {
         const suffix = item.jenis_jadwal === 'SUSULAN' ? ' · Susulan' : '';
-        return item.kegiatan_nama + ' · ' + item.nama_mapel + ' · Tingkat ' + item.tingkat + suffix;
+        return item.kegiatan_nama + ' · ' + (item.psych_instrument_name || item.nama_mapel || item.nama_bank || 'Ujian') + (item.psych_instrument_name ? ' · Psikologi' : ' · Tingkat ' + item.tingkat) + suffix;
     };
 
     const populateOptions = data => {
