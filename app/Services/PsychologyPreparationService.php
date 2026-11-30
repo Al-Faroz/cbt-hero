@@ -165,11 +165,16 @@ class PsychologyPreparationService
             $target = $targetRow;
         }
         $fingerprint = $this->participantFingerprint($this->scheduleFingerprint($context), $target);
-        return $db->table('prepared_assignment')
+        $assignment = $db->table('prepared_assignment')
             ->where('generated_for_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $pesertaKegiatanId)
             ->where('psych_instrument_version_id', (int) $context['psych_instrument_version_id'])
             ->where('fingerprint', $fingerprint)->where('status', 'READY')
             ->orderBy('assignment_seq', 'DESC')->get()->getRowArray();
+        if ($assignment !== null) {
+            $assignment['target_mode'] = (string) ($target['target_mode'] ?? 'MAIN');
+            $assignment['supersede_attempt_id'] = $target['supersede_attempt_id'] ?? null;
+        }
+        return $assignment;
     }
 
     public function assignments(int $jadwalId): array
