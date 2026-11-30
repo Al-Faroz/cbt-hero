@@ -133,7 +133,6 @@ class ParticipantExamDiscoveryService
 
         $targetCounts = $this->targetCounts($scheduleIds);
         $attempts = $this->latestAttempts($participantId, $scheduleIds);
-        $readyAssignments = $this->readyAssignments($rows);
         $activeAttempt = $this->activeAttempt($participantId);
 
         $items = [];
@@ -180,7 +179,6 @@ class ParticipantExamDiscoveryService
             }
 
             $participantActivityId = (int) $row['peserta_kegiatan_id'];
-            $assignmentKey = $scheduleId . ':' . $participantActivityId;
             $attempt = $attempts[$scheduleId] ?? null;
             $attemptStatus = strtoupper((string) ($attempt['status'] ?? ''));
             $scheduleDate = substr((string) $row['mulai_at'], 0, 10);
@@ -191,7 +189,10 @@ class ParticipantExamDiscoveryService
                 continue;
             }
 
-            $preparedReady = isset($readyAssignments[$assignmentKey]);
+            // Use the same fingerprint-aware readiness gate as START.
+            // A stale READY row must not be advertised as startable in the portal.
+            $preparedReady = in_array($attemptStatus, ['ACTIVE', 'FINISHED', 'SUPERSEDED'], true)
+                || (new PreparationService())->readyAssignmentForStart($scheduleId, $participantActivityId) !== null;
             $orderBlocker = (new JadwalOrderService())->blockerForStart(
                 $db,
                 $row,
@@ -344,44 +345,6 @@ class ParticipantExamDiscoveryService
             if (! isset($result[$scheduleId])) {
                 $result[$scheduleId] = $row;
             }
-        }
-
-        return $result;
-    }
-
-    private function readyAssignments(array $rows): array
-    {
-        $scheduleIds = [];
-        $membershipIds = [];
-
-        foreach ($rows as $row) {
-            $scheduleIds[] = (int) $row['jadwal_id'];
-            $membershipIds[] = (int) $row['peserta_kegiatan_id'];
-        }
-
-        $assignments = db_connect()
-            ->table('prepared_assignment')
-            ->select('generated_for_jadwal_id, peserta_kegiatan_id')
-            ->where('status', 'READY')
-            ->whereIn(
-                'generated_for_jadwal_id',
-                array_values(array_unique($scheduleIds))
-            )
-            ->whereIn(
-                'peserta_kegiatan_id',
-                array_values(array_unique($membershipIds))
-            )
-            ->get()
-            ->getResultArray();
-
-        $result = [];
-
-        foreach ($assignments as $assignment) {
-            $key = (int) $assignment['generated_for_jadwal_id']
-                . ':'
-                . (int) $assignment['peserta_kegiatan_id'];
-
-            $result[$key] = true;
         }
 
         return $result;
