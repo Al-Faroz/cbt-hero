@@ -145,6 +145,11 @@
                                 </div>
                                 <label class="cbt-form-label mt-2" for="psychItemContent">Konten Item (HTML)</label>
                                 <textarea class="form-control mb-2" id="psychItemContent" rows="3" required></textarea>
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                    <input class="form-control form-control-sm" type="file" id="psychItemMedia" accept="image/jpeg,image/png,image/webp" style="max-width:320px">
+                                    <button class="btn btn-outline-secondary btn-sm" type="button" id="psychUploadMedia">Unggah & Sisipkan Gambar</button>
+                                    <span class="small text-secondary" id="psychMediaFeedback">JPG/PNG/WebP maks. 10 MB. Audio/Video gunakan URL Google Drive HTTPS.</span>
+                                </div>
                                 <div class="row g-2">
                                     <div class="col-lg-6">
                                         <label class="cbt-form-label" for="psychItemOptions">Opsi Respons (JSON array)</label>
