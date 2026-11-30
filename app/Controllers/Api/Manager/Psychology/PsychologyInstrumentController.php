@@ -50,6 +50,11 @@ class PsychologyInstrumentController extends BaseController
         return $this->respondData((new PsychologyInstrumentService())->createItem((int) $versionId, $this->payload(), $this->actor()));
     }
 
+    public function reviseItem(string $versionId)
+    {
+        return $this->respondData((new PsychologyInstrumentService())->reviseItem((int) $versionId, $this->payload(), $this->actor()));
+    }
+
     public function createDimension(string $versionId)
     {
         return $this->respondData((new PsychologyInstrumentService())->createDimension((int) $versionId, $this->payload()));
