@@ -15,6 +15,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 - The root Jadwal and its child Susulan Jadwal rows are locked during finalization. Child rows receive the root finalization timestamp/actor, preventing new Attempts through the existing AttemptStartService gate.
 - Repeated root finalization repairs child rows that were not marked final, without overwriting an existing child finalization timestamp.
 - Manual score correction checks both the Attempt's own Jadwal and its root Jadwal, so a finalized root cannot be changed through a Susulan response.
+- Psychology result list, pending-scoring queue, and CSV export accept root MAIN Jadwal IDs only; child Susulan IDs return NOT_FOUND.
 
 ## Acceptance
 
@@ -27,6 +28,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-05 | Call finalization or rescore directly with a child Susulan Jadwal ID. | Reject with ROOT_SCHEDULE_REQUIRED. |
 | 5G-06 | Rescore from root before finalization. | Recalculate all FINISHED Attempts in the root group, including Susulan, without finalizing them. |
 | 5G-07 | Repeat finalization after it is already complete. | Idempotent success; child schedules remain locked and existing child timestamps are preserved. |
+| 5G-08 | Request Psychology result list, pending queue, or export using a child Susulan ID. | Reject with NOT_FOUND; these aggregate views are addressed by the root MAIN Jadwal only. |
 
 ## Verification boundary
 
