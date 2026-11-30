@@ -299,6 +299,7 @@ $routes->group(
         $routes->get('psychology/versions/(:num)/preflight', $psychology . 'preflight/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/publish', $psychology . 'publish/$1', $examFilter);
         $routes->get('psychology/jadwal/(:num)/results', 'Api\\Manager\\Psychology\\PsychologyResultController::index/$1', $examFilter);
+        $routes->get('psychology/jadwal/(:num)/pending-scoring', 'Api\\Manager\\Psychology\\PsychologyResultController::pendingScoring/$1', $examFilter);
         $routes->get('psychology/results/(:num)', 'Api\\Manager\\Psychology\\PsychologyResultController::detail/$1', $examFilter);
 
         $kegiatan = 'Api\\Manager\\Exam\\KegiatanController::';
