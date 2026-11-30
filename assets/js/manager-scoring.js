@@ -95,6 +95,9 @@
         return JSON.stringify(payload);
     };
 
+    const escHtml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
+
     const cell = (text, className = '') => {
         const td = document.createElement('td');
         if (className) td.className = className;
@@ -188,6 +191,12 @@
             button.dataset.revisionId = String(item.scoring_revision_id || '');
             button.textContent = 'Buka Jawaban';
             action.append(button);
+            const historyButton = document.createElement('button');
+            historyButton.type = 'button';
+            historyButton.className = 'btn btn-outline-secondary btn-sm ms-1';
+            historyButton.dataset.historyResponseId = String(item.response_id);
+            historyButton.textContent = 'Riwayat';
+            action.append(historyButton);
             tr.append(action);
             body.append(tr);
         }
@@ -372,6 +381,32 @@
     $('scoringQuestionRows').addEventListener('click', event => {
         const button = event.target.closest('[data-question-id]');
         if (button) loadResponses(Number(button.dataset.questionId), Number(button.dataset.revisionId));
+    });
+
+    $('scoringResponseRows').addEventListener('click', async event => {
+        const historyButton = event.target.closest('[data-history-response-id]');
+        if (!historyButton) return;
+        const responseId = Number(historyButton.dataset.historyResponseId || 0);
+        const body = $('scoreHistoryBody');
+        body.textContent = 'Memuat riwayat koreksi...';
+        bootstrap.Modal.getOrCreateInstance($('scoreHistoryModal')).show();
+        try {
+            const data = await api(scoringApi + '/responses/' + responseId + '/history');
+            const items = Array.isArray(data.items) ? data.items : [];
+            if (!items.length) {
+                body.innerHTML = '<div class="text-center text-secondary py-4">Belum ada koreksi manual pada jawaban ini.</div>';
+                return;
+            }
+            body.innerHTML = '<div class="table-responsive"><table class="table manager-table align-middle mb-0">'
+                + '<thead><tr><th>Waktu</th><th>Nilai Manual</th><th>Nilai Efektif</th><th>Alasan</th><th>Manager ID</th></tr></thead><tbody>'
+                + items.map(row => '<tr><td>' + escHtml(row.created_at || '-') + '</td>'
+                    + '<td>' + numberText(row.old_manual_score) + ' → <strong>' + numberText(row.new_manual_score) + '</strong></td>'
+                    + '<td>' + numberText(row.old_effective_score) + ' → <strong>' + numberText(row.new_effective_score) + '</strong></td>'
+                    + '<td>' + escHtml(row.reason || '-') + '</td><td>' + escHtml(row.created_by ?? '-') + '</td></tr>').join('')
+                + '</tbody></table></div>';
+        } catch (error) {
+            body.textContent = error.message;
+        }
     });
 
     $('scoringResponseRows').addEventListener('click', event => {
