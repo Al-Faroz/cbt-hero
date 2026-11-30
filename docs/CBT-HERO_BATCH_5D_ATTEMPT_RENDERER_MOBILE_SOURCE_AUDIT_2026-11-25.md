@@ -345,3 +345,13 @@ Perbaikan: Blob baru ditandai cached dan dipakai sebagai sumber offline setelah 
 File: assets/js/exam-media.js  
 Commit: ce5c2c82fd32d7ae13c2fdd346b92aa376cf1950.  
 Acceptance E58 ditambahkan; belum diuji dengan simulasi quota/write failure IndexedDB.
+
+
+### 5D-22 — retry Fullscreen Pause ditolak setelah deadline walau pause sudah tercatat
+Validasi deadline sebelumnya dijalankan sebelum pemeriksaan pause yang sudah terbuka. Jika server sudah mencatat FULLSCREEN_EXIT sebelum deadline tetapi response hilang dan retry tiba setelah waktu deadline awal, endpoint menolak retry sebagai ATTEMPT_DEADLINE_REACHED. Client tidak pernah menerima konfirmasi pause dan tombol pemulihan tetap terkunci, padahal pause server sudah sah.
+
+Perbaikan: jika Attempt sudah memiliki pause event FULLSCREEN_EXIT yang masih terbuka, endpoint mengembalikan status paused yang sudah tercatat tanpa memeriksa deadline awal. Validasi deadline tetap berlaku sebelum membuat pause baru, sehingga retry tidak dapat memperpanjang waktu.
+
+File: app/Services/AttemptFullscreenGuardService.php  
+Commit: 60ece49bf236e088b10a43efb75d05f51efc9b3d.  
+Acceptance E59 ditambahkan; belum diuji dengan response-loss dan retry setelah deadline.
