@@ -15,6 +15,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 - The root Jadwal and its child Susulan Jadwal rows are locked during finalization. Child rows receive the root finalization timestamp/actor, preventing new Attempts through the existing AttemptStartService gate.
 - Repeated root finalization repairs child rows that were not marked final, without overwriting an existing child finalization timestamp.
 - Susulan creation and structural updates lock/check the root schedule and reject after root finalization; updates acquire locks in the same root-then-child order as finalization to reduce deadlock risk.
+- Durable Answer Sync ledger stores a canonical payload fingerprint (including answer content and flag state); reusing a mutation ID with altered content is rejected as IDEMPOTENCY_CONFLICT, while identical ACK replay remains valid after deadline.
 - Manual score correction checks both the Attempt's own Jadwal and its root Jadwal, so a finalized root cannot be changed through a Susulan response.
 - Psychology result list, pending-scoring queue, and CSV export accept root MAIN Jadwal IDs only; child Susulan IDs return NOT_FOUND.
 
@@ -32,6 +33,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-08 | Request Psychology result list, pending queue, or export using a child Susulan ID. | Reject with NOT_FOUND; these aggregate views are addressed by the root MAIN Jadwal only. |
 | 5G-09 | Create a new Susulan after root finalization. | Reject with RESULT_ALREADY_FINAL. |
 | 5G-10 | Structurally update a Susulan after root/child finalization. | Reject with RESULT_ALREADY_FINAL; root and child row locks follow root-first order. |
+| 5G-11 | Replay an ACKed answer mutation ID with altered answer/flag payload. | Reject with IDEMPOTENCY_CONFLICT; identical fingerprint replay returns the original ACK. |
 
 ## Verification boundary
 
