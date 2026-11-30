@@ -410,3 +410,20 @@ Tindak lanjut lintas-batch:
 - Rancangan baseline: `docs/CBT-HERO_BATCH_5F_PSIKOLOGI_DESIGN_BASELINE.md`.
 
 Status: PLANNED — belum ada implementasi runtime Psikologi dan belum ada acceptance Psikologi yang dijalankan.
+
+### 5D-28 — terdapat seam schema Psikologi, tetapi START dan scoring masih akademik-only
+Audit lebih lanjut menemukan referensi `jadwal.psych_instrument_id` pada `AttemptStartService` dan `attempt.psych_instrument_id` pada `AttemptFinalizeService`. Ini menunjukkan ada hook/kolom integrasi parsial, tetapi belum membentuk runtime Psikologi yang dapat digunakan.
+
+Batas yang terlihat pada source:
+- `AttemptStartService::start()` secara eksplisit hanya menerima `kegiatan_jenis = AKADEMIK`, wajib `bank_soal_id`, dan menolak jadwal dengan `psych_instrument_id` terisi.
+- `AttemptFinalizeService::finalize()` masih membuat snapshot melalui `AcademicScoringService`.
+- `ResultSnapshotService::create()` menulis `result_type = ACADEMIC` dan menyimpan item snapshot dengan struktur soal akademik.
+- `app/Config/Routes.php` belum memaparkan endpoint manager/participant khusus instrumen Psikologi.
+
+Implikasi desain:
+- Jangan menghapus hook Psikologi yang sudah ada tanpa audit schema dan referensi.
+- START/Preparation/Bootstrap/Sync/Finalize perlu memakai resolver domain berdasarkan jenis jadwal atau strategi domain yang eksplisit, bukan menyisipkan kondisi ad hoc ke seluruh service akademik.
+- Scoring dan snapshot Psikologi harus menggunakan service serta payload result type tersendiri; hasil Psikologi tidak boleh masuk ke snapshot ACADEMIC.
+- Batch 5F wajib melakukan audit schema penuh sebelum migration/SQL baru ditulis.
+
+Status: CONFIRMED SOURCE GAP — belum ada jalur START-to-result Psikologi yang lengkap; perlu implementasi Batch 5F.
