@@ -29,16 +29,22 @@ class ResultFinalizationService
                 $db->transRollback();
                 return $this->error(422, 'ROOT_SCHEDULE_REQUIRED', 'Finalisasi dilakukan dari Jadwal utama, bukan Jadwal Susulan.');
             }
-            if ($jadwal['results_finalized_at'] !== null) {
-                $db->transCommit();
-                return ['ok' => true, 'status' => 200, 'data' => $this->state($jadwal, true)];
-            }
-
             // Lock all current susulan schedules so no new Attempt can start while root results are finalized.
             $childSchedules = $db->query(
                 'SELECT id FROM jadwal WHERE parent_jadwal_id = ? FOR UPDATE',
                 [$jadwalId]
             )->getResultArray();
+            if ($jadwal['results_finalized_at'] !== null) {
+                if ($childSchedules) {
+                    $childIds = array_map(static fn(array $row): int => (int) $row['id'], $childSchedules);
+                    $db->table('jadwal')->whereIn('id', $childIds)->where('results_finalized_at', null)->update([
+                        'results_finalized_at' => $jadwal['results_finalized_at'],
+                        'results_finalized_by' => $jadwal['results_finalized_by'],
+                    ]);
+                }
+                $db->transCommit();
+                return ['ok' => true, 'status' => 200, 'data' => $this->state($jadwal, true)];
+            }
 
             $operation = $ops->begin(
                 $db,
