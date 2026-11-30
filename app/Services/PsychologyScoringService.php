@@ -69,6 +69,13 @@ class PsychologyScoringService
                         $state = 'PENDING_MANUAL';
                     } else {
                         $raw = $score; $total += $score;
+                        foreach (($meta['dimension_map'] ?? []) as $mapping) {
+                            $dimensionId = (int) ($mapping['psych_dimension_id'] ?? 0);
+                            $weight = (float) ($mapping['weight_percent'] ?? 0);
+                            if (isset($dimensionScores[$dimensionId])) {
+                                $dimensionScores[$dimensionId]['raw_score'] += $score * $weight / 100;
+                            }
+                        }
                         $state = 'MANUAL_COMPLETE';
                     }
                 }
