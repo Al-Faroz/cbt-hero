@@ -638,7 +638,7 @@ class PsychologyInstrumentService
         $sections = $db->table('psych_section')->where('psych_instrument_version_id', $versionId)
             ->orderBy('sort_order', 'ASC')->get()->getResultArray();
         $items = $db->table('psych_version_item AS vi')
-            ->select('vi.*, s.section_type, pi.status AS item_status, pir.item_type, pir.content_html')
+            ->select('vi.*, s.section_type, s.response_mode, pi.status AS item_status, pir.item_type, pir.content_html')
             ->join('psych_section AS s', 's.id = vi.psych_section_id')
             ->join('psych_item AS pi', 'pi.id = vi.psych_item_id')
             ->join('psych_item_revision AS pir', 'pir.id = vi.psych_item_revision_id')
