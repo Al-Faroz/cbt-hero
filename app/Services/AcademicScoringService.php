@@ -15,10 +15,9 @@ class AcademicScoringService
         $rows = $db->table('prepared_assignment_item AS pai')
             ->select(
                 'pai.id AS item_id, pai.metadata_json, pai.soal_id, pai.soal_revision_id AS prepared_revision_id, '
-                . 's.status AS question_status, s.current_revision_no, '
+                . 's.status AS question_status, '
                 . 'sr.id AS scoring_revision_id, sr.question_type, sr.max_point, sr.scoring_mode AS revision_scoring_mode, '
                 . 'sr.short_answer_mode, sr.expected_numeric, sr.numeric_tolerance, sr.change_kind, '
-                
                 . 'ar.id AS response_id, ar.answer_payload, ar.auto_score, ar.manual_score, ar.effective_score, ar.scoring_state'
             )
             ->join('soal AS s', 's.id = pai.soal_id')
