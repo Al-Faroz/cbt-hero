@@ -185,6 +185,7 @@
             button.type = 'button';
             button.className = 'btn btn-outline-primary btn-sm';
             button.dataset.questionId = String(item.question_id);
+            button.dataset.revisionId = String(item.scoring_revision_id || '');
             button.textContent = 'Buka Jawaban';
             action.append(button);
             tr.append(action);
@@ -262,7 +263,8 @@
     };
 
     const loadResponses = async questionId => {
-        const item = state.questions.find(row => Number(row.question_id) === Number(questionId));
+        const item = state.questions.find(row => Number(row.question_id) === Number(questionId)
+            && Number(row.scoring_revision_id) === Number(revisionId));
         if (!item) return;
         state.selectedQuestion = item;
         $('scoringQuestionTitle').textContent = (labels[item.question_type] || item.question_type || 'Soal') + ' · #' + item.question_id;
@@ -272,7 +274,7 @@
         feedback('scoringFeedback', 'Memuat jawaban peserta...');
 
         try {
-            const params = new URLSearchParams({jadwal_id: String(state.selectedJadwal)});
+            const params = new URLSearchParams({jadwal_id: String(state.selectedJadwal), revision_id: String(item.scoring_revision_id)});
             state.responses = await api(scoringApi + '/questions/' + item.question_id + '/responses?' + params.toString());
             if (!Array.isArray(state.responses)) state.responses = [];
             renderResponses();
@@ -330,7 +332,7 @@
                 updateActions();
                 populateJadwal();
             }
-            if (state.selectedQuestion) await loadResponses(state.selectedQuestion.question_id);
+            if (state.selectedQuestion) await loadResponses(state.selectedQuestion.question_id, state.selectedQuestion.scoring_revision_id);
             await loadQuestions();
         } catch (error) {
             feedback('scoringOperationFeedback', error.message, true);
@@ -369,7 +371,7 @@
 
     $('scoringQuestionRows').addEventListener('click', event => {
         const button = event.target.closest('[data-question-id]');
-        if (button) loadResponses(Number(button.dataset.questionId));
+        if (button) loadResponses(Number(button.dataset.questionId), Number(button.dataset.revisionId));
     });
 
     $('scoringResponseRows').addEventListener('click', event => {
