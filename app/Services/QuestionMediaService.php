@@ -174,7 +174,7 @@ class QuestionMediaService
 
         $references = []; $driveDirectives = [];
         foreach ($sources as $source) {
-            if (preg_match_all('/\\[\\[media:([1-9][0-9]{0,18})\\]\\]/', $source['text'], $matches)) {
+            if (preg_match_all('/\[\[media:([1-9][0-9]{0,18})\]\]/', $source['text'], $matches)) {
                 foreach ($matches[1] as $id) $references[] = [
                     'media_asset_id' => (int) $id, 'media_role' => $source['role'],
                 ];
