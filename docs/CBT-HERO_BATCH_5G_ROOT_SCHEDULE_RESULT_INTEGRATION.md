@@ -30,6 +30,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 - Academic item analysis groups by the scoring revision recorded in each result snapshot. If participants used different revisions of the same stable question, their statistics and detail responses are separated by revision; XLSX/PDF exports include the revision identifier.
 - Manager Penilaian question lists and response queues are also revision-aware; manual scoring UI passes the selected revision and does not combine responses from other revisions. Live Scoring uses the frozen revision and assignment weight metadata so its displayed score follows the same assignment contract as official scoring.
 - Manager Penilaian exposes per-response score adjustment history from `score_adjustment_log`, including old/new manual/effective values, reason, timestamp, and manager ID; the history endpoint is protected by the exam-manager API filter.
+- Unanswered/blank Psychology WRITTEN items are consistently AUTO_ZERO: answer validation no longer marks a null payload PENDING_MANUAL, and the pending queue filters legacy blank TEXT responses so they are not presented for manual scoring.
 
 ## Acceptance
 
@@ -65,6 +66,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-28 | Open Riwayat on a participant response with zero or multiple manual corrections. | Show an empty-state when no correction exists; otherwise show every old/new manual/effective score, reason, timestamp, and manager ID in descending chronological order. Read access is restricted to exam managers. |
 | 5G-29 | Change the active Bank question revision or Bank type scoring mode after Preparation, then submit an answer mutation for the existing Attempt. | Answer Sync validates the payload against `pai.soal_revision_id` and the frozen revision scoring mode; the current question revision and Bank configuration do not alter the Attempt contract. |
 | 5G-30 | Rename a Psychology dimension after a version is published and an Attempt result has been snapshotted. | Published version fingerprint, historical scoring dimension labels, result detail, summary, and CSV retain the labels captured by the version/result snapshots. |
+| 5G-31 | Finish a Psychology Attempt with an unanswered or whitespace-only WRITTEN item, including a legacy response row marked PENDING_MANUAL. | The item scores AUTO_ZERO and is excluded from the manual-scoring queue; nonblank written responses remain pending manual scoring. |
 
 ## Verification boundary
 
