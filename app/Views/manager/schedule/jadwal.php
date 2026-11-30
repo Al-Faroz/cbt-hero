@@ -85,13 +85,18 @@
                 <form id="jadwalForm">
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="cbt-form-label" for="jadwalKegiatan">Kegiatan Akademik</label>
+                            <label class="cbt-form-label" for="jadwalKegiatan">Kegiatan Ujian</label>
                             <select class="form-select" id="jadwalKegiatan" required></select>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-6" id="jadwalBankWrap">
                             <label class="cbt-form-label" for="jadwalBank">Bank Soal READY</label>
                             <select class="form-select" id="jadwalBank" required></select>
                             <div class="form-text" id="jadwalBankHint"></div>
+                        </div>
+                        <div class="col-md-6 d-none" id="jadwalPsychWrap">
+                            <label class="cbt-form-label" for="jadwalPsychVersion">Versi Instrumen Psikologi READY</label>
+                            <select class="form-select" id="jadwalPsychVersion"></select>
+                            <div class="form-text" id="jadwalPsychHint"></div>
                         </div>
                         <div class="col-md-6">
                             <label class="cbt-form-label" for="jadwalMulai">Mulai</label>
@@ -124,6 +129,7 @@
                         </div>
                     </div>
 
+                    <div id="jadwalSelectionWrap">
                     <hr class="my-4">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <div>
@@ -133,6 +139,7 @@
                     </div>
                     <div id="jadwalSelection" class="row g-2"></div>
                     <div class="small text-secondary mt-2" id="jadwalSelectionHint">Pilih Bank Soal untuk menampilkan komposisi.</div>
+                    </div>
 
                     <div class="alert alert-light border small mt-4 mb-0">
                         Waktu mengikuti zona aplikasi <strong><?= esc($appTimezone) ?></strong>. Pengacakan dan Prepared Assignment dikerjakan pada tahap Preparation, bukan saat peserta menekan START.
