@@ -149,7 +149,7 @@ $reportOpen = in_array($activeMenu, ['report-results', 'report-rekap', 'report-a
                 <a class="manager-subnav-link<?= $active('report-results') ?>" href="<?= base_url('manager/hasil/ujian') ?>">Hasil Ujian</a>
                 <a class="manager-subnav-link<?= $active('report-rekap') ?>" href="<?= base_url('manager/hasil/rekap') ?>">Rekap Nilai</a>
                 <a class="manager-subnav-link<?= $active('report-analysis') ?>" href="<?= base_url('manager/hasil/analisis') ?>">Analisis Soal</a>
-                <span class="manager-subnav-link is-unavailable">Hasil Psikologis</span>
+                <a class="manager-subnav-link<?= $active('report-psych') ?>" href="<?= base_url('manager/hasil/psikologi') ?>">Hasil Psikologis</a>
             </div>
 
             <div class="manager-nav-section">Sistem</div>
