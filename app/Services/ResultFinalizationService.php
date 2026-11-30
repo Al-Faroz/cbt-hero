@@ -25,10 +25,6 @@ class ResultFinalizationService
                 $db->transRollback();
                 return $this->error(404, 'NOT_FOUND', 'Jadwal tidak ditemukan.');
             }
-            if ($jadwal['psych_instrument_id'] !== null) {
-                $db->transRollback();
-                return $this->error(422, 'VALIDATION_FAILED', 'Finalisasi Phase 8 hanya untuk hasil akademik.');
-            }
             if ($jadwal['results_finalized_at'] !== null) {
                 $db->transCommit();
                 return ['ok' => true, 'status' => 200, 'data' => $this->state($jadwal, true)];
@@ -67,10 +63,13 @@ class ResultFinalizationService
                 return $this->error(409, 'STATE_CONFLICT', 'Belum ada hasil Attempt yang dapat difinalkan.');
             }
 
-            $scoring = new AcademicScoringService();
+            $academicScoring = new AcademicScoringService();
+            $psychologyScoring = new PsychologyScoringService();
             $prepared = [];
             foreach ($attempts as $attempt) {
-                $snapshot = $scoring->snapshot($db, $attempt, true);
+                $snapshot = $jadwal['psych_instrument_id'] !== null
+                    ? $psychologyScoring->snapshot($db, $attempt, true)
+                    : $academicScoring->snapshot($db, $attempt, true);
                 if ((string) $snapshot['scoring_status'] !== 'COMPLETE') {
                     $db->transRollback();
                     return $this->error(
