@@ -227,6 +227,24 @@
     $('psychUploadMedia').addEventListener('click', async () => {
         const file = $('psychItemMedia').files?.[0];
         if (!file) { $('psychMediaFeedback').textContent = 'Pilih gambar terlebih dahulu.'; return; }
+
+        const optionKey = $('psychMediaOptionKey').value.trim().toUpperCase();
+        let optionTarget = null;
+        try {
+            if (optionKey !== '') {
+                const options = parseJson('psychItemOptions');
+                const matches = options.filter(option =>
+                    String(option?.option_key ?? '').trim().toUpperCase() === optionKey
+                );
+                if (matches.length !== 1) throw new Error('Kode opsi harus cocok dengan tepat satu option_key pada JSON opsi.');
+                if (typeof matches[0].content_html !== 'string') throw new Error('content_html pada opsi harus berupa teks.');
+                optionTarget = {options, option: matches[0]};
+            }
+        } catch (error) {
+            $('psychMediaFeedback').textContent = error.message;
+            return;
+        }
+
         const form = new FormData(); form.append('file', file);
         const headers = {Accept: 'application/json'};
         headers['X-CSRF-TOKEN'] = document.querySelector('meta[name="csrf-token"]').content;
@@ -237,13 +255,22 @@
             });
             const result = await response.json().catch(() => null);
             if (!response.ok || result?.ok !== true) throw new Error(result?.error?.message || 'Upload gambar gagal.');
+
             const token = '[[media:' + result.data.id + ']]';
-            const field = $('psychItemContent');
-            const start = field.selectionStart ?? field.value.length;
-            const end = field.selectionEnd ?? start;
-            field.value = field.value.slice(0, start) + token + field.value.slice(end);
-            field.focus(); field.selectionStart = field.selectionEnd = start + token.length;
-            $('psychMediaFeedback').textContent = 'Gambar #' + result.data.id + ' disisipkan. Simpan item untuk mengikat media ke revisi.';
+            if (optionTarget) {
+                optionTarget.option.content_html += (optionTarget.option.content_html ? '\n' : '') + token;
+                $('psychItemOptions').value = JSON.stringify(optionTarget.options, null, 2);
+                $('psychMediaFeedback').textContent = 'Gambar #' + result.data.id + ' disisipkan ke opsi ' + optionKey
+                    + '. Simpan item untuk mengikat media ke revisi.';
+            } else {
+                const field = $('psychItemContent');
+                const start = field.selectionStart ?? field.value.length;
+                const end = field.selectionEnd ?? start;
+                field.value = field.value.slice(0, start) + token + field.value.slice(end);
+                field.focus(); field.selectionStart = field.selectionEnd = start + token.length;
+                $('psychMediaFeedback').textContent = 'Gambar #' + result.data.id
+                    + ' disisipkan ke konten item. Simpan item untuk mengikat media ke revisi.';
+            }
             $('psychItemMedia').value = '';
         } catch (error) {
             $('psychMediaFeedback').textContent = error.message;
