@@ -56,12 +56,6 @@ class AttemptFullscreenGuardService
                 $db->transRollback();
                 return $this->error(423, 'SCHEDULE_HELD', 'Akses ujian sedang ditahan.');
             }
-            $now = $ownership->now();
-            $deadline = new \DateTimeImmutable((string) $attempt['deadline_at'], $ownership->timezone());
-            if ($now >= $deadline) {
-                $db->transRollback();
-                return $this->error(409, 'ATTEMPT_DEADLINE_REACHED', 'Waktu ujian telah berakhir; fullscreen tidak dapat digunakan untuk memperpanjang waktu.');
-            }
             if ((int) $attempt['exam_browser_required'] === 1) {
                 $db->transRollback();
                 return $this->error(409, 'EXAM_BROWSER_MODE', 'Kegiatan ini menggunakan Exam Browser wajib.');
@@ -81,6 +75,15 @@ class AttemptFullscreenGuardService
                     'pause_reason' => 'FULLSCREEN_EXIT',
                     'already_paused' => true,
                 ]];
+            }
+
+            // A recorded pause remains authoritative even after the original deadline.
+            // Check the deadline only when this request would create a new pause.
+            $now = $ownership->now();
+            $deadline = new \DateTimeImmutable((string) $attempt['deadline_at'], $ownership->timezone());
+            if ($now >= $deadline) {
+                $db->transRollback();
+                return $this->error(409, 'ATTEMPT_DEADLINE_REACHED', 'Waktu ujian telah berakhir; fullscreen tidak dapat digunakan untuk memperpanjang waktu.');
             }
 
             $operation = $ops->begin(
