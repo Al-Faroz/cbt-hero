@@ -231,7 +231,12 @@
         if (syncing || retryTimer || !navigator.onLine || runtime.inputLocked && runtime.bootstrap?.attempt?.status !== 'ACTIVE') return false;
         const queue = await db.sync_queue.where('attempt_id').equals(runtime.attemptId).sortBy('queued_at');
         if (!queue.length) {
-            runtime.setSyncState('Tersinkron', 'synced');
+            const state = await db.runtime_state.get(runtime.attemptId);
+            const rejectedCount = Array.isArray(state?.rejected_mutations) ? state.rejected_mutations.length : 0;
+            runtime.setSyncState(
+                rejectedCount ? `Tersinkron · ${rejectedCount} jawaban ditolak` : 'Tersinkron',
+                rejectedCount ? 'rejected' : 'synced'
+            );
             return true;
         }
 
@@ -281,6 +286,22 @@
                     if (ack.accepted || permanentReject.has(String(ack.reason || ''))) {
                         await db.sync_queue.delete(ack.mutation_id);
                     }
+                    if (!ack.accepted && permanentReject.has(String(ack.reason || ''))) {
+                        const state = await db.runtime_state.get(runtime.attemptId) || {attempt_id: runtime.attemptId};
+                        const rejected = Array.isArray(state.rejected_mutations) ? state.rejected_mutations : [];
+                        if (!rejected.some(row => row.mutation_id === String(ack.mutation_id))) {
+                            rejected.push({
+                                mutation_id: String(ack.mutation_id),
+                                item_id: Number(ack.item_id || 0),
+                                client_revision: Number(ack.client_revision || 0),
+                                reason: String(ack.reason),
+                                rejected_at: Date.now()
+                            });
+                        }
+                        state.rejected_mutations = rejected;
+                        state.updated_at = Date.now();
+                        await db.runtime_state.put(state);
+                    }
                     if (ack.accepted) {
                         const answer = await db.answer_store.get([runtime.attemptId, Number(ack.item_id)]);
                         if (answer && Number(answer.client_revision) <= Number(ack.client_revision)) {
@@ -308,7 +329,14 @@
             await db.runtime_state.put(runtimeState);
 
             const remaining = await db.sync_queue.where('attempt_id').equals(runtime.attemptId).count();
-            runtime.setSyncState(remaining ? 'Belum sinkron' : 'Tersinkron', remaining ? 'pending' : 'synced');
+            const persistedState = await db.runtime_state.get(runtime.attemptId);
+            const rejectedCount = Array.isArray(persistedState?.rejected_mutations)
+                ? persistedState.rejected_mutations.length : 0;
+            runtime.setSyncState(
+                remaining ? 'Belum sinkron'
+                    : rejectedCount ? `Tersinkron · ${rejectedCount} jawaban ditolak` : 'Tersinkron',
+                remaining ? 'pending' : rejectedCount ? 'rejected' : 'synced'
+            );
             const ackByMutation = new Map((data.acks || []).map(ack => [String(ack.mutation_id), ack]));
             const retryableBatch = batch.some(row => {
                 const ack = ackByMutation.get(String(row.mutation_id));
