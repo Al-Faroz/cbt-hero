@@ -71,17 +71,28 @@ class AttemptStartService
 
             $schedule = $db->query(
                 "SELECT j.*, k.status AS kegiatan_status, k.jenis AS kegiatan_jenis, k.exam_browser_required,
-                        b.status AS bank_status, b.tingkat AS bank_tingkat
+                        b.status AS bank_status, b.tingkat AS bank_tingkat,
+                        v.status AS psych_version_status
                  FROM jadwal j
                  JOIN kegiatan k ON k.id = j.kegiatan_id
                  LEFT JOIN bank_soal b ON b.id = j.bank_soal_id
+                 LEFT JOIN psych_instrument_version v ON v.id = j.psych_instrument_version_id
                  WHERE j.id = ? FOR UPDATE",
                 [$jadwalId]
             )->getRowArray();
-            if ($schedule === null || $schedule['kegiatan_jenis'] !== 'AKADEMIK'
-                || $schedule['bank_soal_id'] === null || $schedule['psych_instrument_id'] !== null) {
+            $academicSchedule = $schedule !== null
+                && $schedule['kegiatan_jenis'] === 'AKADEMIK'
+                && $schedule['bank_soal_id'] !== null
+                && $schedule['psych_instrument_id'] === null;
+            $psychologySchedule = $schedule !== null
+                && $schedule['kegiatan_jenis'] === 'PSIKOLOGIS'
+                && $schedule['bank_soal_id'] === null
+                && $schedule['psych_instrument_id'] !== null
+                && $schedule['psych_instrument_version_id'] !== null
+                && in_array($schedule['psych_version_status'], ['READY', 'LOCKED'], true);
+            if (!$academicSchedule && !$psychologySchedule) {
                 $db->transRollback();
-                return $this->error(404, 'NOT_FOUND', 'Jadwal akademik tidak tersedia.');
+                return $this->error(404, 'NOT_FOUND', 'Jadwal ujian tidak tersedia atau versi instrumennya belum READY.');
             }
 
             if ($schedule['results_finalized_at'] !== null) {
@@ -118,7 +129,7 @@ class AttemptStartService
                 $db->transRollback();
                 return $this->error(403, 'MEMBERSHIP_REQUIRED', 'Peserta bukan anggota aktif Kegiatan ini.');
             }
-            if ((int) $membership['current_tingkat'] !== (int) $schedule['bank_tingkat']) {
+            if ($academicSchedule && (int) $membership['current_tingkat'] !== (int) $schedule['bank_tingkat']) {
                 $db->transRollback();
                 return $this->error(403, 'LEVEL_MISMATCH', 'Jadwal tidak sesuai tingkat peserta.');
             }
