@@ -34,18 +34,8 @@ class ResultFinalizationService
                 'SELECT id FROM jadwal WHERE parent_jadwal_id = ? FOR UPDATE',
                 [$jadwalId]
             )->getResultArray();
-            if ($jadwal['results_finalized_at'] !== null) {
-                if ($childSchedules) {
-                    $childIds = array_map(static fn(array $row): int => (int) $row['id'], $childSchedules);
-                    $db->table('jadwal')->whereIn('id', $childIds)->where('results_finalized_at', null)->update([
-                        'results_finalized_at' => $jadwal['results_finalized_at'],
-                        'results_finalized_by' => $jadwal['results_finalized_by'],
-                    ]);
-                }
-                $db->transCommit();
-                return ['ok' => true, 'status' => 200, 'data' => $this->state($jadwal, true)];
-            }
-
+            // Validate the operation key before the already-final short circuit.
+            // This preserves key/action conflict detection on retries after FINAL.
             $operation = $ops->begin(
                 $db,
                 $idempotencyKey,
@@ -57,6 +47,23 @@ class ResultFinalizationService
             if (!($operation['ok'] ?? false)) {
                 $db->transRollback();
                 return $this->error(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key sudah dipakai untuk request berbeda.');
+            }
+
+            if ($jadwal['results_finalized_at'] !== null) {
+                if ($childSchedules) {
+                    $childIds = array_map(static fn(array $row): int => (int) $row['id'], $childSchedules);
+                    $db->table('jadwal')->whereIn('id', $childIds)->where('results_finalized_at', null)->update([
+                        'results_finalized_at' => $jadwal['results_finalized_at'],
+                        'results_finalized_by' => $jadwal['results_finalized_by'],
+                    ]);
+                }
+                if (($operation['existing']['status'] ?? null) !== 'COMPLETED') {
+                    $ops->complete($db, $idempotencyKey, $jadwalId);
+                }
+                if ($db->transCommit() === false) {
+                    throw new RuntimeException('Commit replay finalisasi gagal.');
+                }
+                return ['ok' => true, 'status' => 200, 'data' => $this->state($jadwal, true)];
             }
 
             $active = (int) $db->table('attempt')
