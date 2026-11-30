@@ -430,3 +430,15 @@ Implikasi desain:
 - Batch 5F wajib melakukan audit schema penuh sebelum migration/SQL baru ditulis.
 
 Status: CONFIRMED SOURCE GAP — belum ada jalur START-to-result Psikologi yang lengkap; perlu implementasi Batch 5F.
+
+
+### 5D-29 — status fullscreen desktop adalah sinyal client, bukan bukti yang dapat diverifikasi server
+Audit `AttemptFullscreenGuardService::resume()` menemukan server memvalidasi bahwa payload mengirim `fullscreen_active=true`, tetapi server tidak dapat memeriksa keadaan Fullscreen API browser secara independen. Browser yang dimodifikasi atau request API langsung dapat mengirim nilai tersebut tanpa benar-benar berada dalam fullscreen. Sebaliknya, event `fullscreenchange` pada client normal tetap berguna untuk mengunci workspace dan mengirim PAUSE secara operasional.
+
+Implikasi:
+- Desktop auto-fullscreen adalah guard operasional/deterrent, bukan jaminan anti-cheat atau bukti kriptografis bahwa browser selalu fullscreen.
+- Jangan menyebut nilai boolean browser sebagai proof tepercaya.
+- Untuk mode Exambro-required, proof harus berasal dari integrasi APK CBT-HERO yang dirancang tersendiri; kontrak proof, rotasi, validasi server, dan threat model harus diaudit sebelum diaktifkan.
+- Server tetap menjadi otoritas status Attempt dan pause/resume, tetapi tidak boleh mengklaim dapat mengesahkan fullscreen desktop dari request client.
+
+Status: LIMITATION CONFIRMED — perlu dicantumkan pada spesifikasi keamanan dan acceptance desktop/Exambro.
