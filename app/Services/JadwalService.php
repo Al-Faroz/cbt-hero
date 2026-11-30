@@ -54,6 +54,7 @@ class JadwalService
                 . 'j.durasi_seconds, j.access_state, j.tampilkan_nilai_saat_selesai, j.first_attempt_started_at, '
                 . 'j.results_finalized_at, '
                 . '(SELECT COUNT(*) FROM attempt a WHERE a.jadwal_id = j.id AND a.status = \'ACTIVE\') AS active_attempt_count, '
+                . '(SELECT COUNT(*) FROM prepared_assignment pa WHERE pa.generated_for_jadwal_id = j.id) AS prepared_assignment_count, '
                 . 'k.nama AS kegiatan_nama, k.status AS kegiatan_status, k.jenis AS kegiatan_jenis, '
                 . 'b.nama_bank, b.tingkat, b.status AS bank_status, m.nama_mapel AS mapel_nama, '
                 . 'j.psych_instrument_version_id, pi.nama AS psych_instrument_name, pv.version_label AS psych_version_label, '
@@ -73,7 +74,8 @@ class JadwalService
             }
             $item['window_state'] = $this->windowState((string) $item['mulai_at'], (string) $item['batas_mulai_at']);
             $item['structural_editable'] = $item['first_attempt_started_at'] === null
-                && $item['results_finalized_at'] === null;
+                && $item['results_finalized_at'] === null
+                && (int) ($item['prepared_assignment_count'] ?? 0) === 0;
             $item['access_editable'] = $item['results_finalized_at'] === null;
 
             $prep = $item['kegiatan_jenis'] === 'PSIKOLOGIS'
@@ -153,6 +155,7 @@ class JadwalService
         $item = $db->table('jadwal AS j')
             ->select('j.*, '
                 . '(SELECT COUNT(*) FROM attempt a WHERE a.jadwal_id = j.id AND a.status = \'ACTIVE\') AS active_attempt_count, '
+                . '(SELECT COUNT(*) FROM prepared_assignment pa WHERE pa.generated_for_jadwal_id = j.id) AS prepared_assignment_count, '
                 . 'k.nama AS kegiatan_nama, k.status AS kegiatan_status, k.jenis AS kegiatan_jenis, b.nama_bank, b.tingkat, '
                 . 'b.status AS bank_status, m.nama_mapel AS mapel_nama, pi.nama AS psych_instrument_name, '
                 . 'pv.version_label AS psych_version_label, pv.status AS psych_version_status')
@@ -172,7 +175,8 @@ class JadwalService
         }
         $item['window_state'] = $this->windowState((string) $item['mulai_at'], (string) $item['batas_mulai_at']);
         $item['structural_editable'] = $item['first_attempt_started_at'] === null
-            && $item['results_finalized_at'] === null;
+            && $item['results_finalized_at'] === null
+            && (int) ($item['prepared_assignment_count'] ?? 0) === 0;
         $item['access_editable'] = $item['results_finalized_at'] === null;
         return $item;
     }
@@ -215,6 +219,11 @@ class JadwalService
             $old = $id === null ? null : $db->query('SELECT * FROM jadwal WHERE id = ? FOR UPDATE', [$id])->getRowArray();
             if ($id !== null && ($old === null || $old['jenis_jadwal'] !== 'MAIN' || $old['parent_jadwal_id'] !== null)) {
                 $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Jadwal utama tidak ditemukan.');
+            }
+            if ($old !== null && (int) $db->table('prepared_assignment')
+                ->where('generated_for_jadwal_id', $id)->countAllResults() > 0) {
+                $db->transRollback();
+                return $this->error(423, 'DATA_LOCKED', 'Struktur Jadwal terkunci karena Preparation sudah dibuat. Gunakan Rebuild Preparation sesuai prosedur.');
             }
             if ($old !== null
                 && ($old['first_attempt_started_at'] !== null || $old['results_finalized_at'] !== null)) {
