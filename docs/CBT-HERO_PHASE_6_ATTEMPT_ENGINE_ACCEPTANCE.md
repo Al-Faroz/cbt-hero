@@ -137,3 +137,4 @@ phase operasional; browser biasa tanpa proof ditolak.
 
 
 | E66 | Koneksi peserta terputus ketika Attempt aktif; peserta tetap menjawab offline, pengawas memantau, koneksi pulih sebelum atau sesudah deadline. | Attempt tidak otomatis pause; peserta dan pengawas melihat status offline serta antrean tertunda. Jawaban yang diterima server sebelum deadline diproses normal; jawaban yang baru tiba setelah deadline ditolak STRICT, ditandai REJECTED_EXPIRED, dan tidak masuk scoring. UI membedakan tersimpan lokal, pending sync, server ACK, dan expired. Deadline tidak berubah. |
+| E67 | Mutation ditolak permanen oleh server (termasuk TIME_EXPIRED) lalu peserta refresh workspace atau memulihkan paket dari IndexedDB. | Mutation dikeluarkan dari retry queue, alasan penolakan dan identitas mutation dipersist pada runtime_state, dan UI tetap menampilkan jumlah jawaban ditolak; antrean kosong tidak boleh dilabeli sebagai sinkron penuh tanpa peringatan. |
