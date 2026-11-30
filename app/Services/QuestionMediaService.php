@@ -169,7 +169,7 @@ class QuestionMediaService
             if (!is_array($option)) continue;
             $key = strtoupper(trim((string) ($option['option_key'] ?? chr(65 + $index))));
             $sources[] = ['text' => is_string($option['content_html'] ?? null) ? $option['content_html'] : '',
-                'role' => 'OPTION_' . preg_replace('/[^A-Z0-9_-]/', '', $key)];
+                'role' => 'OPTION'];
         }
 
         $references = []; $driveDirectives = [];
