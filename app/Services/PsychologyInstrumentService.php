@@ -648,15 +648,40 @@ class PsychologyInstrumentService
             if (isset($seen[(int) $item['sequence_no']])) $errors[] = 'Urutan item duplikat.';
             $seen[(int) $item['sequence_no']] = true;
         }
+        $versionDimensionIds = array_map('intval', array_column(
+            $db->table('psych_version_dimension')->select('psych_dimension_id')
+                ->where('psych_instrument_version_id', $versionId)->get()->getResultArray(),
+            'psych_dimension_id'
+        ));
         foreach ($items as $item) {
             $mapRows = $db->table('psych_version_item_dimension')
                 ->where('psych_version_item_id', (int) $item['id'])->get()->getResultArray();
             if ($mapRows) {
                 $mapTotal = array_sum(array_map(static fn(array $row): float => (float) $row['weight_percent'], $mapRows));
                 if (abs($mapTotal - 100.0) > 0.001) $errors[] = 'Bobot alokasi dimensi item #' . $item['psych_item_id'] . ' harus 100%.';
+                foreach ($mapRows as $mapRow) {
+                    if (!in_array((int) $mapRow['psych_dimension_id'], $versionDimensionIds, true)) {
+                        $errors[] = 'Alokasi item #' . $item['psych_item_id'] . ' menunjuk dimensi di luar versi instrumen.';
+                    }
+                    if ((float) $mapRow['weight_percent'] < 0 || (float) $mapRow['weight_percent'] > 100) {
+                        $errors[] = 'Bobot alokasi dimensi item #' . $item['psych_item_id'] . ' harus antara 0–100%.';
+                    }
+                }
+            }
+            if ((string) $version['scoring_model'] === 'MATRIX' && $item['section_type'] === 'OBJECTIVE') {
+                $matrixDimensions = $db->table('psych_scoring_matrix')
+                    ->select('DISTINCT psych_dimension_id', false)
+                    ->where('psych_item_revision_id', (int) $item['psych_item_revision_id'])
+                    ->where('psych_dimension_id IS NOT NULL', null, false)
+                    ->get()->getResultArray();
+                foreach ($matrixDimensions as $matrixDimension) {
+                    if (!in_array((int) $matrixDimension['psych_dimension_id'], $versionDimensionIds, true)) {
+                        $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' menunjuk dimensi di luar versi instrumen.';
+                    }
+                }
             }
         }
-        $dimensionCount = (int) $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)->countAllResults();
+        $dimensionCount = count($versionDimensionIds);
         if ((string) $version['scoring_model'] === 'MATRIX') {
             if ($dimensionCount < 1) $errors[] = 'Model scoring MATRIX/HYBRID memerlukan minimal satu dimensi.';
             foreach ($items as $item) {
