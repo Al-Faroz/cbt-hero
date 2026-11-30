@@ -57,6 +57,18 @@
     });
     channel?.postMessage({type: 'PROBE', tab_id: tabId});
 
+    // Storage events provide a cross-tab fallback when BroadcastChannel is unavailable.
+    window.addEventListener('storage', event => {
+        if (event.key !== key || !event.newValue || runtime.tabBlocked) return;
+        try {
+            const latest = JSON.parse(event.newValue);
+            if (latest?.tab_id !== tabId
+                && Date.now() - Number(latest.updated_at || 0) < 5000) {
+                blockDuplicateTab();
+            }
+        } catch (_) {}
+    });
+
     const release = (closeChannel = false) => {
         if (heartbeat) clearInterval(heartbeat);
         heartbeat = null;
