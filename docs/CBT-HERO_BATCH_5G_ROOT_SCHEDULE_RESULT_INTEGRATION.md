@@ -73,6 +73,8 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-34 | Change a structural Preparation input after an assignment was marked READY, then open the participant exam portal. | Portal does not advertise START as available for a stale fingerprint; its readiness state matches the server START gate and shows preparation as not ready. |
 | 5G-35 | Upload an image from the Psychology item builder with an option_key target, save the item, and prepare an assignment containing that item. | The token is stored in that option's content, attached to the immutable Psychology item revision as OPTION media, and the image is included in the Prepared Assignment media manifest for authorized Attempt delivery. |
 | 5G-36 | A root Psychology Jadwal has a Susulan Attempt with a different instrument version/domain due to inconsistent legacy or manually changed data; open results, export, detail, rescore, or finalization. | Mismatched rows are visibly flagged and excluded from descriptive statistics; export/detail are blocked; pending scoring is scoped to the root version; rescore/finalization fail closed before snapshots or finalization timestamps are committed. |
+| 5G-37 | A root Psychology results list contains an Attempt snapshot whose schedule uses a different instrument version. | The row remains visible for investigation but its score is hidden and its status is `VERSION_MISMATCH`; it is excluded from statistics and cannot open detail/export. |
+| 5G-38 | Open Psychology result page and pending-scoring queue, including a queue belonging to a FINAL schedule. | Manager page and APIs send private no-store cache policy; access to pending queue is audit-logged whether open or already FINAL. |
 
 ## Verification boundary
 
