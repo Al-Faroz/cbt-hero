@@ -43,7 +43,7 @@ class ManualOverrideService
                 return $this->error(404, 'NOT_FOUND', 'Jawaban peserta tidak ditemukan.');
             }
             $rootSchedule = $db->query(
-                'SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE',
+                'SELECT id, results_finalized_at, psych_instrument_id, psych_instrument_version_id FROM jadwal WHERE id = ? FOR UPDATE',
                 [(int) $link['root_jadwal_id']]
             )->getRowArray();
             if ($rootSchedule === null) {
@@ -62,6 +62,17 @@ class ManualOverrideService
                 if ($childSchedule === null || $childSchedule['results_finalized_at'] !== null) {
                     $db->transRollback();
                     return $this->error(423, 'RESULT_ALREADY_FINAL', 'Jadwal Susulan sudah FINAL dan tidak dapat dikoreksi.');
+                }
+                $sameDomain = ($rootSchedule['psych_instrument_id'] === null)
+                    === ($childSchedule['psych_instrument_id'] === null);
+                $sameInstrument = (int) ($rootSchedule['psych_instrument_id'] ?? 0)
+                    === (int) ($childSchedule['psych_instrument_id'] ?? 0);
+                $sameVersion = (int) ($rootSchedule['psych_instrument_version_id'] ?? 0)
+                    === (int) ($childSchedule['psych_instrument_version_id'] ?? 0);
+                if (!$sameDomain || !$sameInstrument || !$sameVersion) {
+                    $db->transRollback();
+                    return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
+                        'Koreksi ditolak: domain atau versi instrumen Susulan berbeda dari Jadwal utama.');
                 }
             }
 
