@@ -20,6 +20,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 - Durable Answer Sync ledger stores a canonical payload fingerprint (including answer content and flag state); reusing a mutation ID with altered content is rejected as IDEMPOTENCY_CONFLICT, while identical ACK replay remains valid after deadline.
 - Manual score correction checks both the Attempt's own Jadwal and its root Jadwal, so a finalized root cannot be changed through a Susulan response. It locks root → child → response/Attempt to serialize against concurrent finalization.
 - Psychology result list, pending-scoring queue, and CSV export accept root MAIN Jadwal IDs only; child Susulan IDs return NOT_FOUND.
+- Psychology manager API routes register the `master.exam.manage` role filter before use, so authentication alone is not sufficient to read sensitive Psychology results or operate instruments.
 - Official result pointer advances monotonically by Attempt ID within a root schedule/participant pair. A newer snapshot for the same Attempt replaces its pointer; a rescore or correction of an older Attempt cannot roll the pointer back from a newer Susulan Attempt.
 
 ## Acceptance
@@ -42,6 +43,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-14 | START a Susulan when its root is already FINAL, including when the child timestamp is missing/stale. | Reject with RESULT_ALREADY_FINAL after root-first lock; no new Attempt is created. |
 | 5G-15 | Rescore or correct an older Attempt after a participant has a newer Susulan Attempt. | Keep official_result_pointer on the newer Attempt; update pointer only for a newer Attempt or a newer snapshot of the same Attempt. |
 | 5G-16 | Participant portal discovers a Susulan whose root is FINAL but child finalization timestamp is missing/stale. | Display the Susulan as closed; server START remains independently guarded. |
+| 5G-17 | An authenticated manager without `master.exam.manage` calls Psychology instrument/result APIs. | Reject at the route role filter; only authorized exam managers can access Psychology data/APIs. |
 
 ## Verification boundary
 
