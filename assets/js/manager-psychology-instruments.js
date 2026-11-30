@@ -229,6 +229,7 @@
             const versionId = requireVersion();
             const options = parseJson('psychItemOptions');
             const scoreMap = parseJson('psychItemScoreMap');
+            const dimensionMap = parseJson('psychItemDimensionMap');
             const data = await api(base + '/versions/' + versionId + '/items/create', 'POST', {
                 section_id: Number($('psychItemSection').value), stable_key: $('psychItemKey').value.trim(),
                 item_type: $('psychItemType').value.trim(), content_html: $('psychItemContent').value,
