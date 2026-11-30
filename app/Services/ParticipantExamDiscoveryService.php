@@ -434,15 +434,23 @@ class ParticipantExamDiscoveryService
         $attemptId = isset($attempt['id']) ? (int) $attempt['id'] : null;
 
         if ($attemptStatus === 'ACTIVE') {
-            $uiState = 'LANJUTKAN';
-
-            if ($scheduleAccess === 'BUKA') {
-                $availability = 'RESUME_READY';
-                $reason = 'Ujian sedang berlangsung.';
-                $actionEnabled = true;
+            if ($row['results_finalized_at'] !== null || $row['root_results_finalized_at'] !== null) {
+                // A legacy/inconsistent ACTIVE Attempt must not appear resumable
+                // after its root result has been finalized.
+                $uiState = 'DITUTUP';
+                $availability = 'RESULT_FINAL';
+                $reason = 'Hasil Jadwal utama telah difinalkan; Attempt tidak dapat dilanjutkan.';
             } else {
-                $availability = 'HELD';
-                $reason = 'Akses ujian sedang ditahan.';
+                $uiState = 'LANJUTKAN';
+
+                if ($scheduleAccess === 'BUKA') {
+                    $availability = 'RESUME_READY';
+                    $reason = 'Ujian sedang berlangsung.';
+                    $actionEnabled = true;
+                } else {
+                    $availability = 'HELD';
+                    $reason = 'Akses ujian sedang ditahan.';
+                }
             }
         } elseif (in_array($attemptStatus, ['FINISHED', 'SUPERSEDED'], true)) {
             $uiState = 'SELESAI';
