@@ -191,12 +191,6 @@
             button.dataset.revisionId = String(item.scoring_revision_id || '');
             button.textContent = 'Buka Jawaban';
             action.append(button);
-            const historyButton = document.createElement('button');
-            historyButton.type = 'button';
-            historyButton.className = 'btn btn-outline-secondary btn-sm ms-1';
-            historyButton.dataset.historyResponseId = String(item.response_id);
-            historyButton.textContent = 'Riwayat';
-            action.append(historyButton);
             tr.append(action);
             body.append(tr);
         }
@@ -244,6 +238,12 @@
             button.dataset.currentScore = String(item.manual_score ?? item.effective_score ?? '');
             button.dataset.participant = item.nama_snapshot || item.nomor_peserta_snapshot || '';
             action.append(button);
+            const historyButton = document.createElement('button');
+            historyButton.type = 'button';
+            historyButton.className = 'btn btn-outline-secondary btn-sm ms-1';
+            historyButton.dataset.historyResponseId = String(item.response_id);
+            historyButton.textContent = 'Riwayat';
+            action.append(historyButton);
             tr.append(action);
             body.append(tr);
         }
