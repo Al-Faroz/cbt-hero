@@ -298,6 +298,8 @@ $routes->group(
         $routes->post('psychology/versions/(:num)/norms', $psychology . 'saveNorm/$1', $examFilter);
         $routes->get('psychology/versions/(:num)/preflight', $psychology . 'preflight/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/publish', $psychology . 'publish/$1', $examFilter);
+        $routes->get('psychology/jadwal/(:num)/results', 'Api\\Manager\\Psychology\\PsychologyResultController::index/$1', $examFilter);
+        $routes->get('psychology/results/(:num)', 'Api\\Manager\\Psychology\\PsychologyResultController::detail/$1', $examFilter);
 
         $kegiatan = 'Api\\Manager\\Exam\\KegiatanController::';
         $examFilter = ['filter' => 'manager-role:master.exam.manage,api'];
