@@ -176,6 +176,7 @@ class JadwalService
 
         $kegiatanId = $this->positive($payload['kegiatan_id'] ?? null, 0);
         $bankId = $this->positive($payload['bank_soal_id'] ?? null, 0);
+        $psychVersionId = $this->positive($payload['psych_instrument_version_id'] ?? null, 0);
         $mulai = $this->dateTime($payload['mulai_at'] ?? null);
         $batas = $this->dateTime($payload['batas_mulai_at'] ?? null);
         $duration = $this->positive($payload['durasi_seconds'] ?? null, 0);
@@ -186,7 +187,7 @@ class JadwalService
         $fields = [];
 
         if ($kegiatanId < 1) $fields['kegiatan_id'] = 'Pilih Kegiatan Akademik.';
-        if ($bankId < 1) $fields['bank_soal_id'] = 'Pilih Bank Soal READY.';
+        if ($bankId < 1 && $psychVersionId < 1) $fields['bank_soal_id'] = 'Pilih Bank Soal atau Versi Instrumen Psikologi.';
         if ($mulai === null) $fields['mulai_at'] = 'Isi waktu Mulai yang valid.';
         if ($batas === null) $fields['batas_mulai_at'] = 'Isi Batas Mulai yang valid.';
         if ($mulai !== null && $batas !== null && $this->timestamp($batas) <= $this->timestamp($mulai))
@@ -195,7 +196,7 @@ class JadwalService
         if ($order < 1 || $order > 99) $fields['urutan_ujian'] = 'Urutan Ujian harus antara 1 sampai 99.';
         if (!in_array($access, ['BUKA', 'TAHAN'], true)) $fields['access_state'] = 'Pilih BUKA atau TAHAN.';
         if ($showScore === null) $fields['tampilkan_nilai_saat_selesai'] = 'Pilihan tampilkan nilai tidak valid.';
-        if (!is_array($selection)) $fields['type_selection'] = 'Jumlah soal yang diambil per tipe wajib diisi.';
+        if (!is_array($selection) && $psychVersionId < 1) $fields['type_selection'] = 'Jumlah soal yang diambil per tipe wajib diisi.';
         if ($fields) return $this->error(422, 'VALIDATION_FAILED', 'Data Jadwal belum valid.', $fields);
 
         $db = Database::connect();
@@ -216,27 +217,50 @@ class JadwalService
             }
 
             $activity = $db->query('SELECT id, jenis, status FROM kegiatan WHERE id = ? FOR UPDATE', [$kegiatanId])->getRowArray();
-            if ($activity === null || $activity['jenis'] !== 'AKADEMIK') {
-                $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Kegiatan Akademik tidak tersedia.', ['kegiatan_id' => 'Pilih Kegiatan Akademik.']);
+            if ($activity === null) {
+                $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Kegiatan tidak ditemukan.');
             }
-            $bank = $db->query('SELECT id, kegiatan_id, status, fingerprint FROM bank_soal WHERE id = ? FOR UPDATE', [$bankId])->getRowArray();
-            if ($bank === null || (int) $bank['kegiatan_id'] !== $kegiatanId || $bank['status'] !== 'READY') {
-                $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Pilih Bank Soal READY dari Kegiatan yang sama.', ['bank_soal_id' => 'Bank harus READY dan berasal dari Kegiatan yang dipilih.']);
+            $bank = null; $psychVersion = null; $normalizedSelection = [];
+            if ($activity['jenis'] === 'AKADEMIK') {
+                if ($bankId < 1 || $psychVersionId > 0) {
+                    $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Jadwal Akademik harus memakai Bank Soal, bukan Instrumen Psikologi.');
+                }
+                $bank = $db->query('SELECT id, kegiatan_id, status, fingerprint FROM bank_soal WHERE id = ? FOR UPDATE', [$bankId])->getRowArray();
+                if ($bank === null || (int) $bank['kegiatan_id'] !== $kegiatanId || $bank['status'] !== 'READY') {
+                    $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Pilih Bank Soal READY dari Kegiatan yang sama.', ['bank_soal_id' => 'Bank harus READY dan berasal dari Kegiatan yang dipilih.']);
+                }
+                $selectionResult = $this->normalizeSelection($db, $bankId, is_array($selection) ? $selection : []);
+                if (!($selectionResult['ok'] ?? false)) {
+                    $db->transRollback(); return $selectionResult;
+                }
+                $normalizedSelection = $selectionResult['selection'];
+            } elseif ($activity['jenis'] === 'PSIKOLOGIS') {
+                if ($psychVersionId < 1 || $bankId > 0) {
+                    $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Jadwal Psikologi harus memakai Versi Instrumen Psikologi, bukan Bank Soal.');
+                }
+                $psychVersion = $db->query(
+                    "SELECT v.*, i.kegiatan_id, i.id AS instrument_id
+                     FROM psych_instrument_version v
+                     JOIN psych_instrument i ON i.id = v.psych_instrument_id
+                     WHERE v.id = ? FOR UPDATE", [$psychVersionId]
+                )->getRowArray();
+                if ($psychVersion === null || (int) $psychVersion['kegiatan_id'] !== $kegiatanId
+                    || !in_array($psychVersion['status'], ['READY', 'LOCKED'], true)
+                    || trim((string) ($psychVersion['fingerprint'] ?? '')) === '') {
+                    $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Pilih versi Instrumen Psikologi READY dari Kegiatan yang sama.');
+                }
+            } else {
+                $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Jenis Kegiatan tidak didukung.');
             }
-
-            $selectionResult = $this->normalizeSelection($db, $bankId, $selection);
-            if (!($selectionResult['ok'] ?? false)) {
-                $db->transRollback(); return $selectionResult;
-            }
-            $normalizedSelection = $selectionResult['selection'];
 
             $before = $old;
             if ($before !== null) $before['type_selection'] = $this->selectionMap($db, [(int) $id])[(int) $id] ?? [];
 
             $values = [
                 'kegiatan_id' => $kegiatanId,
-                'bank_soal_id' => $bankId,
-                'psych_instrument_id' => null,
+                'bank_soal_id' => $activity['jenis'] === 'AKADEMIK' ? $bankId : null,
+                'psych_instrument_id' => $psychVersion === null ? null : (int) $psychVersion['instrument_id'],
+                'psych_instrument_version_id' => $psychVersion === null ? null : $psychVersionId,
                 'parent_jadwal_id' => null,
                 'jenis_jadwal' => 'MAIN',
                 'urutan_ujian' => $order,
