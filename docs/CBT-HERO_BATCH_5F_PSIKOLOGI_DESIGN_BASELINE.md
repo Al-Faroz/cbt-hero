@@ -14,6 +14,16 @@ Basis: keputusan ruang lingkup proyek dan diskusi Ujian Psikologi sebelumnya
 6. Kebijakan client tetap konsisten: Android memakai Exambro APK CBT-HERO; desktop memakai browser dengan auto-fullscreen. Keluar fullscreen membuat Attempt PAUSED dan peserta baru dapat melanjutkan setelah fullscreen dipulihkan serta server mengonfirmasi resume.
 7. Ujicoba Menyeluruh baru dilakukan setelah alur Akademik dan Psikologi selesai dibangun.
 
+## 1A. Integrasi Psikologi parsial yang sudah terdeteksi pada source
+
+Source saat ini memiliki referensi `psych_instrument_id` pada jalur Attempt/Jadwal, tetapi belum merupakan dukungan runtime lengkap:
+- `AttemptStartService` masih menolak jadwal non-AKADEMIK, jadwal tanpa Bank Soal, dan jadwal dengan `psych_instrument_id`.
+- `AttemptFinalizeService` masih memanggil `AcademicScoringService` untuk membuat snapshot.
+- `ResultSnapshotService` saat ini menulis `result_type = ACADEMIC`.
+- Route manager/participant untuk katalog instrumen, Preparation Psikologi, dan laporan Psikologi belum terlihat pada `app/Config/Routes.php`.
+
+Karena itu Batch 5F harus mengaudit schema dan seluruh referensi `psych_instrument_id` sebelum mengubah struktur. Hook yang sudah ada dipertahankan sampai dependency-nya dipahami. Jalur Psikologi harus memiliki resolver dan scoring/result snapshot tersendiri; jangan mengirim hasil Psikologi ke pipeline snapshot akademik.
+
 ## 2. Batas domain
 
 ### Core bersama
