@@ -77,8 +77,8 @@ class PsychologyResultService
             foreach ($dimensionRows as $dimensionRow)
                 $scores[(int) $dimensionRow['psych_dimension_id']] = $dimensionRow['raw_score'];
             $row = [
-                $result['nomor_peserta_snapshot'], $result['nama_snapshot'], $result['rombel_snapshot'],
-                $schedule['instrument_name'], $schedule['version_label'], $result['final_score'],
+                $this->csvSafe($result['nomor_peserta_snapshot']), $this->csvSafe($result['nama_snapshot']), $this->csvSafe($result['rombel_snapshot']),
+                $this->csvSafe($schedule['instrument_name']), $this->csvSafe($schedule['version_label']), $result['final_score'],
                 $result['scoring_status'], (int) $result['is_final'] === 1 ? 'FINAL' : 'PROVISIONAL',
             ];
             foreach ($dimensions as $dimension) $row[] = $scores[(int) $dimension['id']] ?? '';
@@ -186,6 +186,12 @@ class PsychologyResultService
         return ['ok' => true, 'status' => 200, 'data' => [
             'result' => $header, 'payload' => $payload, 'items' => $items, 'dimensions' => $dimensions,
         ]];
+    }
+
+    private function csvSafe(mixed $value): string
+    {
+        $text = (string) $value;
+        return preg_match('/^[\\t\\r ]*[=+@-]/', $text) ? "'" . $text : $text;
     }
 
     private function error(int $status, string $code, string $message): array
