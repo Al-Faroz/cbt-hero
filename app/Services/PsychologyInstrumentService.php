@@ -645,6 +645,7 @@ class PsychologyInstrumentService
             ->where('vi.psych_instrument_version_id', $versionId)
             ->orderBy('vi.sequence_no', 'ASC')->get()->getResultArray();
         $errors = [];
+        $warnings = [];
         if (!$sections) $errors[] = 'Instrumen belum memiliki section.';
         if (!$items) $errors[] = 'Instrumen belum memiliki item.';
         foreach ($sections as $section) {
@@ -678,6 +679,9 @@ class PsychologyInstrumentService
         foreach ($items as $item) {
             $mapRows = $db->table('psych_version_item_dimension')
                 ->where('psych_version_item_id', (int) $item['id'])->get()->getResultArray();
+            if (!$mapRows && ($item['section_type'] === 'WRITTEN' || (string) $version['scoring_model'] === 'MANUAL')) {
+                $warnings[] = 'Item #' . $item['psych_item_id'] . ' belum dialokasikan ke dimensi; skornya tidak akan menambah skor dimensi.';
+            }
             if ($mapRows) {
                 $mapTotal = array_sum(array_map(static fn(array $row): float => (float) $row['weight_percent'], $mapRows));
                 if (abs($mapTotal - 100.0) > 0.001) $errors[] = 'Bobot alokasi dimensi item #' . $item['psych_item_id'] . ' harus 100%.';
