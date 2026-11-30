@@ -34,6 +34,23 @@
         }
     };
     const currentKegiatanId = () => Number($('psychKegiatan').value || 0);
+    const selectedItemSectionType = () => {
+        const section = (state.detail?.sections || []).find(item => Number(item.id) === Number($('psychItemSection').value));
+        return String(section?.section_type || 'OBJECTIVE');
+    };
+    const syncItemSectionMode = () => {
+        const objective = selectedItemSectionType() === 'OBJECTIVE';
+        $('psychOptionEditor').closest('.border').hidden = !objective;
+        $('psychScoreEditor').closest('.border').hidden = !objective;
+        $('psychAddOption').disabled = !objective || !state.version || state.version.status !== 'DRAFT';
+        if (!objective) {
+            $('psychItemOptions').value = '[]';
+            $('psychItemScoreMap').value = '[]';
+        } else if (!readOptions().length) {
+            $('psychItemOptions').value = '[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]';
+        }
+        syncOptionEditor();
+    };
     const requireVersion = () => {
         if (!state.instrument || !state.version) throw new Error('Pilih Instrumen dan Versi terlebih dahulu.');
         if (state.version.status !== 'DRAFT') throw new Error('Versi tidak lagi DRAFT. Buat versi baru untuk perubahan.');
@@ -232,7 +249,7 @@
         dimensionLine.className = 'small text-secondary mt-3';
         dimensionLine.textContent = 'Dimensi (gunakan ID ini pada matriks/alokasi): ' + dims.map(item => '#' + item.id + ' ' + item.code + ' — ' + item.name).join(', ');
         wrapper.append(dimensionLine);
-        syncOptionEditor();
+        syncItemSectionMode();
         syncDimensionMapEditor();
         const norms = detail.norms || [];
         const normLine = document.createElement('div');
@@ -258,20 +275,7 @@
         $('psychItemOptions').value = JSON.stringify(options);
         syncOptionEditor();
     });
-    $('psychSectionType').addEventListener('change', () => {
-        const objective = $('psychSectionType').value === 'OBJECTIVE';
-        $('psychResponseMode').value = objective ? 'SINGLE_CHOICE' : 'TEXT';
-        $('psychOptionEditor').closest('.border').classList.toggle('opacity-50', !objective);
-        $('psychScoreEditor').closest('.border').classList.toggle('opacity-50', !objective);
-        if (!objective) {
-            $('psychItemOptions').value = '[]';
-            $('psychItemScoreMap').value = '[]';
-            syncOptionEditor();
-        } else if (!readOptions().length) {
-            $('psychItemOptions').value = '[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]';
-            syncOptionEditor();
-        }
-    });
+    $('psychItemSection').addEventListener('change', syncItemSectionMode);
     $('psychKegiatan').addEventListener('change', () => loadInstruments().catch(error => feedback(error.message, true)));
     $('psychVersion').addEventListener('change', () => selectVersion($('psychVersion').value).catch(error => feedback(error.message, true)));
 
@@ -395,8 +399,9 @@
         event.preventDefault();
         try {
             const versionId = requireVersion();
-            const options = $('psychSectionType').value === 'WRITTEN' ? [] : readOptions();
-            const scoreMap = $('psychSectionType').value === 'WRITTEN' ? [] : readScoreMap();
+            const isWritten = selectedItemSectionType() === 'WRITTEN';
+            const options = isWritten ? [] : readOptions();
+            const scoreMap = isWritten ? [] : readScoreMap();
             const dimensionMap = readDimensionMap();
             const data = await api(base + '/versions/' + versionId + '/items/create', 'POST', {
                 section_id: Number($('psychItemSection').value), stable_key: $('psychItemKey').value.trim(),
