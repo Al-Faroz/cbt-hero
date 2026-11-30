@@ -29,15 +29,14 @@ class RescoreService
                 $db->transRollback();
                 return $this->error(422, 'ROOT_SCHEDULE_REQUIRED', 'Rescore dilakukan dari Jadwal utama, bukan Jadwal Susulan.');
             }
-            if ($jadwal['results_finalized_at'] !== null) {
-                $db->transRollback();
-                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal sudah FINAL dan tidak dapat di-rescore.');
-            }
             $db->query(
                 'SELECT id FROM jadwal WHERE parent_jadwal_id = ? FOR UPDATE',
                 [$jadwalId]
             )->getResultArray();
 
+            // Resolve the idempotency ledger before checking current final state.
+            // A retry of an already-completed rescore must replay its ACK even if
+            // the root Jadwal was finalized after the original request.
             $operation = $ops->begin(
                 $db,
                 $idempotencyKey,
@@ -57,6 +56,10 @@ class RescoreService
                     'rescored_count' => 0,
                     'repeated' => true,
                 ]];
+            }
+            if ($jadwal['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal sudah FINAL dan tidak dapat di-rescore.');
             }
 
             $attempts = $db->table('attempt AS a')
