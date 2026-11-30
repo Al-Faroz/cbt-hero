@@ -190,9 +190,15 @@ class AttemptStartService
                 );
             }
 
-            if ((int) $schedule['exam_browser_required'] === 1 && $examProof === '') {
+            if ((int) $schedule['exam_browser_required'] === 1) {
                 $db->transRollback();
-                return $this->error(403, 'EXAM_BROWSER_REQUIRED', 'Ujian ini wajib dibuka melalui Exam Browser.');
+                if ($examProof === '') {
+                    return $this->error(403, 'EXAM_BROWSER_REQUIRED', 'Ujian ini wajib dibuka melalui Exam Browser.');
+                }
+                // A non-empty string is not cryptographic proof. Until the
+                // APK/server challenge verifier is implemented, fail closed.
+                return $this->error(503, 'EXAM_BROWSER_VERIFIER_UNAVAILABLE',
+                    'Verifikasi Exam Browser belum tersedia. Jadwal wajib Exam Browser belum dapat dimulai.');
             }
 
             $active = $db->table('attempt_active_lock AS l')
