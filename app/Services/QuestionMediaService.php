@@ -47,8 +47,9 @@ class QuestionMediaService
         // reference exists; the FK on soal_revision_media is an additional guard.
         $token = '[[media:' . $id . ']]';
         $revisionRefs = $db->table('soal_revision_media')->where('media_asset_id', $id)->countAllResults();
+        $psychRevisionRefs = $db->table('psych_item_revision_media')->where('media_asset_id', $id)->countAllResults();
         $stagingRefs = $db->table('import_staging_items')->like('payload_json', $token, 'both')->countAllResults();
-        if ($revisionRefs > 0 || $stagingRefs > 0) return;
+        if ($revisionRefs > 0 || $psychRevisionRefs > 0 || $stagingRefs > 0) return;
 
         $db->transBegin();
         try {
@@ -58,8 +59,9 @@ class QuestionMediaService
                 return;
             }
             $revisionRefs = $db->table('soal_revision_media')->where('media_asset_id', $id)->countAllResults();
+            $psychRevisionRefs = $db->table('psych_item_revision_media')->where('media_asset_id', $id)->countAllResults();
             $stagingRefs = $db->table('import_staging_items')->like('payload_json', $token, 'both')->countAllResults();
-            if ($revisionRefs > 0 || $stagingRefs > 0) {
+            if ($revisionRefs > 0 || $psychRevisionRefs > 0 || $stagingRefs > 0) {
                 $db->transRollback();
                 return;
             }
@@ -157,6 +159,58 @@ class QuestionMediaService
             if (isset($seen[$signature])) continue;
             $seen[$signature] = true; $row['sort_order'] = ++$order;
             $db->table('soal_revision_media')->insert(['soal_revision_id' => $revisionId] + $row);
+        }
+    }
+
+    public function attachPsychology($db, int $revisionId, array $payload, array $actor = []): void
+    {
+        $sources = [
+            ['text' => is_string($payload['content_html'] ?? null) ? $payload['content_html'] : '', 'role' => 'QUESTION'],
+        ];
+        foreach (array_values(is_array($payload['options'] ?? null) ? $payload['options'] : []) as $index => $option) {
+            if (!is_array($option)) continue;
+            $key = strtoupper(trim((string) ($option['option_key'] ?? chr(65 + $index))));
+            $sources[] = ['text' => is_string($option['content_html'] ?? null) ? $option['content_html'] : '',
+                'role' => 'OPTION'];
+        }
+
+        $references = []; $driveDirectives = [];
+        foreach ($sources as $source) {
+            if (preg_match_all('/\[\[media:([1-9][0-9]{0,18})\]\]/', $source['text'], $matches)) {
+                foreach ($matches[1] as $id) $references[] = [
+                    'media_asset_id' => (int) $id, 'media_role' => $source['role'],
+                ];
+            }
+            foreach ($this->directiveMatches($source['text']) as $directive) {
+                $fileId = $this->driveFileId($directive['url']);
+                if ($fileId === null) throw new RuntimeException('Link Audio/Video Google Drive tidak valid.');
+                $driveDirectives[] = [
+                    'media_asset_id' => $this->ensureDriveAsset($db, $directive['kind'], $fileId,
+                        (int) ($actor['user_id'] ?? 0)),
+                    'media_role' => $source['role'],
+                ];
+            }
+        }
+        $references = array_merge($references, $driveDirectives);
+        $seen = []; $order = 0;
+        foreach ($references as $reference) {
+            $assetId = (int) $reference['media_asset_id'];
+            $asset = $db->table('media_assets')->select('id, storage_type, media_kind, provider')
+                ->where('id', $assetId)->where('status', 'ACTIVE')->get()->getRowArray();
+            if ($asset === null) throw new RuntimeException('Referensi media #' . $assetId . ' tidak tersedia.');
+            if (in_array($asset['media_kind'], ['AUDIO', 'VIDEO'], true)
+                && ($asset['storage_type'] !== 'EXTERNAL' || $asset['provider'] !== self::DRIVE_PROVIDER)) {
+                throw new RuntimeException('Audio/video hanya boleh menggunakan Google Drive.');
+            }
+            $signature = $assetId . '|' . $reference['media_role'];
+            if (isset($seen[$signature])) continue;
+            $seen[$signature] = true;
+            $db->table('psych_item_revision_media')->insert([
+                'psych_item_revision_id' => $revisionId,
+                'media_asset_id' => $assetId,
+                'media_role' => $reference['media_role'],
+                'sort_order' => ++$order,
+            ]);
         }
     }
 

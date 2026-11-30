@@ -25,7 +25,7 @@ class JadwalOrderService
         }
 
         $rows = $db->query(
-            "SELECT j.id, j.urutan_ujian, b.tingkat, b.nama_bank, m.nama_mapel,
+            "SELECT j.id, j.urutan_ujian, b.tingkat, b.nama_bank, m.nama_mapel, pi.nama AS psych_instrument_name,
                     (SELECT COUNT(*) FROM jadwal_peserta_target jt
                      WHERE jt.jadwal_id = j.id AND jt.status = 'TARGETED') AS target_count,
                     (SELECT COUNT(*) FROM jadwal_peserta_target jo
@@ -35,6 +35,7 @@ class JadwalOrderService
              FROM jadwal j
              LEFT JOIN bank_soal b ON b.id = j.bank_soal_id
              LEFT JOIN mata_pelajaran m ON m.id = b.mapel_id
+             LEFT JOIN psych_instrument pi ON pi.id = j.psych_instrument_id
              WHERE j.kegiatan_id = ?
                AND j.jenis_jadwal = 'MAIN'
                AND j.parent_jadwal_id IS NULL
@@ -79,7 +80,7 @@ class JadwalOrderService
             return [
                 'jadwal_id' => (int) $row['id'],
                 'urutan_ujian' => (int) $row['urutan_ujian'],
-                'nama_ujian' => (string) ($row['nama_mapel'] ?: $row['nama_bank'] ?: ('Jadwal #' . $row['id'])),
+                'nama_ujian' => (string) ($row['psych_instrument_name'] ?: ($row['nama_mapel'] ?: $row['nama_bank'] ?: ('Jadwal #' . $row['id']))),
                 'attempt_status' => $attempt['status'] ?? null,
             ];
         }

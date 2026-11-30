@@ -37,10 +37,12 @@ class JadwalService
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('bank_soal AS b', 'b.id = j.bank_soal_id', 'left')
             ->join('mata_pelajaran AS m', 'm.id = b.mapel_id', 'left')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id', 'left')
+            ->join('psych_instrument_version AS pv', 'pv.id = j.psych_instrument_version_id', 'left')
             ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null);
         if ($q !== '') {
             $builder->groupStart()->like('k.nama', $q)->orLike('b.nama_bank', $q)
-                ->orLike('m.nama_mapel', $q)->groupEnd();
+                ->orLike('m.nama_mapel', $q)->orLike('pi.nama', $q)->groupEnd();
         }
         if ($kegiatanId > 0) $builder->where('j.kegiatan_id', $kegiatanId);
         if (in_array($access, ['BUKA', 'TAHAN'], true)) $builder->where('j.access_state', $access);
@@ -52,8 +54,11 @@ class JadwalService
                 . 'j.durasi_seconds, j.access_state, j.tampilkan_nilai_saat_selesai, j.first_attempt_started_at, '
                 . 'j.results_finalized_at, '
                 . '(SELECT COUNT(*) FROM attempt a WHERE a.jadwal_id = j.id AND a.status = \'ACTIVE\') AS active_attempt_count, '
-                . 'k.nama AS kegiatan_nama, k.status AS kegiatan_status, '
-                . 'b.nama_bank, b.tingkat, b.status AS bank_status, m.nama_mapel AS mapel_nama')
+                . '(SELECT COUNT(*) FROM prepared_assignment pa WHERE pa.generated_for_jadwal_id = j.id) AS prepared_assignment_count, '
+                . 'k.nama AS kegiatan_nama, k.status AS kegiatan_status, k.jenis AS kegiatan_jenis, '
+                . 'b.nama_bank, b.tingkat, b.status AS bank_status, m.nama_mapel AS mapel_nama, '
+                . 'j.psych_instrument_version_id, pi.nama AS psych_instrument_name, pv.version_label AS psych_version_label, '
+                . 'pv.status AS psych_version_status')
             ->orderBy('j.mulai_at', 'DESC')->orderBy('j.id', 'DESC')
             ->limit($perPage, ($page - 1) * $perPage)->get()->getResultArray();
 
@@ -62,12 +67,20 @@ class JadwalService
         foreach ($items as &$item) {
             $id = (int) $item['id'];
             $item['type_selection'] = $selectionMap[$id] ?? [];
+            if ($item['kegiatan_jenis'] === 'PSIKOLOGIS' && (int) ($item['psych_instrument_version_id'] ?? 0) > 0) {
+                $count = (int) $db->table('psych_version_item')
+                    ->where('psych_instrument_version_id', (int) $item['psych_instrument_version_id'])->countAllResults();
+                $item['type_selection'] = [['question_type' => 'PSIKOLOGI', 'label' => 'Item instrumen', 'selection_count' => $count]];
+            }
             $item['window_state'] = $this->windowState((string) $item['mulai_at'], (string) $item['batas_mulai_at']);
             $item['structural_editable'] = $item['first_attempt_started_at'] === null
-                && $item['results_finalized_at'] === null;
+                && $item['results_finalized_at'] === null
+                && (int) ($item['prepared_assignment_count'] ?? 0) === 0;
             $item['access_editable'] = $item['results_finalized_at'] === null;
 
-            $prep = $preparationService->status($id);
+            $prep = $item['kegiatan_jenis'] === 'PSIKOLOGIS'
+                ? (new PsychologyPreparationService())->status($id)
+                : $preparationService->status($id);
             $prepData = ($prep['ok'] ?? false) ? ($prep['data'] ?? []) : [];
             $item['preparation_state'] = ($prepData['can_start'] ?? false) ? 'READY' : 'DRAFT';
             $item['preparation_progress'] = (int) ($prepData['progress'] ?? 0);
@@ -130,7 +143,18 @@ class JadwalService
         }
         unset($bank);
 
-        return ['kegiatan' => $kegiatan, 'banks' => $banks];
+        $psychKegiatan = $db->table('kegiatan')->select('id, nama, tahun_pelajaran, semester, status')->where('jenis', 'PSIKOLOGIS')->orderBy('id', 'DESC')->get()->getResultArray();
+        $psychVersions = $db->table('psych_instrument_version AS v')->select('v.id, v.psych_instrument_id, v.version_no, v.version_label, v.status, v.fingerprint, i.kegiatan_id, i.nama AS instrument_name, k.nama AS kegiatan_nama')->join('psych_instrument AS i', 'i.id = v.psych_instrument_id')->join('kegiatan AS k', 'k.id = i.kegiatan_id')->whereIn('v.status', ['READY', 'LOCKED'])->where('k.jenis', 'PSIKOLOGIS')->orderBy('k.id', 'DESC')->orderBy('i.nama', 'ASC')->orderBy('v.version_no', 'DESC')->get()->getResultArray();
+        $psychSchedules = $db->table('jadwal AS j')
+            ->select('j.id, j.kegiatan_id, j.mulai_at, j.batas_mulai_at, j.results_finalized_at, '
+                . 'k.nama AS kegiatan_nama, pi.nama AS psych_instrument_name, v.version_label AS psych_version_label')
+            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
+            ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
+            ->where('k.jenis', 'PSIKOLOGIS')->where('j.jenis_jadwal', 'MAIN')
+            ->orderBy('j.mulai_at', 'DESC')->get()->getResultArray();
+        return ['kegiatan' => $kegiatan, 'banks' => $banks, 'psychological_kegiatan' => $psychKegiatan,
+            'psychology_versions' => $psychVersions, 'psychology_schedules' => $psychSchedules];
     }
 
     public function find(int $id): ?array
@@ -140,18 +164,28 @@ class JadwalService
         $item = $db->table('jadwal AS j')
             ->select('j.*, '
                 . '(SELECT COUNT(*) FROM attempt a WHERE a.jadwal_id = j.id AND a.status = \'ACTIVE\') AS active_attempt_count, '
-                . 'k.nama AS kegiatan_nama, k.status AS kegiatan_status, b.nama_bank, b.tingkat, '
-                . 'b.status AS bank_status, m.nama_mapel AS mapel_nama')
+                . '(SELECT COUNT(*) FROM prepared_assignment pa WHERE pa.generated_for_jadwal_id = j.id) AS prepared_assignment_count, '
+                . 'k.nama AS kegiatan_nama, k.status AS kegiatan_status, k.jenis AS kegiatan_jenis, b.nama_bank, b.tingkat, '
+                . 'b.status AS bank_status, m.nama_mapel AS mapel_nama, pi.nama AS psych_instrument_name, '
+                . 'pv.version_label AS psych_version_label, pv.status AS psych_version_status')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('bank_soal AS b', 'b.id = j.bank_soal_id', 'left')
             ->join('mata_pelajaran AS m', 'm.id = b.mapel_id', 'left')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id', 'left')
+            ->join('psych_instrument_version AS pv', 'pv.id = j.psych_instrument_version_id', 'left')
             ->where('j.id', $id)->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)
             ->get()->getRowArray();
         if ($item === null) return null;
         $item['type_selection'] = $this->selectionMap($db, [$id])[$id] ?? [];
+        if (($item['kegiatan_jenis'] ?? '') === 'PSIKOLOGIS' && (int) ($item['psych_instrument_version_id'] ?? 0) > 0) {
+            $count = (int) $db->table('psych_version_item')
+                ->where('psych_instrument_version_id', (int) $item['psych_instrument_version_id'])->countAllResults();
+            $item['type_selection'] = [['question_type' => 'PSIKOLOGI', 'label' => 'Item instrumen', 'selection_count' => $count]];
+        }
         $item['window_state'] = $this->windowState((string) $item['mulai_at'], (string) $item['batas_mulai_at']);
         $item['structural_editable'] = $item['first_attempt_started_at'] === null
-            && $item['results_finalized_at'] === null;
+            && $item['results_finalized_at'] === null
+            && (int) ($item['prepared_assignment_count'] ?? 0) === 0;
         $item['access_editable'] = $item['results_finalized_at'] === null;
         return $item;
     }
@@ -165,6 +199,7 @@ class JadwalService
 
         $kegiatanId = $this->positive($payload['kegiatan_id'] ?? null, 0);
         $bankId = $this->positive($payload['bank_soal_id'] ?? null, 0);
+        $psychVersionId = $this->positive($payload['psych_instrument_version_id'] ?? null, 0);
         $mulai = $this->dateTime($payload['mulai_at'] ?? null);
         $batas = $this->dateTime($payload['batas_mulai_at'] ?? null);
         $duration = $this->positive($payload['durasi_seconds'] ?? null, 0);
@@ -175,7 +210,7 @@ class JadwalService
         $fields = [];
 
         if ($kegiatanId < 1) $fields['kegiatan_id'] = 'Pilih Kegiatan Akademik.';
-        if ($bankId < 1) $fields['bank_soal_id'] = 'Pilih Bank Soal READY.';
+        if ($bankId < 1 && $psychVersionId < 1) $fields['bank_soal_id'] = 'Pilih Bank Soal atau Versi Instrumen Psikologi.';
         if ($mulai === null) $fields['mulai_at'] = 'Isi waktu Mulai yang valid.';
         if ($batas === null) $fields['batas_mulai_at'] = 'Isi Batas Mulai yang valid.';
         if ($mulai !== null && $batas !== null && $this->timestamp($batas) <= $this->timestamp($mulai))
@@ -184,7 +219,7 @@ class JadwalService
         if ($order < 1 || $order > 99) $fields['urutan_ujian'] = 'Urutan Ujian harus antara 1 sampai 99.';
         if (!in_array($access, ['BUKA', 'TAHAN'], true)) $fields['access_state'] = 'Pilih BUKA atau TAHAN.';
         if ($showScore === null) $fields['tampilkan_nilai_saat_selesai'] = 'Pilihan tampilkan nilai tidak valid.';
-        if (!is_array($selection)) $fields['type_selection'] = 'Jumlah soal yang diambil per tipe wajib diisi.';
+        if (!is_array($selection) && $psychVersionId < 1) $fields['type_selection'] = 'Jumlah soal yang diambil per tipe wajib diisi.';
         if ($fields) return $this->error(422, 'VALIDATION_FAILED', 'Data Jadwal belum valid.', $fields);
 
         $db = Database::connect();
@@ -193,6 +228,11 @@ class JadwalService
             $old = $id === null ? null : $db->query('SELECT * FROM jadwal WHERE id = ? FOR UPDATE', [$id])->getRowArray();
             if ($id !== null && ($old === null || $old['jenis_jadwal'] !== 'MAIN' || $old['parent_jadwal_id'] !== null)) {
                 $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Jadwal utama tidak ditemukan.');
+            }
+            if ($old !== null && (int) $db->table('prepared_assignment')
+                ->where('generated_for_jadwal_id', $id)->countAllResults() > 0) {
+                $db->transRollback();
+                return $this->error(423, 'DATA_LOCKED', 'Struktur Jadwal terkunci karena Preparation sudah dibuat. Gunakan Rebuild Preparation sesuai prosedur.');
             }
             if ($old !== null
                 && ($old['first_attempt_started_at'] !== null || $old['results_finalized_at'] !== null)) {
@@ -205,27 +245,50 @@ class JadwalService
             }
 
             $activity = $db->query('SELECT id, jenis, status FROM kegiatan WHERE id = ? FOR UPDATE', [$kegiatanId])->getRowArray();
-            if ($activity === null || $activity['jenis'] !== 'AKADEMIK') {
-                $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Kegiatan Akademik tidak tersedia.', ['kegiatan_id' => 'Pilih Kegiatan Akademik.']);
+            if ($activity === null) {
+                $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Kegiatan tidak ditemukan.');
             }
-            $bank = $db->query('SELECT id, kegiatan_id, status, fingerprint FROM bank_soal WHERE id = ? FOR UPDATE', [$bankId])->getRowArray();
-            if ($bank === null || (int) $bank['kegiatan_id'] !== $kegiatanId || $bank['status'] !== 'READY') {
-                $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Pilih Bank Soal READY dari Kegiatan yang sama.', ['bank_soal_id' => 'Bank harus READY dan berasal dari Kegiatan yang dipilih.']);
+            $bank = null; $psychVersion = null; $normalizedSelection = [];
+            if ($activity['jenis'] === 'AKADEMIK') {
+                if ($bankId < 1 || $psychVersionId > 0) {
+                    $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Jadwal Akademik harus memakai Bank Soal, bukan Instrumen Psikologi.');
+                }
+                $bank = $db->query('SELECT id, kegiatan_id, status, fingerprint FROM bank_soal WHERE id = ? FOR UPDATE', [$bankId])->getRowArray();
+                if ($bank === null || (int) $bank['kegiatan_id'] !== $kegiatanId || $bank['status'] !== 'READY') {
+                    $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Pilih Bank Soal READY dari Kegiatan yang sama.', ['bank_soal_id' => 'Bank harus READY dan berasal dari Kegiatan yang dipilih.']);
+                }
+                $selectionResult = $this->normalizeSelection($db, $bankId, is_array($selection) ? $selection : []);
+                if (!($selectionResult['ok'] ?? false)) {
+                    $db->transRollback(); return $selectionResult;
+                }
+                $normalizedSelection = $selectionResult['selection'];
+            } elseif ($activity['jenis'] === 'PSIKOLOGIS') {
+                if ($psychVersionId < 1 || $bankId > 0) {
+                    $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Jadwal Psikologi harus memakai Versi Instrumen Psikologi, bukan Bank Soal.');
+                }
+                $psychVersion = $db->query(
+                    "SELECT v.*, i.kegiatan_id, i.id AS instrument_id
+                     FROM psych_instrument_version v
+                     JOIN psych_instrument i ON i.id = v.psych_instrument_id
+                     WHERE v.id = ? FOR UPDATE", [$psychVersionId]
+                )->getRowArray();
+                if ($psychVersion === null || (int) $psychVersion['kegiatan_id'] !== $kegiatanId
+                    || !in_array($psychVersion['status'], ['READY', 'LOCKED'], true)
+                    || trim((string) ($psychVersion['fingerprint'] ?? '')) === '') {
+                    $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Pilih versi Instrumen Psikologi READY dari Kegiatan yang sama.');
+                }
+            } else {
+                $db->transRollback(); return $this->error(422, 'VALIDATION_FAILED', 'Jenis Kegiatan tidak didukung.');
             }
-
-            $selectionResult = $this->normalizeSelection($db, $bankId, $selection);
-            if (!($selectionResult['ok'] ?? false)) {
-                $db->transRollback(); return $selectionResult;
-            }
-            $normalizedSelection = $selectionResult['selection'];
 
             $before = $old;
             if ($before !== null) $before['type_selection'] = $this->selectionMap($db, [(int) $id])[(int) $id] ?? [];
 
             $values = [
                 'kegiatan_id' => $kegiatanId,
-                'bank_soal_id' => $bankId,
-                'psych_instrument_id' => null,
+                'bank_soal_id' => $activity['jenis'] === 'AKADEMIK' ? $bankId : null,
+                'psych_instrument_id' => $psychVersion === null ? null : (int) $psychVersion['instrument_id'],
+                'psych_instrument_version_id' => $psychVersion === null ? null : $psychVersionId,
                 'parent_jadwal_id' => null,
                 'jenis_jadwal' => 'MAIN',
                 'urutan_ujian' => $order,
