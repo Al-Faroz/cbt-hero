@@ -212,7 +212,7 @@ class PsychologyPreparationService
         ]);
         $assignmentId = (int) $db->insertID();
         $rows = $db->table('psych_version_item AS vi')
-            ->select('vi.*, s.section_type, s.name AS section_name, s.section_key, pir.item_type, pir.reverse_scoring')
+            ->select('vi.*, s.section_type, s.name AS section_name, s.section_key, s.response_mode, pir.item_type, pir.reverse_scoring')
             ->join('psych_section AS s', 's.id = vi.psych_section_id')
             ->join('psych_item_revision AS pir', 'pir.id = vi.psych_item_revision_id')
             ->where('vi.psych_instrument_version_id', (int) $version['id'])
@@ -224,7 +224,10 @@ class PsychologyPreparationService
             $metadata = [
                 'domain' => 'PSYCHOLOGY', 'section_id' => (int) $row['psych_section_id'],
                 'section_type' => (string) $row['section_type'], 'section_name' => (string) $row['section_name'],
-                'section_key' => (string) $row['section_key'], 'item_type' => (string) $row['item_type'],
+                'section_key' => (string) $row['section_key'], 'response_mode' => (string) $row['response_mode'],
+                'runtime_question_type' => $row['response_mode'] === 'SINGLE_CHOICE' ? 'PG'
+                    : ($row['response_mode'] === 'MULTIPLE_CHOICE' ? 'PG_KOMPLEKS' : 'URAIAN'),
+                'item_type' => (string) $row['item_type'],
                 'max_point' => (float) $row['max_point'], 'reverse_scoring' => (bool) $row['reverse_scoring'],
             ];
             $db->table('prepared_assignment_item')->insert([
