@@ -31,7 +31,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 - Manager Penilaian question lists and response queues are also revision-aware; manual scoring UI passes the selected revision and does not combine responses from other revisions. Live Scoring uses the frozen revision and assignment weight metadata so its displayed score follows the same assignment contract as official scoring.
 - Manager Penilaian exposes per-response score adjustment history from `score_adjustment_log`, including old/new manual/effective values, reason, timestamp, and manager ID; the history endpoint is protected by the exam-manager API filter.
 - Unanswered/blank Psychology WRITTEN items are consistently AUTO_ZERO: answer validation no longer marks a null payload PENDING_MANUAL, and the pending queue filters legacy blank TEXT responses so they are not presented for manual scoring.
-- Operational BUKA/TAHAN access changes are excluded from both Academic and Psychology Preparation fingerprints. Toggling access controls participant entry only and does not make an otherwise valid Prepared Assignment stale or require a rebuild.
+- Operational BUKA/TAHAN access changes are excluded from both Academic and Psychology Preparation fingerprints. Toggling access controls participant entry only and does not make an otherwise valid Prepared Assignment stale or require a rebuild. Academic `tampilkan_nilai_saat_selesai` is also excluded because it controls result visibility at finish, not the prepared question/answer contract.
 
 ## Acceptance
 
@@ -69,6 +69,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-30 | Rename a Psychology dimension after a version is published and an Attempt result has been snapshotted. | Published version fingerprint, historical scoring dimension labels, result detail, summary, and CSV retain the labels captured by the version/result snapshots. |
 | 5G-31 | Finish a Psychology Attempt with an unanswered or whitespace-only WRITTEN item, including a legacy response row marked PENDING_MANUAL. | The item scores AUTO_ZERO and is excluded from the manual-scoring queue; nonblank written responses remain pending manual scoring. |
 | 5G-32 | Toggle Jadwal access BUKA → TAHAN → BUKA after Academic or Psychology Preparation is READY, without changing schedule structure or instrument/bank content. | Access state changes do not invalidate Prepared Assignment fingerprints; participant START is controlled by the current BUKA/TAHAN state, and no rebuild is required. |
+| 5G-33 | Change Academic `tampilkan_nilai_saat_selesai` after Preparation is READY, without changing the assignment contract. | Prepared Assignment remains READY; finish-response visibility follows the latest Jadwal setting and no rebuild is required. |
 
 ## Verification boundary
 
