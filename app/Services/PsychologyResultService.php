@@ -189,9 +189,11 @@ class PsychologyResultService
                 . 'ar.scoring_state, a.id AS attempt_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
                 . 'pai.sequence_no, pai.metadata_json, pai.psych_item_revision_id, pir.item_type, pir.content_html')
             ->join('attempt AS a', 'a.id = ar.attempt_id')
+            ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('prepared_assignment_item AS pai', 'pai.id = ar.prepared_assignment_item_id')
             ->join('psych_item_revision AS pir', 'pir.id = pai.psych_item_revision_id')
             ->where('a.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')
+            ->where('attempt_j.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
             ->whereIn('ar.scoring_state', ['PENDING_MANUAL', 'NEEDS_REVIEW'])
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
             ->orderBy('pai.sequence_no', 'ASC')->get()->getResultArray();
