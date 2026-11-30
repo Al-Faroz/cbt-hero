@@ -353,8 +353,25 @@ class SusulanService
 
         $db = Database::connect(); $db->transBegin();
         try {
+            $pre = $db->table('jadwal')->select('parent_jadwal_id, jenis_jadwal')
+                ->where('id', $susulanId)->get()->getRowArray();
+            if ($pre === null || $pre['jenis_jadwal'] !== 'SUSULAN' || $pre['parent_jadwal_id'] === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Jadwal Susulan tidak ditemukan.');
+            }
+            // Keep the same root -> child lock order used by finalization and update.
+            $root = $db->query(
+                'SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE',
+                [(int) $pre['parent_jadwal_id']]
+            )->getRowArray();
+            if ($root === null || $root['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Akses Susulan tidak dapat diubah setelah Jadwal utama FINAL.');
+            }
+
             $old = $db->query('SELECT * FROM jadwal WHERE id = ? FOR UPDATE', [$susulanId])->getRowArray();
-            if ($old === null || $old['jenis_jadwal'] !== 'SUSULAN' || $old['parent_jadwal_id'] === null) {
+            if ($old === null || $old['jenis_jadwal'] !== 'SUSULAN'
+                || (int) $old['parent_jadwal_id'] !== (int) $root['id']) {
                 $db->transRollback();
                 return $this->error(404, 'NOT_FOUND', 'Jadwal Susulan tidak ditemukan.');
             }
