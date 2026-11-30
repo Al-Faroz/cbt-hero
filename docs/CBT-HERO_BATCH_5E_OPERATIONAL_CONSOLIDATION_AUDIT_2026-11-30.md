@@ -76,3 +76,20 @@ Catatan source: helper Token menggunakan `mb_strtoupper`; environment PHP deploy
 
 **IN PROGRESS — NOT TESTED.** Source hardening awal idempotency sudah diterapkan. Belum menjalankan PHP lint, PHPUnit, database integration, concurrent request test, browser automation, atau operator acceptance. Jangan menyatakan Phase 7/Batch 5E PASS dan jangan menggabungkan PR sebelum regression terpadu.
 
+
+
+### 5E-05 — Participant START/RESUME idempotency race dan token rotation replay
+
+Audit lanjutan menemukan dua masalah yang berkaitan:
+- `ParticipantOperationService::begin()` memakai pola SELECT FOR UPDATE sebelum INSERT. Pada key yang belum ada, dua transaksi bersamaan tidak dapat mengunci row yang belum tercipta dan dapat bersaing pada unique key.
+- START/RESUME memvalidasi token global sebelum memeriksa replay operasi yang sudah COMPLETED. Jika response sukses hilang lalu token berotasi, retry identik dapat ditolak oleh token baru meskipun operasi sebenarnya sudah berhasil.
+
+Perubahan:
+- ParticipantOperationService sekarang memakai `INSERT IGNORE` sebagai arbitration first-use, lalu `SELECT ... FOR UPDATE` untuk membaca row idempotency tunggal.
+- START memeriksa replay operasi COMPLETED sebelum validasi token aktif; START baru tetap wajib memvalidasi token.
+- RESUME tetap memvalidasi status Attempt, Jadwal, client generation, dan client ownership. Jika operasi dengan key/payload yang sama sudah COMPLETED, replay mengembalikan hasil tanpa mewajibkan token lama yang sudah berotasi.
+- Token tetap wajib untuk operasi START/RESUME baru.
+
+Acceptance baru: E26 (token rotation replay) dan E27 (concurrent participant operation) pada Phase 7 acceptance.
+
+Status: IMPLEMENTED IN SOURCE — NOT TESTED. Wajib diuji pada dua koneksi database independen, termasuk response hilang, token rotation, client generation berubah, dan key/payload conflict.
