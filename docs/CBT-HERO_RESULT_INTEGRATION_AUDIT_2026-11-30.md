@@ -1,0 +1,60 @@
+# CBT-HERO — Audit Integrasi Hasil Akademik & Psikologi
+
+Tanggal: 30 November 2026  
+Branch: `feat/batch-5g-integration-hardening`  
+Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
+
+## Cakupan audit
+
+- Official result pointer dan snapshot
+- Hasil Akademik aktif, detail, ekspor XLSX/PDF
+- Rekap nilai lintas mata pelajaran
+- Analisis soal dari official snapshot
+- Hasil Psikologi, statistik deskriptif, detail, pending manual scoring, CSV
+- Rescore, finalisasi, dan koreksi nilai
+- Konsistensi hasil Jadwal utama dan Susulan
+
+## Temuan dan perbaikan
+
+### R01 — Scoring Akademik memakai revisi soal aktif
+
+**Temuan:** `AcademicScoringService` sebelumnya join `soal_revision` melalui `soal.current_revision_no`. Ini memungkinkan perubahan soal setelah Preparation memengaruhi Rescore Attempt yang sudah menggunakan Prepared Assignment lama.
+
+**Perbaikan:** scoring sekarang join langsung melalui `prepared_assignment_item.soal_revision_id`. Kunci jawaban, tipe, maksimum nilai, numeric tolerance, accepted answer, dan revision scoring mode berasal dari revisi yang dibekukan di assignment.
+
+### R02 — Bobot tipe soal memakai konfigurasi Bank terkini
+
+**Temuan:** scoring sebelumnya membaca `bank_type_config.weight_percent` saat Rescore, padahal Preparation sudah menyimpan bobot pada `prepared_assignment_item.metadata_json.weight_percent`.
+
+**Perbaikan:** scoring menggunakan bobot yang tersimpan pada metadata Prepared Assignment. Perubahan konfigurasi Bank setelah assignment dipakai tidak mengubah bobot Attempt historis.
+
+### R03 — Batas nilai koreksi manual memakai revisi soal terkini
+
+**Temuan:** validasi nilai manual sebelumnya join revisi soal melalui `current_revision_no`, sehingga batas maksimum koreksi dapat berubah setelah ujian.
+
+**Perbaikan:** validasi memakai `pai.soal_revision_id`; untuk domain Psikologi yang tidak memiliki `soal_revision_id` akademik, fallback tetap menggunakan `metadata_json.max_point` assignment.
+
+## Perilaku laporan yang diverifikasi pada source
+
+- Hasil Akademik mengambil snapshot yang ditunjuk `official_result_pointer`, bukan menghitung ulang nilai pada saat membuka laporan.
+- Detail hasil membaca item snapshot dan revision ID yang tersimpan di payload; data soal historis ditampilkan dari revision tersebut.
+- Ekspor XLSX menggunakan inline string XML untuk teks, sehingga teks peserta tidak menjadi formula spreadsheet. PDF/print menggunakan data laporan yang sama.
+- Rekap Nilai hanya memasukkan nilai ke rata-rata jika snapshot `is_final=1` dan `final_score` tidak NULL; hasil provisional dibiarkan kosong.
+- Analisis Soal menggunakan item pada official snapshot dan mengecualikan state pending dari denominator skor.
+- Hasil Psikologi dipisahkan melalui `result_type=PSYCHOLOGY`; statistik hanya memakai scoring COMPLETE; pending manual scoring tersedia terpisah.
+- Ekspor Psikologi melindungi teks dari CSV formula injection dan mencatat audit export.
+- Snapshot lama dipertahankan; official pointer memilih Attempt terbaru menurut ID dan tidak mundur saat snapshot Attempt lebih lama di-rescore.
+
+## Batasan / tindak lanjut
+
+1. Statistik Psikologi saat ini statistik deskriptif skor mentah, bukan norma, diagnosis, atau interpretasi klinis.
+2. Nama/kode dimensi Psikologi dibaca melalui master `psych_dimension`; perlu dipastikan identitas/label dimensi tidak dapat diubah setelah suatu versi instrumen dipublikasikan, atau label perlu disalin ke snapshot versi.
+3. Hasil Psikologi saat ini tidak ditampilkan ke peserta pada halaman selesai; hanya manager yang memiliki permission dapat melihat hasil. Perlakuan ini adalah default privasi saat ini.
+4. Rekap Akademik dan hasil Psikologi memang dua ruang laporan terpisah; belum ada agregasi lintas-domain dan tidak boleh mencampur skor Psikologi ke rata-rata nilai akademik.
+5. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test.
+
+## Acceptance tambahan
+
+- 5G-24: perubahan revisi soal/bobot Bank setelah assignment dipakai tidak mengubah hasil Rescore atau batas koreksi manual Attempt lama.
+
+**Jangan merge/deploy sebelum tahap pengujian menyeluruh.**
