@@ -92,6 +92,7 @@ class ManualOverrideService
             if ($attempt === null) {
                 throw new RuntimeException('Attempt tidak ditemukan saat membuat snapshot koreksi.');
             }
+            $attempt['psych_instrument_id'] = $row['psych_instrument_id'];
 
             $snapshot = $row['psych_instrument_id'] !== null
                 ? (new PsychologyScoringService())->snapshot($db, $attempt, true)
