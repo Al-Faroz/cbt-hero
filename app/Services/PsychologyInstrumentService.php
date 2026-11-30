@@ -127,6 +127,16 @@ class PsychologyInstrumentService
                         'sequence_no' => (int) $item['sequence_no'],
                         'max_point' => $item['max_point'], 'metadata_json' => $item['metadata_json'],
                     ]);
+                    $newVersionItemId = (int) $db->insertID();
+                    $itemDimensions = $db->table('psych_version_item_dimension')
+                        ->where('psych_version_item_id', (int) $item['id'])->get()->getResultArray();
+                    foreach ($itemDimensions as $itemDimension) {
+                        $db->table('psych_version_item_dimension')->insert([
+                            'psych_version_item_id' => $newVersionItemId,
+                            'psych_dimension_id' => (int) $itemDimension['psych_dimension_id'],
+                            'weight_percent' => $itemDimension['weight_percent'],
+                        ]);
+                    }
                 }
                 $dimensions = $db->table('psych_version_dimension')->where('psych_instrument_version_id', (int) $latest['id'])
                     ->get()->getResultArray();
