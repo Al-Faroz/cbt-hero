@@ -506,6 +506,27 @@ class PsychologyInstrumentService
             $seen[(int) $item['sequence_no']] = true;
         }
         $dimensionCount = (int) $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)->countAllResults();
+        if (in_array((string) $version['scoring_model'], ['MATRIX', 'HYBRID'], true)) {
+            if ($dimensionCount < 1) $errors[] = 'Model scoring MATRIX/HYBRID memerlukan minimal satu dimensi.';
+            foreach ($items as $item) {
+                if ($item['section_type'] !== 'OBJECTIVE') continue;
+                $optionRows = $db->table('psych_option')->select('id')
+                    ->where('psych_item_revision_id', (int) $item['psych_item_revision_id'])
+                    ->get()->getResultArray();
+                if (!$optionRows) {
+                    $errors[] = 'Item objektif #' . $item['psych_item_id'] . ' belum memiliki opsi.';
+                    continue;
+                }
+                foreach ($optionRows as $option) {
+                    $mapped = (int) $db->table('psych_scoring_matrix')
+                        ->where('psych_item_revision_id', (int) $item['psych_item_revision_id'])
+                        ->where('psych_option_id', (int) $option['id'])->countAllResults();
+                    if ($mapped < 1) {
+                        $errors[] = 'Opsi ' . $option['id'] . ' pada item #' . $item['psych_item_id'] . ' belum memiliki aturan skor.';
+                    }
+                }
+            }
+        }
         $data = ['version_id' => $versionId, 'version_status' => $version['status'],
             'section_count' => count($sections), 'item_count' => count($items),
             'dimension_count' => $dimensionCount, 'errors' => array_values(array_unique($errors)),
