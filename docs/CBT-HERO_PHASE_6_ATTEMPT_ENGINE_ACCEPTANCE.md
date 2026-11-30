@@ -142,3 +142,5 @@ phase operasional; browser biasa tanpa proof ditolak.
 | E67 | Mutation ditolak permanen oleh server (termasuk TIME_EXPIRED) lalu peserta refresh workspace atau memulihkan paket dari IndexedDB. | Mutation dikeluarkan dari retry queue, alasan penolakan dan identitas mutation dipersist pada runtime_state, dan UI tetap menampilkan jumlah jawaban ditolak; antrean kosong tidak boleh dilabeli sebagai sinkron penuh tanpa peringatan. |
 
 | E69 | Upgrade database yang sudah memiliki `attempt_answer_mutations` versi lama dan berisi ACK tanpa `payload_hash`. | Migration lanjutan menambah kolom nullable tanpa menghapus ledger lama; baris legacy tetap NULL dan replay-nya tidak diberi DUPLICATE_ACK karena fingerprint asli tidak dapat diverifikasi. Mutation baru menyimpan SHA-256 dan replay identik mendapat ACK. |
+
+| E70 | RESUME Attempt aktif pada Jadwal Susulan yang root Jadwal-nya sudah FINAL (termasuk data legacy/inconsistent). | RESUME ditolak RESULT_ALREADY_FINAL setelah lock root → child → Attempt; tidak ada perubahan pause, deadline, atau last_activity. |
