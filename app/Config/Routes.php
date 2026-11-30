@@ -198,6 +198,8 @@ $routes->group(
             ['filter' => 'manager-role:master.exam.manage']);
         $routes->get('hasil/analisis', 'Manager\\Report\\AnalisisSoalController::index',
             ['filter' => 'manager-role:master.exam.manage']);
+        $routes->get('hasil/psikologi', 'Manager\\Psychology\\ResultController::index',
+            ['filter' => 'manager-role:master.exam.manage']);
         $routes->get('hasil/export/(:segment)/xlsx', 'Manager\\Report\\ReportExportController::xlsx/$1',
             ['filter' => 'manager-role:master.exam.manage']);
         $routes->get('hasil/export/(:segment)/pdf', 'Manager\\Report\\ReportExportController::pdf/$1',
