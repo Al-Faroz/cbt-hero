@@ -356,7 +356,11 @@ class PsychologyInstrumentService
                 }
                 $dimension = $db->table('psych_dimension')->where('id', $dimensionId)
                     ->where('psych_instrument_id', (int) $version['psych_instrument_id'])->get()->getRowArray();
-                if ($dimension === null) throw new RuntimeException('Scoring dimension not part of instrument.');
+                $dimensionInVersion = $db->table('psych_version_dimension')
+                    ->where('psych_instrument_version_id', $versionId)->where('psych_dimension_id', $dimensionId)
+                    ->countAllResults();
+                if ($dimension === null || $dimensionInVersion < 1)
+                    throw new RuntimeException('Scoring dimension not part of this instrument version.');
                 $db->table('psych_scoring_matrix')->insert([
                     'psych_item_revision_id' => $revisionId, 'psych_option_id' => $optionIds[$optionKey],
                     'psych_dimension_id' => $dimensionId, 'response_role' => $role, 'points' => (float) $points,
