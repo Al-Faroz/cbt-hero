@@ -16,6 +16,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 - Repeated root finalization repairs child rows that were not marked final, without overwriting an existing child finalization timestamp.
 - Susulan creation, structural updates, and BUKA/TAHAN access changes lock/check the root schedule and reject after root finalization; child operations use the same root-then-child order as finalization to reduce deadlock risk.
 - Participant START also locks/checks the root schedule before the child Jadwal, so a stale/missing child finalization timestamp cannot reopen a Susulan under a finalized root.
+- Participant exam discovery also reads root finalization state, so the portal displays a finalized Susulan as closed even if a legacy/stale child timestamp is missing.
 - Durable Answer Sync ledger stores a canonical payload fingerprint (including answer content and flag state); reusing a mutation ID with altered content is rejected as IDEMPOTENCY_CONFLICT, while identical ACK replay remains valid after deadline.
 - Manual score correction checks both the Attempt's own Jadwal and its root Jadwal, so a finalized root cannot be changed through a Susulan response. It locks root → child → response/Attempt to serialize against concurrent finalization.
 - Psychology result list, pending-scoring queue, and CSV export accept root MAIN Jadwal IDs only; child Susulan IDs return NOT_FOUND.
@@ -40,6 +41,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-13 | Change BUKA/TAHAN access on Susulan while root finalization is running or already complete. | Root → child locking serializes the change; access change is rejected after root FINAL. |
 | 5G-14 | START a Susulan when its root is already FINAL, including when the child timestamp is missing/stale. | Reject with RESULT_ALREADY_FINAL after root-first lock; no new Attempt is created. |
 | 5G-15 | Rescore or correct an older Attempt after a participant has a newer Susulan Attempt. | Keep official_result_pointer on the newer Attempt; update pointer only for a newer Attempt or a newer snapshot of the same Attempt. |
+| 5G-16 | Participant portal discovers a Susulan whose root is FINAL but child finalization timestamp is missing/stale. | Display the Susulan as closed; server START remains independently guarded. |
 
 ## Verification boundary
 
