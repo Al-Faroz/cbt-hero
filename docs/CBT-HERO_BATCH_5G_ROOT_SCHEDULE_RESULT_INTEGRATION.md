@@ -19,6 +19,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 - Durable Answer Sync ledger stores a canonical payload fingerprint (including answer content and flag state); reusing a mutation ID with altered content is rejected as IDEMPOTENCY_CONFLICT, while identical ACK replay remains valid after deadline.
 - Manual score correction checks both the Attempt's own Jadwal and its root Jadwal, so a finalized root cannot be changed through a Susulan response. It locks root → child → response/Attempt to serialize against concurrent finalization.
 - Psychology result list, pending-scoring queue, and CSV export accept root MAIN Jadwal IDs only; child Susulan IDs return NOT_FOUND.
+- Official result pointer advances monotonically by Attempt ID within a root schedule/participant pair. A newer snapshot for the same Attempt replaces its pointer; a rescore or correction of an older Attempt cannot roll the pointer back from a newer Susulan Attempt.
 
 ## Acceptance
 
@@ -38,6 +39,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-12 | Manual scoring races with root finalization. | Both serialize on the root schedule lock; manual scoring either commits before finalization or is rejected after FINAL. |
 | 5G-13 | Change BUKA/TAHAN access on Susulan while root finalization is running or already complete. | Root → child locking serializes the change; access change is rejected after root FINAL. |
 | 5G-14 | START a Susulan when its root is already FINAL, including when the child timestamp is missing/stale. | Reject with RESULT_ALREADY_FINAL after root-first lock; no new Attempt is created. |
+| 5G-15 | Rescore or correct an older Attempt after a participant has a newer Susulan Attempt. | Keep official_result_pointer on the newer Attempt; update pointer only for a newer Attempt or a newer snapshot of the same Attempt. |
 
 ## Verification boundary
 
