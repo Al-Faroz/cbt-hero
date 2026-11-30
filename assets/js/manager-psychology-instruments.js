@@ -144,7 +144,7 @@
         if (!sections.length) wrapper.textContent = 'Belum ada section.';
         const dimensionLine = document.createElement('div');
         dimensionLine.className = 'small text-secondary mt-3';
-        dimensionLine.textContent = 'Dimensi: ' + dims.map(item => item.code + ' — ' + item.name).join(', ');
+        dimensionLine.textContent = 'Dimensi (gunakan ID ini pada matriks/alokasi): ' + dims.map(item => '#' + item.id + ' ' + item.code + ' — ' + item.name).join(', ');
         wrapper.append(dimensionLine);
         const norms = detail.norms || [];
         const normLine = document.createElement('div');
