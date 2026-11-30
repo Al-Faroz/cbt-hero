@@ -88,7 +88,6 @@ class PsychologyScoringService
                         $state = 'PENDING_MANUAL';
                     } else {
                         $raw = (float) $row['effective_score'];
-                        $total += $raw;
                         $state = 'MANUAL_COMPLETE';
                     }
                 } elseif ($selected) {
