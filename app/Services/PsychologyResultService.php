@@ -38,7 +38,13 @@ class PsychologyResultService
             $row['result_snapshot_id'] = (int) $row['result_snapshot_id'];
             $row['is_final'] = (bool) $row['is_final'];
             $row['version_consistent'] = (int) $row['attempt_version_id'] === $expectedVersionId;
-            if (!$row['version_consistent']) $versionMismatchCount++;
+            if (!$row['version_consistent']) {
+                $versionMismatchCount++;
+                // Do not present a mismatched snapshot score as an official
+                // result in the root schedule's result table.
+                $row['final_score'] = null;
+                $row['scoring_status'] = 'VERSION_MISMATCH';
+            }
             unset($row['attempt_version_id']);
         }
         unset($row);
@@ -179,6 +185,11 @@ class PsychologyResultService
             ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
         if ($schedule['results_finalized_at'] !== null) {
+            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+                'VIEW_PSYCHOLOGY_PENDING_SCORING', 'PSYCHOLOGY_RESULT',
+                'Membuka antrean koreksi Jadwal Psikologi yang sudah FINAL #' . $jadwalId,
+                (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+                'jadwal', $jadwalId, null, ['pending_count' => 0, 'finalized' => true]);
             return ['ok' => true, 'status' => 200, 'data' => [
                 'schedule' => $schedule, 'pending_count' => 0, 'items' => [], 'finalized' => true,
             ]];
