@@ -22,22 +22,33 @@ class PsychologyResultService
 
         $rows = $db->table('official_result_pointer AS op')
             ->select('op.result_snapshot_id, op.attempt_id, a.nomor_peserta_snapshot, a.nama_snapshot, '
-                . 'a.rombel_snapshot, rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at')
+                . 'a.rombel_snapshot, attempt_j.psych_instrument_version_id AS attempt_version_id, '
+                . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at')
             ->join('attempt AS a', 'a.id = op.attempt_id')
+            ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id')
             ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
             ->get()->getResultArray();
 
+        $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
+        $versionMismatchCount = 0;
         foreach ($rows as &$row) {
             $row['attempt_id'] = (int) $row['attempt_id'];
             $row['result_snapshot_id'] = (int) $row['result_snapshot_id'];
             $row['is_final'] = (bool) $row['is_final'];
+            $row['version_consistent'] = (int) $row['attempt_version_id'] === $expectedVersionId;
+            if (!$row['version_consistent']) $versionMismatchCount++;
+            unset($row['attempt_version_id']);
         }
         unset($row);
 
+        // A root Psychology schedule and all of its Susulan schedules must use
+        // the exact same immutable instrument version. Never mix scores when
+        // stale or manually-corrupted schedule data violates that contract.
         $completeRows = array_values(array_filter($rows, static fn(array $row): bool =>
-            (string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] !== null
+            $row['version_consistent']
+            && (string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] !== null
         ));
         $rawScores = array_map(static fn(array $row): float => (float) $row['final_score'], $completeRows);
         $summaryDimensions = [];
@@ -68,6 +79,7 @@ class PsychologyResultService
             'result_count' => count($rows),
             'complete_count' => count($completeRows),
             'pending_count' => count($rows) - count($completeRows),
+            'version_mismatch_count' => $versionMismatchCount,
             'raw_score' => $this->descriptiveStatistics($rawScores),
             'dimensions' => $summaryDimensions,
             'note' => 'Statistik deskriptif dari skor mentah; bukan norma, diagnosis, atau interpretasi klinis.',
@@ -99,12 +111,22 @@ class PsychologyResultService
             ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
         $results = $db->table('official_result_pointer AS op')
             ->select('op.result_snapshot_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
+                . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
                 . 'rs.final_score, rs.scoring_status, rs.is_final')
             ->join('attempt AS a', 'a.id = op.attempt_id')
+            ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id')
             ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
             ->get()->getResultArray();
+
+        $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
+        foreach ($results as $result) {
+            if ((int) $result['attempt_version_id'] !== $expectedVersionId) {
+                return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
+                    'Export dibatalkan: ditemukan Attempt Susulan dengan versi instrumen berbeda dari Jadwal utama.');
+            }
+        }
 
         $snapshotIds = array_values(array_unique(array_map(
             static fn(array $result): int => (int) $result['result_snapshot_id'], $results
@@ -208,15 +230,24 @@ class PsychologyResultService
         $db = Database::connect();
         $header = $db->table('result_snapshot AS rs')
             ->select('rs.*, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
-                . 'a.jadwal_id, a.root_jadwal_id, pi.nama AS instrument_name, v.version_label')
+                . 'a.jadwal_id, a.root_jadwal_id, pi.nama AS instrument_name, v.version_label, '
+                . 'j.psych_instrument_version_id AS attempt_version_id, root_j.psych_instrument_version_id AS root_version_id')
             ->join('attempt AS a', 'a.id = rs.attempt_id')
             ->join('jadwal AS j', 'j.id = a.jadwal_id')
+            ->join('jadwal AS root_j', 'root_j.id = a.root_jadwal_id')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
             ->where('rs.id', $snapshotId)->where('rs.result_type', 'PSYCHOLOGY')->where('k.jenis', 'PSIKOLOGIS')
+            ->where('root_j.jenis_jadwal', 'MAIN')->where('root_j.parent_jadwal_id', null)
+            ->where('a.root_jadwal_id', 'root_j.id', false)
             ->get()->getRowArray();
         if ($header === null) return $this->error(404, 'NOT_FOUND', 'Hasil Psikologi tidak ditemukan.');
+        if ((int) $header['attempt_version_id'] !== (int) $header['root_version_id']) {
+            return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
+                'Detail hasil tidak dapat ditampilkan karena versi instrumen Attempt berbeda dari Jadwal utama.');
+        }
+        unset($header['attempt_version_id'], $header['root_version_id']);
 
         $items = $db->table('result_item_snapshot AS ris')
             ->select('ris.*, pai.sequence_no, pai.psych_item_id, pai.psych_item_revision_id, '
