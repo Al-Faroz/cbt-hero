@@ -37,10 +37,12 @@ class JadwalService
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('bank_soal AS b', 'b.id = j.bank_soal_id', 'left')
             ->join('mata_pelajaran AS m', 'm.id = b.mapel_id', 'left')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id', 'left')
+            ->join('psych_instrument_version AS pv', 'pv.id = j.psych_instrument_version_id', 'left')
             ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null);
         if ($q !== '') {
             $builder->groupStart()->like('k.nama', $q)->orLike('b.nama_bank', $q)
-                ->orLike('m.nama_mapel', $q)->groupEnd();
+                ->orLike('m.nama_mapel', $q)->orLike('pi.nama', $q)->groupEnd();
         }
         if ($kegiatanId > 0) $builder->where('j.kegiatan_id', $kegiatanId);
         if (in_array($access, ['BUKA', 'TAHAN'], true)) $builder->where('j.access_state', $access);
@@ -52,8 +54,10 @@ class JadwalService
                 . 'j.durasi_seconds, j.access_state, j.tampilkan_nilai_saat_selesai, j.first_attempt_started_at, '
                 . 'j.results_finalized_at, '
                 . '(SELECT COUNT(*) FROM attempt a WHERE a.jadwal_id = j.id AND a.status = \'ACTIVE\') AS active_attempt_count, '
-                . 'k.nama AS kegiatan_nama, k.status AS kegiatan_status, '
-                . 'b.nama_bank, b.tingkat, b.status AS bank_status, m.nama_mapel AS mapel_nama')
+                . 'k.nama AS kegiatan_nama, k.status AS kegiatan_status, k.jenis AS kegiatan_jenis, '
+                . 'b.nama_bank, b.tingkat, b.status AS bank_status, m.nama_mapel AS mapel_nama, '
+                . 'j.psych_instrument_version_id, pi.nama AS psych_instrument_name, pv.version_label AS psych_version_label, '
+                . 'pv.status AS psych_version_status')
             ->orderBy('j.mulai_at', 'DESC')->orderBy('j.id', 'DESC')
             ->limit($perPage, ($page - 1) * $perPage)->get()->getResultArray();
 
@@ -67,7 +71,9 @@ class JadwalService
                 && $item['results_finalized_at'] === null;
             $item['access_editable'] = $item['results_finalized_at'] === null;
 
-            $prep = $preparationService->status($id);
+            $prep = $item['kegiatan_jenis'] === 'PSIKOLOGIS'
+                ? (new PsychologyPreparationService())->status($id)
+                : $preparationService->status($id);
             $prepData = ($prep['ok'] ?? false) ? ($prep['data'] ?? []) : [];
             $item['preparation_state'] = ($prepData['can_start'] ?? false) ? 'READY' : 'DRAFT';
             $item['preparation_progress'] = (int) ($prepData['progress'] ?? 0);
@@ -130,7 +136,9 @@ class JadwalService
         }
         unset($bank);
 
-        return ['kegiatan' => $kegiatan, 'banks' => $banks];
+        $psychKegiatan = $db->table('kegiatan')->select('id, nama, tahun_pelajaran, semester, status')->where('jenis', 'PSIKOLOGIS')->orderBy('id', 'DESC')->get()->getResultArray();
+        $psychVersions = $db->table('psych_instrument_version AS v')->select('v.id, v.psych_instrument_id, v.version_no, v.version_label, v.status, v.fingerprint, i.kegiatan_id, i.nama AS instrument_name, k.nama AS kegiatan_nama')->join('psych_instrument AS i', 'i.id = v.psych_instrument_id')->join('kegiatan AS k', 'k.id = i.kegiatan_id')->whereIn('v.status', ['READY', 'LOCKED'])->where('k.jenis', 'PSIKOLOGIS')->orderBy('k.id', 'DESC')->orderBy('i.nama', 'ASC')->orderBy('v.version_no', 'DESC')->get()->getResultArray();
+        return ['kegiatan' => $kegiatan, 'banks' => $banks, 'psychological_kegiatan' => $psychKegiatan, 'psychology_versions' => $psychVersions];
     }
 
     public function find(int $id): ?array
