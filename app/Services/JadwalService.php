@@ -145,7 +145,16 @@ class JadwalService
 
         $psychKegiatan = $db->table('kegiatan')->select('id, nama, tahun_pelajaran, semester, status')->where('jenis', 'PSIKOLOGIS')->orderBy('id', 'DESC')->get()->getResultArray();
         $psychVersions = $db->table('psych_instrument_version AS v')->select('v.id, v.psych_instrument_id, v.version_no, v.version_label, v.status, v.fingerprint, i.kegiatan_id, i.nama AS instrument_name, k.nama AS kegiatan_nama')->join('psych_instrument AS i', 'i.id = v.psych_instrument_id')->join('kegiatan AS k', 'k.id = i.kegiatan_id')->whereIn('v.status', ['READY', 'LOCKED'])->where('k.jenis', 'PSIKOLOGIS')->orderBy('k.id', 'DESC')->orderBy('i.nama', 'ASC')->orderBy('v.version_no', 'DESC')->get()->getResultArray();
-        return ['kegiatan' => $kegiatan, 'banks' => $banks, 'psychological_kegiatan' => $psychKegiatan, 'psychology_versions' => $psychVersions];
+        $psychSchedules = $db->table('jadwal AS j')
+            ->select('j.id, j.kegiatan_id, j.mulai_at, j.batas_mulai_at, j.results_finalized_at, '
+                . 'k.nama AS kegiatan_nama, pi.nama AS psych_instrument_name, v.version_label AS psych_version_label')
+            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
+            ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
+            ->where('k.jenis', 'PSIKOLOGIS')->where('j.jenis_jadwal', 'MAIN')
+            ->orderBy('j.mulai_at', 'DESC')->get()->getResultArray();
+        return ['kegiatan' => $kegiatan, 'banks' => $banks, 'psychological_kegiatan' => $psychKegiatan,
+            'psychology_versions' => $psychVersions, 'psychology_schedules' => $psychSchedules];
     }
 
     public function find(int $id): ?array
