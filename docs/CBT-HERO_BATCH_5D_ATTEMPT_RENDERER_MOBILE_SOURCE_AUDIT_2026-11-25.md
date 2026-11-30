@@ -442,3 +442,15 @@ Implikasi:
 - Server tetap menjadi otoritas status Attempt dan pause/resume, tetapi tidak boleh mengklaim dapat mengesahkan fullscreen desktop dari request client.
 
 Status: LIMITATION CONFIRMED — perlu dicantumkan pada spesifikasi keamanan dan acceptance desktop/Exambro.
+
+
+### 5D-30 — gate Exambro saat ini hanya memeriksa proof tidak kosong
+Pada `AttemptStartService::start()` dan `AttemptResumeService::resume()`, ketika `exam_browser_required=1`, source hanya memeriksa bahwa string `exam_browser_proof` tidak kosong. Belum terlihat validasi signature, challenge, expiry, audience, device binding, atau replay protection untuk proof tersebut.
+
+Implikasi:
+- Gate ini saat ini hanya presence-check, belum membuktikan request berasal dari APK Exambro CBT-HERO.
+- Jangan mengaktifkan `exam_browser_required=1` sebagai kontrol keamanan produksi sebelum validator proof server tersedia.
+- Desain APK harus menetapkan challenge/response yang terikat ke Attempt, participant, client generation, expiry, dan nonce; server harus memverifikasi signature dan menolak replay.
+- Mekanisme desktop fullscreen tidak boleh dianggap pengganti proof APK.
+
+Status: SECURITY GAP CONFIRMED — proof verifier dan acceptance anti-forgery/replay wajib menjadi bagian integrasi Exambro.
