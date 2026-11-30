@@ -40,7 +40,7 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 - Detail hasil membaca item snapshot dan revision ID yang tersimpan di payload; data soal historis ditampilkan dari revision tersebut.
 - Ekspor XLSX menggunakan inline string XML untuk teks, sehingga teks peserta tidak menjadi formula spreadsheet. PDF/print menggunakan data laporan yang sama.
 - Rekap Nilai hanya memasukkan nilai ke rata-rata jika snapshot `is_final=1` dan `final_score` tidak NULL; hasil provisional dibiarkan kosong.
-- Analisis Soal menggunakan item pada official snapshot dan mengecualikan state pending dari denominator skor.
+- Analisis Soal menggunakan item pada official snapshot dan mengecualikan state pending dari denominator skor. Analisis sekarang dikelompokkan per `scoring_revision_id`, bukan hanya ID soal; detail dan ekspor menampilkan revisi agar statistik dari konten berbeda tidak tercampur.
 - Hasil Psikologi dipisahkan melalui `result_type=PSYCHOLOGY`; statistik hanya memakai scoring COMPLETE; pending manual scoring tersedia terpisah.
 - Ekspor Psikologi melindungi teks dari CSV formula injection dan mencatat audit export.
 - Snapshot lama dipertahankan; official pointer memilih Attempt terbaru menurut ID dan tidak mundur saat snapshot Attempt lebih lama di-rescore.
@@ -51,7 +51,7 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 2. Nama/kode dimensi Psikologi dibaca melalui master `psych_dimension`; perlu dipastikan identitas/label dimensi tidak dapat diubah setelah suatu versi instrumen dipublikasikan, atau label perlu disalin ke snapshot versi.
 3. Hasil Psikologi saat ini tidak ditampilkan ke peserta pada halaman selesai; hanya manager yang memiliki permission dapat melihat hasil. Perlakuan ini adalah default privasi saat ini.
 4. Rekap Akademik dan hasil Psikologi memang dua ruang laporan terpisah; belum ada agregasi lintas-domain dan tidak boleh mencampur skor Psikologi ke rata-rata nilai akademik.
-5. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test.
+5. Acceptance tambahan 5G-25 memverifikasi pemisahan analisis jika satu stable question digunakan dengan revisi berbeda dalam satu Jadwal.\n6. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test.
 
 ## Acceptance tambahan
 
