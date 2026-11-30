@@ -174,6 +174,8 @@ $routes->group(
             ['filter' => 'manager-role:master.exam.manage']);
         $routes->get('master-ujian/bank-soal', 'Manager\\Bank\\BankSoalController::index',
             ['filter' => 'manager-role:master.exam.manage']);
+        $routes->get('master-ujian/psikologi', 'Manager\\Psychology\\InstrumentController::index',
+            ['filter' => 'manager-role:master.exam.manage']);
         $routes->get('master-ujian/jadwal', 'Manager\\Schedule\\JadwalController::index',
             ['filter' => 'manager-role:master.exam.manage']);
         $routes->get('master-ujian/jadwal/(:num)/susulan', 'Manager\\Schedule\\SusulanController::index/$1',
