@@ -15,6 +15,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 - The root Jadwal and its child Susulan Jadwal rows are locked during finalization. Child rows receive the root finalization timestamp/actor, preventing new Attempts through the existing AttemptStartService gate.
 - Repeated root finalization repairs child rows that were not marked final, without overwriting an existing child finalization timestamp.
 - Susulan creation, structural updates, and BUKA/TAHAN access changes lock/check the root schedule and reject after root finalization; child operations use the same root-then-child order as finalization to reduce deadlock risk.
+- Participant START also locks/checks the root schedule before the child Jadwal, so a stale/missing child finalization timestamp cannot reopen a Susulan under a finalized root.
 - Durable Answer Sync ledger stores a canonical payload fingerprint (including answer content and flag state); reusing a mutation ID with altered content is rejected as IDEMPOTENCY_CONFLICT, while identical ACK replay remains valid after deadline.
 - Manual score correction checks both the Attempt's own Jadwal and its root Jadwal, so a finalized root cannot be changed through a Susulan response. It locks root → child → response/Attempt to serialize against concurrent finalization.
 - Psychology result list, pending-scoring queue, and CSV export accept root MAIN Jadwal IDs only; child Susulan IDs return NOT_FOUND.
@@ -36,6 +37,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-11 | Replay an ACKed answer mutation ID with altered answer/flag payload. | Reject with IDEMPOTENCY_CONFLICT; identical fingerprint replay returns the original ACK. |
 | 5G-12 | Manual scoring races with root finalization. | Both serialize on the root schedule lock; manual scoring either commits before finalization or is rejected after FINAL. |
 | 5G-13 | Change BUKA/TAHAN access on Susulan while root finalization is running or already complete. | Root → child locking serializes the change; access change is rejected after root FINAL. |
+| 5G-14 | START a Susulan when its root is already FINAL, including when the child timestamp is missing/stale. | Reject with RESULT_ALREADY_FINAL after root-first lock; no new Attempt is created. |
 
 ## Verification boundary
 
