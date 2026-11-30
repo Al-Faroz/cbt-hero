@@ -63,13 +63,19 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 
 **Perbaikan:** ditambahkan migration snapshot label dimensi pada `psych_version_dimension` dan `psych_dimension_result`. Versi instrumen, fingerprint, scoring, detail, ringkasan, dan CSV menggunakan label snapshot. Data lama di-backfill memakai label master saat migration dijalankan sebagai best-effort karena nama historis sebelumnya tidak disimpan.
 
+### R07 — Jawaban tertulis kosong Psikologi masuk antrean koreksi manual
+
+**Temuan:** `PsychologyAnswerService::validate()` menandai payload `null` pada mode `TEXT` sebagai `PENDING_MANUAL`, sedangkan `PsychologyScoringService` sudah memperlakukan jawaban kosong sebagai `AUTO_ZERO`. Akibatnya, antrean koreksi dapat menampilkan jawaban kosong seolah-olah perlu dinilai manual.
+
+**Perbaikan:** payload null untuk mode TEXT kini menghasilkan `AUTO_ZERO` dengan skor nol. Antrean koreksi juga menyaring respons TEXT kosong/whitespace yang tersimpan dengan status lama `PENDING_MANUAL`, tetapi tetap mempertahankan jawaban tertulis nonkosong dan item `NEEDS_REVIEW`.
+
 ## Batasan / tindak lanjut
 
 1. Statistik Psikologi saat ini statistik deskriptif skor mentah, bukan norma, diagnosis, atau interpretasi klinis.
 2. Nama/kode dimensi Psikologi dibaca melalui master `psych_dimension`; perlu dipastikan identitas/label dimensi tidak dapat diubah setelah suatu versi instrumen dipublikasikan, atau label perlu disalin ke snapshot versi.
 3. Hasil Psikologi saat ini tidak ditampilkan ke peserta pada halaman selesai; hanya manager yang memiliki permission dapat melihat hasil. Perlakuan ini adalah default privasi saat ini.
 4. Rekap Akademik dan hasil Psikologi memang dua ruang laporan terpisah; belum ada agregasi lintas-domain dan tidak boleh mencampur skor Psikologi ke rata-rata nilai akademik.
-5. Acceptance 5G-25 sampai 5G-30 memverifikasi pemisahan revisi pada analisis item, Live Scoring, dan workspace Penilaian.\n6. Riwayat koreksi kini tersedia per response pada workspace Penilaian melalui endpoint terlindungi; data menampilkan nilai lama/baru, alasan, waktu, dan ID manager. Nama manager belum ditampilkan, hanya ID.\n7. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test. Migration `CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql` serta `CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql` wajib diterapkan sesuai urutan dokumentasi sebelum deployment.
+5. Acceptance 5G-25 sampai 5G-31 memverifikasi pemisahan revisi pada analisis item, Live Scoring, dan workspace Penilaian.\n6. Riwayat koreksi kini tersedia per response pada workspace Penilaian melalui endpoint terlindungi; data menampilkan nilai lama/baru, alasan, waktu, dan ID manager. Nama manager belum ditampilkan, hanya ID.\n7. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test. Migration `CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql` serta `CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql` wajib diterapkan sesuai urutan dokumentasi sebelum deployment.
 
 ## Acceptance tambahan
 
