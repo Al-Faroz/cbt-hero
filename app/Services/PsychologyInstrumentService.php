@@ -791,6 +791,12 @@ class PsychologyInstrumentService
             ->where('vi.psych_instrument_version_id', $versionId)
             ->orderBy('im.psych_version_item_id', 'ASC')->orderBy('im.psych_dimension_id', 'ASC')
             ->get()->getResultArray();
+        $mediaRefs = $db->table('psych_item_revision_media AS prm')
+            ->select('vi.id AS psych_version_item_id, prm.psych_item_revision_id, prm.media_asset_id, prm.media_role, prm.sort_order')
+            ->join('psych_version_item AS vi', 'vi.psych_item_revision_id = prm.psych_item_revision_id')
+            ->where('vi.psych_instrument_version_id', $versionId)
+            ->orderBy('vi.id', 'ASC')->orderBy('prm.sort_order', 'ASC')
+            ->get()->getResultArray();
         $dimensions = $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)
             ->orderBy('sort_order', 'ASC')->get()->getResultArray();
         $norms = $db->table('psych_version_norm')->where('psych_instrument_version_id', $versionId)
@@ -798,7 +804,7 @@ class PsychologyInstrumentService
         return hash('sha256', json_encode([
             'version' => [$version['psych_instrument_id'], $version['version_no'], $version['version_label'], $version['scoring_model'], $version['config_json']],
             'sections' => $sections, 'items' => $items, 'item_dimension_map' => $itemDimensionMap,
-            'dimensions' => $dimensions, 'norms' => $norms,
+            'media' => $mediaRefs, 'dimensions' => $dimensions, 'norms' => $norms,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
