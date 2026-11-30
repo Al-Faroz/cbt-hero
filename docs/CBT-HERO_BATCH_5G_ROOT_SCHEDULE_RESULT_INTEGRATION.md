@@ -27,6 +27,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 - Participant finish response exposes immediate score only for Academic when `tampilkan_nilai_saat_selesai=1`. Psychology scores remain hidden from the participant finish response; authorized managers use the protected Psychology result workspace/export. This is a conservative privacy default and must be treated as a product policy, not an accidental equivalence with Academic.
 - Academic scoring and manual-score range validation use the exact `prepared_assignment_item.soal_revision_id`, not the question's mutable current revision. Type weight is read from the frozen Prepared Assignment metadata, not the current `bank_type_config`; rescore therefore reproduces the scoring contract used when that participant's assignment was built.
 - Academic item analysis groups by the scoring revision recorded in each result snapshot. If participants used different revisions of the same stable question, their statistics and detail responses are separated by revision; XLSX/PDF exports include the revision identifier.
+- Manager Penilaian question lists and response queues are also revision-aware; manual scoring UI passes the selected revision and does not combine responses from other revisions. Live Scoring uses the frozen revision and assignment weight metadata so its displayed score follows the same assignment contract as official scoring.
 
 ## Acceptance
 
@@ -57,6 +58,8 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-23 | Participant finishes Academic/Psychology Attempt with immediate result visibility configured. | Academic follows `tampilkan_nilai_saat_selesai`; Psychology score remains hidden from participant finish response and is available only in authorized manager result views. Verify this privacy policy before any future change. |
 | 5G-24 | Edit a question revision or Bank type weight after a participant's Prepared Assignment has been used, then rescore or apply manual scoring. | Scoring uses the frozen `pai.soal_revision_id`, its answer key/rubric/max point, and frozen `metadata_json.weight_percent`; current question revision and current bank weight do not alter the historical Attempt. |
 | 5G-25 | Different participants in one Jadwal have official snapshots tied to different revisions of the same stable question; open item analysis and detail/export. | Each revision is a separate analysis row and detail scope; statistics, question content, and XLSX/PDF rows must not mix different revisions. |
+| 5G-26 | Compare Live Scoring with official scoring for an Attempt after the Bank type weight or question revision has changed since Preparation. | Live Scoring uses the frozen assignment revision and `metadata_json.weight_percent`; the displayed objective score must not silently use current Bank configuration. |
+| 5G-27 | Open Manager Penilaian when a stable question has multiple revisions among Prepared Assignments. | Question list, response count, selected question detail, and manual scoring target one exact `soal_revision_id`; responses from other revisions are not mixed. |
 
 ## Verification boundary
 
