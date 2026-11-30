@@ -10,14 +10,14 @@ Scope: Psychology instrument authoring, immutable versions, Jadwal, Preparation,
 | P03 | Edit a version after READY or locked by Preparation. | All structural write endpoints reject with VERSION_LOCKED. |
 | P04 | Configure sections. | OBJECTIVE supports SINGLE_CHOICE or MULTIPLE_CHOICE; WRITTEN supports TEXT. Section order must place all OBJECTIVE sections before WRITTEN sections. |
 | P05 | Create/revise item content. | New immutable psych_item_revision is created; options and matrix rows bind to that revision; old revisions remain available to earlier versions. |
-| P06 | Publish incomplete instrument. | Preflight blocks missing sections/items, invalid response modes, empty content, inactive items, missing objective options, and incomplete MATRIX/HYBRID option-to-dimension scoring rows. |
+| P06 | Publish incomplete instrument. | Preflight blocks missing sections/items, invalid response modes, empty content, inactive items, missing objective options, and incomplete MATRIX option-to-dimension scoring rows. |
 | P07 | Publish complete instrument. | Version becomes READY with a deterministic fingerprint. |
 | P08 | Create Psychology Jadwal. | Schedule binds to a READY/LOCKED instrument version from the same PSIKOLOGIS Kegiatan and has no Bank Soal. |
 | P09 | Prepare participants. | Assignment is generated from the immutable version; OBJECTIVE sections precede WRITTEN sections; assignment stores version ID/fingerprint; batches are bounded to 100 participants. |
 | P10 | START/RESUME Psychology Attempt. | Shared Attempt lifecycle, schedule order, token, client ownership, fullscreen guard, strict deadline and Exambro proof boundary remain enforced. |
 | P11 | Render objective and written sections. | Objective single/multiple responses and written text use the common runtime renderer without invoking academic scoring. |
 | P12 | Sync Psychology answers. | Server validates response against frozen item revision/options; durable ACK ledger and STRICT deadline rules are shared with Academic. |
-| P13 | Score MATRIX/HYBRID objective responses. | Explicit psych_scoring_matrix points are aggregated into raw dimension scores; no academic weight normalization is applied. |
+| P13 | Score MATRIX objective responses. | Explicit psych_scoring_matrix points are aggregated into raw dimension scores; no academic weight normalization is applied. |
 | P14 | Score MANUAL/HYBRID written responses. | Nonblank written responses remain PENDING_MANUAL; blank responses become AUTO_ZERO; manager manual score is bounded by item max point and audited. |
 | P15 | Finalize results. | Result type is PSYCHOLOGY; item and dimension snapshots are immutable; finalization waits for all required manual scoring. |
 | P16 | View Psychology result. | Dedicated manager API/page displays raw score and dimensions separately from academic results; access is audited and not exposed to participant result display. |
