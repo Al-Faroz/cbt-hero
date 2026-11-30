@@ -157,14 +157,14 @@
                                     </div>
                                     <div class="col-lg-6">
                                         <label class="cbt-form-label" for="psychItemScoreMap">Matriks Skor (JSON array)</label>
-                                        <textarea class="form-control font-monospace" id="psychItemScoreMap" rows="5">[{"option_key":"A","dimension_id":1,"points":1,"response_role":"SELECT"}]</textarea>
+                                        <textarea class="form-control font-monospace" id="psychItemScoreMap" rows="5">[]</textarea>
                                     </div>
                                 </div>
                                 <div class="mt-2">
                                     <label class="cbt-form-label" for="psychItemDimensionMap">Alokasi Dimensi Item (JSON array, opsional)</label>
                                     <textarea class="form-control font-monospace" id="psychItemDimensionMap" rows="2">[]</textarea>
                                 </div>
-                                <div class="form-text mt-2">Untuk item tertulis gunakan opsi dan matriks kosong: []. Alokasi dimensi manual harus berjumlah bobot 100%. Dimension ID harus berasal dari dimensi versi ini. Matriks wajib lengkap untuk model MATRIX.</div>
+                                <div class="form-text mt-2">Untuk item tertulis gunakan opsi dan matriks kosong: []. Alokasi dimensi manual harus berjumlah bobot 100%. ID dimensi ditampilkan pada daftar Struktur Versi. Matriks harus memuat aturan untuk setiap opsi pada model MATRIX. Untuk model MANUAL, gunakan alokasi dimensi agar skor item masuk ke dimensi yang benar.</div>
                                 <button class="btn btn-cbt-primary mt-3" type="submit">Simpan Item ke Versi</button>
                             </form>
                         </div>
