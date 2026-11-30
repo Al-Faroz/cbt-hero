@@ -188,6 +188,11 @@ class PsychologyInstrumentService
                     ->select('id, option_key, content_html, sort_order')
                     ->where('psych_item_revision_id', (int) $versionItem['psych_item_revision_id'])
                     ->orderBy('sort_order', 'ASC')->get()->getResultArray();
+                $versionItem['dimension_map'] = $db->table('psych_version_item_dimension AS im')
+                    ->select('im.psych_dimension_id, d.code AS dimension_code, d.name AS dimension_name, im.weight_percent')
+                    ->join('psych_dimension AS d', 'd.id = im.psych_dimension_id')
+                    ->where('im.psych_version_item_id', (int) $versionItem['id'])
+                    ->get()->getResultArray();
                 $versionItem['scoring_matrix'] = $db->table('psych_scoring_matrix AS sm')
                     ->select('sm.psych_option_id, o.option_key, sm.psych_dimension_id, d.code AS dimension_code, sm.response_role, sm.points')
                     ->join('psych_option AS o', 'o.id = sm.psych_option_id')
@@ -288,6 +293,8 @@ class PsychologyInstrumentService
                 'psych_item_id' => $itemId, 'psych_item_revision_id' => $revisionId,
                 'sequence_no' => $sequence, 'max_point' => $maxPoint,
             ]);
+            $versionItemId = (int) $db->insertID();
+            $this->saveItemDimensionMap($db, $versionItemId, $versionId, $dimensionMap);
             $this->refreshDraftFingerprint($db, $versionId);
             if ($db->transStatus() === false || $db->transCommit() === false)
                 throw new RuntimeException('Commit item version gagal.');
@@ -310,10 +317,11 @@ class PsychologyInstrumentService
         $reverse = $payload['reverse_scoring'] ?? false;
         $options = $payload['options'] ?? [];
         $scoreMap = $payload['score_map'] ?? [];
+        $dimensionMap = $payload['dimension_map'] ?? [];
         if ($sectionId < 1 || !preg_match('/^[A-Za-z0-9._:-]{1,64}$/D', $stableKey)
             || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
             || trim($content) === '' || $sequence < 1 || $maxPoint < 0 || !is_bool($reverse)
-            || !is_array($options) || !is_array($scoreMap)) {
+            || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Data item psikologi belum valid.');
         }
 
@@ -411,9 +419,10 @@ class PsychologyInstrumentService
         $reverse = $payload['reverse_scoring'] ?? false;
         $options = $payload['options'] ?? [];
         $scoreMap = $payload['score_map'] ?? [];
+        $dimensionMap = $payload['dimension_map'] ?? [];
         if ($itemId < 1 || $sectionId < 1 || $sequence < 1 || trim($content) === ''
             || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
-            || $maxPoint < 0 || !is_bool($reverse) || !is_array($options) || !is_array($scoreMap)) {
+            || $maxPoint < 0 || !is_bool($reverse) || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Revisi item Psikologi belum valid.');
         }
 
@@ -483,6 +492,8 @@ class PsychologyInstrumentService
                 'psych_section_id' => $sectionId, 'psych_item_revision_id' => $revisionId,
                 'sequence_no' => $sequence, 'max_point' => $maxPoint,
             ]);
+            $db->table('psych_version_item_dimension')->where('psych_version_item_id', (int) $mapping['id'])->delete();
+            $this->saveItemDimensionMap($db, (int) $mapping['id'], $versionId, $dimensionMap);
             $this->refreshDraftFingerprint($db, $versionId);
             if ($db->transStatus() === false || $db->transCommit() === false)
                 throw new RuntimeException('Commit psychology item revision failed.');
@@ -706,6 +717,34 @@ class PsychologyInstrumentService
     private function versionForUpdate($db, int $id): ?array
     {
         return $id > 0 ? ($db->query('SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE', [$id])->getRowArray() ?: null) : null;
+    }
+
+    private function saveItemDimensionMap($db, int $versionItemId, int $versionId, array $map): void
+    {
+        if (!$map) return;
+        $normalized = []; $sum = 0.0;
+        foreach ($map as $row) {
+            if (!is_array($row)) throw new RuntimeException('Item dimension mapping invalid.');
+            $dimensionId = $this->positive($row['dimension_id'] ?? null);
+            $weight = $row['weight_percent'] ?? null;
+            if ($dimensionId < 1 || !is_numeric($weight) || (float) $weight < 0
+                || $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)
+                    ->where('psych_dimension_id', $dimensionId)->countAllResults() < 1) {
+                throw new RuntimeException('Item dimension mapping is outside instrument version.');
+            }
+            if (isset($normalized[$dimensionId])) throw new RuntimeException('Duplicate item dimension mapping.');
+            $normalized[$dimensionId] = (float) $weight;
+            $sum += (float) $weight;
+        }
+        if (abs($sum - 100.0) > 0.001)
+            throw new RuntimeException('Item dimension mapping weights must total 100%.');
+        foreach ($normalized as $dimensionId => $weight) {
+            $db->table('psych_version_item_dimension')->insert([
+                'psych_version_item_id' => $versionItemId,
+                'psych_dimension_id' => $dimensionId,
+                'weight_percent' => $weight,
+            ]);
+        }
     }
 
     private function refreshDraftFingerprint($db, int $versionId): void
