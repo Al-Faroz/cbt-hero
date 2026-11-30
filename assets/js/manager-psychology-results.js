@@ -12,8 +12,8 @@
         $('psychResultFeedback').textContent = message || '';
         $('psychResultFeedback').className = 'cbt-inline-feedback mt-2' + (message ? (error ? ' is-error' : ' is-info') : '');
     };
-    const api = async (url, method = 'GET', payload = null) => {
-        const headers = {Accept: 'application/json'};
+    const api = async (url, method = 'GET', payload = null, extraHeaders = {}) => {
+        const headers = {Accept: 'application/json', ...extraHeaders};
         if (method !== 'GET') headers['X-CSRF-TOKEN'] = document.querySelector('meta[name="csrf-token"]').content;
         if (payload !== null) headers['Content-Type'] = 'application/json';
         const response = await fetch(url, {
@@ -39,6 +39,8 @@
         if (!id) return;
         const data = await api(base + '/jadwal/' + id + '/results');
         schedule = data.schedule;
+        $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at);
+        $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : 'Finalisasi Hasil';
         const body = $('psychResultRows'); body.replaceChildren();
         for (const item of data.items || []) {
             const tr = document.createElement('tr');
@@ -132,6 +134,22 @@
             root.append(list);
         } catch (error) { feedback(error.message, true); }
     };
+    $('psychFinalizeResults').addEventListener('click', async () => {
+        const id = Number($('psychResultSchedule').value || 0);
+        if (!id || !schedule || schedule.results_finalized_at) return;
+        if (!window.confirm('Finalisasi hasil Psikologi? Setelah FINAL, koreksi dan perubahan hasil tidak dapat dilakukan.')) return;
+        const key = 'psych-result-finalize:' + (window.crypto?.randomUUID?.() || (Date.now() + '-' + Math.random().toString(36).slice(2)));
+        $('psychFinalizeResults').disabled = true;
+        try {
+            await api(base.replace('/psychology', '/results') + '/jadwal/' + id + '/finalize',
+                'POST', {}, {'Idempotency-Key': key});
+            await loadResults();
+            feedback('Hasil Psikologi berhasil difinalisasi.');
+        } catch (error) {
+            feedback(error.message, true);
+            $('psychFinalizeResults').disabled = false;
+        }
+    });
     $('psychResultSchedule').addEventListener('change', () => loadResults().catch(error => feedback(error.message, true)));
     loadSchedules().catch(error => feedback(error.message, true));
 })();
