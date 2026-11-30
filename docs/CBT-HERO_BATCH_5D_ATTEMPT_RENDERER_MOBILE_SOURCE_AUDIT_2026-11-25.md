@@ -485,3 +485,15 @@ Batas kebijakan:
 6. UI harus membedakan status tersimpan lokal, menunggu sinkronisasi, sudah diterima server, dan ditolak karena kedaluwarsa.
 
 Status: POLICY DECIDED — implementasi indikator peserta/pengawas, penyimpanan lokal, retry, dan acceptance masih harus dikerjakan. Keputusan ini bukan bukti runtime sudah memenuhi kebijakan.
+
+
+### 5D-33 — implementasi awal STRICT server-time gate dan durable mutation ACK ledger
+
+Perubahan source pada 30 November 2026:
+- AnswerSyncService::withinAuthority() kini hanya membandingkan waktu server dengan deadline_at. answered_at_client dan client_elapsed_ms tidak lagi dapat meloloskan mutation baru setelah deadline.
+- Replay mutation yang sudah di-ACK diperkuat melalui tabel ledger attempt_answer_mutations, sehingga ACK lama tetap dapat dikembalikan meskipun item yang sama telah menerima mutation lebih baru.
+- Replay dengan mutation ID sama tetapi item/revision berbeda menghasilkan IDEMPOTENCY_CONFLICT, dan client memperlakukannya sebagai penolakan permanen.
+- SQL upgrade terpisah tersedia di docs/CBT-HERO_PHASE_6D_ANSWER_SYNC_IDEMPOTENCY_UPGRADE.sql.
+- E63 diperjelas agar menguji replay historis, bukan hanya replay mutation terakhir pada satu response.
+
+Status: IMPLEMENTED IN SOURCE — NOT TESTED. SQL upgrade harus diterapkan sebelum deploy source. E63 tetap OPEN sampai migration, automated/integration tests, dan skenario acceptance dijalankan. Audit race/concurrency dan perilaku rollback juga masih perlu diverifikasi.
