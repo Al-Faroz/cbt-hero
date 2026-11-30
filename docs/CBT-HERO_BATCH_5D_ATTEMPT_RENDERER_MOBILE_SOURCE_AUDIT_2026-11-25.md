@@ -472,3 +472,16 @@ Acceptance E63 harus menguji secara eksplisit skenario ini, termasuk backdated c
 
 Status: POLICY DECIDED — implementasi kode dan security acceptance masih harus dikerjakan; keputusan ini sendiri bukan bukti bahwa runtime telah menegakkannya.
 
+
+### 5D-32 — kebijakan gangguan koneksi saat ujian: tetap berjalan dengan peringatan (keputusan 30 November 2026)
+Keputusan pemilik proyek: **OPS C**. Ketika koneksi terputus, Attempt tetap berjalan dan peserta boleh melanjutkan menjawab secara offline. Client harus memberi peringatan yang jelas kepada peserta dan status gangguan/sinkronisasi harus terlihat oleh pengawas.
+
+Batas kebijakan:
+1. Gangguan koneksi tidak otomatis menjeda Attempt dan tidak mengubah deadline.
+2. Client menyimpan jawaban lokal dalam antrean offline selama sesi berjalan dan terus mencoba sinkronisasi saat koneksi pulih.
+3. Mutation baru tetap harus diterima server sebelum deadline sesuai kebijakan STRICT 5D-31. Jawaban lokal bukan ACK server.
+4. Mutation yang belum diterima server sampai deadline ditandai REJECTED_EXPIRED dan tidak masuk hasil; tidak ada grace period.
+5. Status koneksi dan jumlah antrean tertunda perlu terlihat oleh peserta serta pengawas agar risiko kehilangan jawaban tidak tersembunyi.
+6. UI harus membedakan status tersimpan lokal, menunggu sinkronisasi, sudah diterima server, dan ditolak karena kedaluwarsa.
+
+Status: POLICY DECIDED — implementasi indikator peserta/pengawas, penyimpanan lokal, retry, dan acceptance masih harus dikerjakan. Keputusan ini bukan bukti runtime sudah memenuhi kebijakan.
