@@ -75,6 +75,12 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 
 **Perbaikan:** `access_state` dikeluarkan dari fingerprint Preparation Akademik dan Psikologi. Status BUKA/TAHAN tetap diperiksa pada jalur START; perubahan akses tidak memerlukan rebuild assignment. Pengaturan `tampilkan_nilai_saat_selesai` Akademik juga dikeluarkan karena hanya mengatur visibilitas hasil pada respons selesai, bukan kontrak assignment. Acceptance 5G-32 dan 5G-33 mencakup kedua perubahan.
 
+### R09 — Portal peserta hanya memeriksa status READY, bukan fingerprint
+
+**Temuan:** discovery portal peserta sebelumnya menganggap setiap `prepared_assignment` berstatus READY sebagai assignment yang siap START. Jika struktur Jadwal/Preparation berubah sehingga fingerprint tidak lagi cocok, portal dapat menampilkan tombol mulai walaupun `AttemptStartService` akan menolak dengan `NOT_PREPARED`.
+
+**Perbaikan:** discovery kini memanggil readiness gate yang sama dengan START melalui `PreparationService::readyAssignmentForStart()`, termasuk dispatch ke Psychology Preparation. Assignment stale tidak lagi ditampilkan sebagai siap dimulai. Acceptance 5G-34 ditambahkan.
+
 ## Batasan / tindak lanjut
 
 1. Statistik Psikologi saat ini statistik deskriptif skor mentah, bukan norma, diagnosis, atau interpretasi klinis.
@@ -88,5 +94,6 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 - 5G-24: perubahan revisi soal/bobot Bank setelah assignment dipakai tidak mengubah hasil Rescore atau batas koreksi manual Attempt lama.
 - 5G-32: perubahan operasional BUKA/TAHAN tidak mengubah fingerprint Prepared Assignment Akademik maupun Psikologi; START tetap tunduk pada access state terbaru.
 - 5G-33: perubahan `tampilkan_nilai_saat_selesai` tidak mengubah fingerprint Prepared Assignment Akademik; respons selesai mengikuti pengaturan Jadwal terbaru.
+- 5G-34: portal peserta memakai pemeriksaan fingerprint Preparation yang sama dengan server START sehingga assignment stale tidak ditampilkan siap dimulai.
 
 **Jangan merge/deploy sebelum tahap pengujian menyeluruh.**
