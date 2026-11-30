@@ -293,6 +293,9 @@ $routes->group(
         $routes->post('psychology/versions/(:num)/sections', $psychology . 'saveSection/$1', $examFilter);
         $routes->put('psychology/versions/(:num)/sections/(:num)', $psychology . 'updateSection/$1/$2', $examFilter);
         $routes->post('psychology/versions/(:num)/items', $psychology . 'assignItem/$1', $examFilter);
+        $routes->post('psychology/versions/(:num)/items/create', $psychology . 'createItem/$1', $examFilter);
+        $routes->post('psychology/versions/(:num)/dimensions', $psychology . 'createDimension/$1', $examFilter);
+        $routes->post('psychology/versions/(:num)/norms', $psychology . 'saveNorm/$1', $examFilter);
         $routes->get('psychology/versions/(:num)/preflight', $psychology . 'preflight/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/publish', $psychology . 'publish/$1', $examFilter);
 
