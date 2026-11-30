@@ -73,7 +73,7 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 
 **Temuan:** fingerprint Preparation Akademik dan Psikologi sebelumnya memasukkan `access_state`. Perubahan operasional BUKA/TAHAN dapat membuat assignment READY dianggap stale walaupun isi soal/instrumen dan kontrak assignment tidak berubah.
 
-**Perbaikan:** `access_state` dikeluarkan dari fingerprint Preparation Akademik dan Psikologi. Status BUKA/TAHAN tetap diperiksa pada jalur START; perubahan akses tidak memerlukan rebuild assignment. Acceptance 5G-32 ditambahkan untuk kedua domain.
+**Perbaikan:** `access_state` dikeluarkan dari fingerprint Preparation Akademik dan Psikologi. Status BUKA/TAHAN tetap diperiksa pada jalur START; perubahan akses tidak memerlukan rebuild assignment. Pengaturan `tampilkan_nilai_saat_selesai` Akademik juga dikeluarkan karena hanya mengatur visibilitas hasil pada respons selesai, bukan kontrak assignment. Acceptance 5G-32 dan 5G-33 mencakup kedua perubahan.
 
 ## Batasan / tindak lanjut
 
@@ -87,5 +87,6 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 
 - 5G-24: perubahan revisi soal/bobot Bank setelah assignment dipakai tidak mengubah hasil Rescore atau batas koreksi manual Attempt lama.
 - 5G-32: perubahan operasional BUKA/TAHAN tidak mengubah fingerprint Prepared Assignment Akademik maupun Psikologi; START tetap tunduk pada access state terbaru.
+- 5G-33: perubahan `tampilkan_nilai_saat_selesai` tidak mengubah fingerprint Prepared Assignment Akademik; respons selesai mengikuti pengaturan Jadwal terbaru.
 
 **Jangan merge/deploy sebelum tahap pengujian menyeluruh.**
