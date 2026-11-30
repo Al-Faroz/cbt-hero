@@ -42,6 +42,62 @@ class PsychologyResultService
         return ['ok' => true, 'status' => 200, 'data' => ['schedule' => $schedule, 'items' => $rows]];
     }
 
+    public function exportCsv(int $jadwalId, array $actor): array
+    {
+        $db = Database::connect();
+        $schedule = $db->table('jadwal AS j')
+            ->select('j.id, j.kegiatan_id, pi.nama AS instrument_name, v.version_label')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
+            ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
+            ->where('j.id', $jadwalId)->get()->getRowArray();
+        if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+
+        $dimensions = $db->table('psych_version_dimension AS vd')
+            ->select('d.id, d.code, d.name')->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
+            ->where('vd.psych_instrument_version_id', (int) $db->table('jadwal')
+                ->select('psych_instrument_version_id')->where('id', $jadwalId)->get()->getRowArray()['psych_instrument_version_id'])
+            ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
+        $results = $db->table('official_result_pointer AS op')
+            ->select('op.result_snapshot_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
+                . 'rs.final_score, rs.scoring_status, rs.is_final')
+            ->join('attempt AS a', 'a.id = op.attempt_id')
+            ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id')
+            ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
+            ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
+            ->get()->getResultArray();
+
+        $stream = fopen('php://temp', 'r+');
+        $header = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah', 'Status Scoring', 'Final'];
+        foreach ($dimensions as $dimension) $header[] = $dimension['code'] . ' — ' . $dimension['name'];
+        fputcsv($stream, $header);
+        foreach ($results as $result) {
+            $dimensionRows = $db->table('psych_dimension_result')
+                ->where('result_snapshot_id', (int) $result['result_snapshot_id'])
+                ->get()->getResultArray();
+            $scores = [];
+            foreach ($dimensionRows as $dimensionRow)
+                $scores[(int) $dimensionRow['psych_dimension_id']] = $dimensionRow['raw_score'];
+            $row = [
+                $result['nomor_peserta_snapshot'], $result['nama_snapshot'], $result['rombel_snapshot'],
+                $schedule['instrument_name'], $schedule['version_label'], $result['final_score'],
+                $result['scoring_status'], (int) $result['is_final'] === 1 ? 'FINAL' : 'PROVISIONAL',
+            ];
+            foreach ($dimensions as $dimension) $row[] = $scores[(int) $dimension['id']] ?? '';
+            fputcsv($stream, $row);
+        }
+        rewind($stream);
+        $csv = "\xEF\xBB\xBF" . stream_get_contents($stream);
+        fclose($stream);
+
+        (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+            'EXPORT_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT', 'Export CSV hasil psikologi Jadwal #' . $jadwalId,
+            (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+            'jadwal', $jadwalId, null, ['result_count' => count($results)]);
+        return ['ok' => true, 'status' => 200, 'data' => [
+            'csv' => $csv, 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.csv',
+        ]];
+    }
+
     public function pendingScoring(int $jadwalId, array $actor): array
     {
         $db = Database::connect();
