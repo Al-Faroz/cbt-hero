@@ -927,7 +927,6 @@ class PreparationService
                 'mulai_at' => (string) $context['mulai_at'],
                 'batas_mulai_at' => (string) $context['batas_mulai_at'],
                 'durasi_seconds' => (int) $context['durasi_seconds'],
-                'access_state' => (string) $context['access_state'],
                 'tampilkan_nilai_saat_selesai' => (int) $context['tampilkan_nilai_saat_selesai'],
             ],
             'bank_version' => (int) $context['bank_version'],
