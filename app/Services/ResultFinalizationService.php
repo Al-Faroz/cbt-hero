@@ -87,7 +87,7 @@ class ResultFinalizationService
             foreach ($attempts as $attempt) {
                 $attempt['psych_instrument_id'] = $attempt['attempt_psych_instrument_id'] ?? $jadwal['psych_instrument_id'];
                 unset($attempt['attempt_psych_instrument_id']);
-                $snapshot = $jadwal['psych_instrument_id'] !== null
+                $snapshot = $attempt['psych_instrument_id'] !== null
                     ? $psychologyScoring->snapshot($db, $attempt, true)
                     : $academicScoring->snapshot($db, $attempt, true);
                 if ((string) $snapshot['scoring_status'] !== 'COMPLETE') {
@@ -115,7 +115,7 @@ class ResultFinalizationService
             ]);
             if ($childSchedules) {
                 $childIds = array_map(static fn(array $row): int => (int) $row['id'], $childSchedules);
-                $db->table('jadwal')->whereIn('id', $childIds)->update([
+                $db->table('jadwal')->whereIn('id', $childIds)->where('results_finalized_at', null)->update([
                     'results_finalized_at' => $now,
                     'results_finalized_by' => $finalizedBy,
                 ]);
