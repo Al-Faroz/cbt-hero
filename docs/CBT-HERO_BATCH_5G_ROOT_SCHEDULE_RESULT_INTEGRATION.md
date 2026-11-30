@@ -45,6 +45,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-16 | Participant portal discovers a Susulan whose root is FINAL but child finalization timestamp is missing/stale. | Display the Susulan as closed; server START remains independently guarded. |
 | 5G-17 | An authenticated manager without `master.exam.manage` calls Psychology instrument/result APIs. | Reject at the route role filter; only authorized exam managers can access Psychology data/APIs. |
 | 5G-18 | Upgrade an existing Answer Sync ledger created by the earlier Phase 6D migration. | Apply the separate payload-hash ALTER once; existing rows remain NULL and cannot receive an unverifiable duplicate ACK, while new mutations are fingerprinted. |
+| 5G-19 | A legacy/inconsistent ACTIVE Susulan Attempt exists after its root Jadwal has been finalized, then participant calls RESUME. | Reject with RESULT_ALREADY_FINAL after locking root → child → Attempt; no deadline extension, pause recovery, or access refresh is committed. |
 
 ## Verification boundary
 
