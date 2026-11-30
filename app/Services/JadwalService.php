@@ -66,6 +66,11 @@ class JadwalService
         foreach ($items as &$item) {
             $id = (int) $item['id'];
             $item['type_selection'] = $selectionMap[$id] ?? [];
+            if ($item['kegiatan_jenis'] === 'PSIKOLOGIS' && (int) ($item['psych_instrument_version_id'] ?? 0) > 0) {
+                $count = (int) $db->table('psych_version_item')
+                    ->where('psych_instrument_version_id', (int) $item['psych_instrument_version_id'])->countAllResults();
+                $item['type_selection'] = [['question_type' => 'PSIKOLOGI', 'label' => 'Item instrumen', 'selection_count' => $count]];
+            }
             $item['window_state'] = $this->windowState((string) $item['mulai_at'], (string) $item['batas_mulai_at']);
             $item['structural_editable'] = $item['first_attempt_started_at'] === null
                 && $item['results_finalized_at'] === null;
@@ -160,6 +165,11 @@ class JadwalService
             ->get()->getRowArray();
         if ($item === null) return null;
         $item['type_selection'] = $this->selectionMap($db, [$id])[$id] ?? [];
+        if (($item['kegiatan_jenis'] ?? '') === 'PSIKOLOGIS' && (int) ($item['psych_instrument_version_id'] ?? 0) > 0) {
+            $count = (int) $db->table('psych_version_item')
+                ->where('psych_instrument_version_id', (int) $item['psych_instrument_version_id'])->countAllResults();
+            $item['type_selection'] = [['question_type' => 'PSIKOLOGI', 'label' => 'Item instrumen', 'selection_count' => $count]];
+        }
         $item['window_state'] = $this->windowState((string) $item['mulai_at'], (string) $item['batas_mulai_at']);
         $item['structural_editable'] = $item['first_attempt_started_at'] === null
             && $item['results_finalized_at'] === null;
