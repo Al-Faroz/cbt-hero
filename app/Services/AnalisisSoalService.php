@@ -25,7 +25,7 @@ class AnalisisSoalService
         $builder = $db->table('official_result_pointer AS orp')
             ->select(
                 's.id AS question_id, s.stable_key, '
-                . "COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_revision_id')), ''), pai.soal_revision_id) AS scoring_revision_id, '
+                . "COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_revision_id')), ''), pai.soal_revision_id) AS scoring_revision_id, "
                 . 'MAX(ris.question_type) AS question_type, '
                 . 'COUNT(DISTINCT orp.peserta_kegiatan_id) AS participant_count, '
                 . "SUM(CASE WHEN ris.voided = 0 AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_state')), '') NOT IN ('PENDING','PENDING_MANUAL','NEEDS_REVIEW') THEN 1 ELSE 0 END) AS scored_count, "
