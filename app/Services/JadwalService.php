@@ -140,11 +140,14 @@ class JadwalService
         $item = $db->table('jadwal AS j')
             ->select('j.*, '
                 . '(SELECT COUNT(*) FROM attempt a WHERE a.jadwal_id = j.id AND a.status = \'ACTIVE\') AS active_attempt_count, '
-                . 'k.nama AS kegiatan_nama, k.status AS kegiatan_status, b.nama_bank, b.tingkat, '
-                . 'b.status AS bank_status, m.nama_mapel AS mapel_nama')
+                . 'k.nama AS kegiatan_nama, k.status AS kegiatan_status, k.jenis AS kegiatan_jenis, b.nama_bank, b.tingkat, '
+                . 'b.status AS bank_status, m.nama_mapel AS mapel_nama, pi.nama AS psych_instrument_name, '
+                . 'pv.version_label AS psych_version_label, pv.status AS psych_version_status')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('bank_soal AS b', 'b.id = j.bank_soal_id', 'left')
             ->join('mata_pelajaran AS m', 'm.id = b.mapel_id', 'left')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id', 'left')
+            ->join('psych_instrument_version AS pv', 'pv.id = j.psych_instrument_version_id', 'left')
             ->where('j.id', $id)->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)
             ->get()->getRowArray();
         if ($item === null) return null;
