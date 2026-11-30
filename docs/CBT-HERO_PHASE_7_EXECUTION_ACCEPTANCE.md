@@ -116,6 +116,7 @@ dapat mengambil jawaban yang hanya masih tersimpan di IndexedDB perangkat.
 | E22 | Detail Attempt. | Identitas, timer, sync, jumlah response, pause/time adjustment/client event tampil tanpa answer key. |
 | E23 | Biarkan Monitoring terbuka. | Refresh tidak overlap; interval melambat saat tab background. |
 | E24 | Cek Audit Log. | Token dan seluruh command kritis tercatat. |
+| E25 | Dua request bersamaan memakai Idempotency-Key dan payload command yang sama untuk Reset Akses/Tambah Waktu/Paksa Selesai. | Hanya satu operasi dieksekusi; request berikutnya menunggu hasil transaksi lalu menerima replay COMPLETED tanpa menggandakan efek. |
 
 ## Status
 
