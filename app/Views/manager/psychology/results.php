@@ -25,6 +25,12 @@
             <div class="cbt-inline-feedback mt-2" id="psychResultFeedback" role="status" aria-live="polite"></div>
         </div>
     </section>
+    <section class="manager-section-card mb-3">
+        <div class="card-body">
+            <h2 class="fs-6 mb-2">Ringkasan Deskriptif</h2>
+            <div id="psychResultSummary" class="small text-secondary">Pilih Jadwal untuk melihat ringkasan.</div>
+        </div>
+    </section>
     <div class="row g-3">
         <div class="col-xl-7">
             <section class="manager-section-card">
