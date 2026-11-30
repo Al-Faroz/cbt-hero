@@ -36,6 +36,10 @@ class PsychologyAnswerService
             if (array_diff(array_keys($payload), ['selected']) !== [] || !is_array($payload['selected'] ?? null))
                 return $this->error('Format pilihan jamak tidak valid.');
             $selected = array_values(array_unique(array_map('strval', $payload['selected'])));
+            if (!$selected) {
+                return ['ok' => true, 'payload' => ['selected' => []],
+                    'auto_score' => 0.0, 'scoring_state' => 'AUTO_ZERO'];
+            }
             $options = $this->options($db, (int) $item['psych_item_revision_id']);
             foreach ($selected as $key) {
                 if (!isset($options[$key])) return $this->error('Salah satu opsi respons tidak tersedia pada versi instrumen.');
