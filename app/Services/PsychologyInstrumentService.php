@@ -670,7 +670,7 @@ class PsychologyInstrumentService
             }
             if ((string) $version['scoring_model'] === 'MATRIX' && $item['section_type'] === 'OBJECTIVE') {
                 $matrixDimensions = $db->table('psych_scoring_matrix')
-                    ->select('DISTINCT psych_dimension_id', false)
+                    ->distinct()->select('psych_dimension_id')
                     ->where('psych_item_revision_id', (int) $item['psych_item_revision_id'])
                     ->where('psych_dimension_id IS NOT NULL', null, false)
                     ->get()->getResultArray();
