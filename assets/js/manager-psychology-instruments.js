@@ -237,10 +237,42 @@
             list.className = 'small mb-0 mt-2';
             for (const item of section.items || []) {
                 const li = document.createElement('li');
-                li.textContent = item.stable_key + ' · ' + item.item_type + ' · revisi #' + item.psych_item_revision_id
+                const summary = document.createElement('div');
+                summary.textContent = item.stable_key + ' · ' + item.item_type + ' · revisi #' + item.current_revision_no
                     + ' · ' + (item.options || []).length + ' opsi'
                     + ((item.dimension_map || []).length ? ' · dimensi ' + item.dimension_map.map(map => map.dimension_code + ' ' + map.weight_percent + '%').join(', ') : '');
-                list.append(li);
+                li.append(summary);
+                const history = document.createElement('details'); history.className = 'mt-1';
+                const historyTitle = document.createElement('summary'); historyTitle.textContent = 'Riwayat revisi (' + (item.revision_history || []).length + ')';
+                history.append(historyTitle);
+                const historyList = document.createElement('ul'); historyList.className = 'small text-secondary mb-1';
+                for (const revision of item.revision_history || []) {
+                    const entry = document.createElement('li');
+                    const current = Number(revision.revision_no) === Number(item.current_revision_no);
+                    entry.textContent = 'R' + revision.revision_no + (current ? ' · aktif pada versi ini' : '')
+                        + ' · ' + (revision.change_kind || 'CONTENT')
+                        + (revision.change_note ? ' · ' + revision.change_note : '')
+                        + (revision.created_at ? ' · ' + revision.created_at : '');
+                    historyList.append(entry);
+                }
+                history.append(historyList); li.append(history);
+                const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'btn btn-outline-secondary btn-sm mt-1';
+                edit.textContent = 'Buat Revisi'; edit.disabled = state.version?.status !== 'DRAFT';
+                edit.addEventListener('click', () => {
+                    $('psychItemSection').value = String(section.id);
+                    $('psychItemKey').value = item.stable_key;
+                    $('psychItemType').value = item.item_type;
+                    $('psychItemOrder').value = String(item.sequence_no);
+                    $('psychItemMaxPoint').value = String(item.max_point);
+                    $('psychItemContent').value = item.content_html;
+                    $('psychItemOptions').value = JSON.stringify((item.options || []).map(option => ({option_key:option.option_key,content_html:option.content_html})));
+                    $('psychItemScoreMap').value = JSON.stringify((item.scoring_matrix || []).map(row => ({option_key:row.option_key,dimension_id:Number(row.psych_dimension_id),points:Number(row.points),response_role:row.response_role})));
+                    $('psychItemDimensionMap').value = JSON.stringify((item.dimension_map || []).map(row => ({dimension_id:Number(row.psych_dimension_id),weight_percent:Number(row.weight_percent)})));
+                    syncOptionEditor(); syncDimensionMapEditor();
+                    $('psychItemForm').scrollIntoView({behavior:'smooth',block:'start'});
+                    feedback('Konten item dimuat. Gunakan stable key yang sama untuk membuat revisi pada item ini.');
+                });
+                li.append(edit); list.append(li);
             }
             card.append(title, sub, list); wrapper.append(card);
         }
@@ -403,15 +435,25 @@
             const options = isWritten ? [] : readOptions();
             const scoreMap = isWritten ? [] : readScoreMap();
             const dimensionMap = readDimensionMap();
-            const data = await api(base + '/versions/' + versionId + '/items/create', 'POST', {
+            const versionItems = (state.detail?.sections || []).flatMap(section => section.items || []);
+            const editing = versionItems.find(item => item.stable_key === $('psychItemKey').value.trim());
+            const payload = {
                 section_id: Number($('psychItemSection').value), stable_key: $('psychItemKey').value.trim(),
+                psych_item_id: editing ? Number(editing.psych_item_id) : null,
                 item_type: $('psychItemType').value.trim(), content_html: $('psychItemContent').value,
                 sequence_no: Number($('psychItemOrder').value), max_point: Number($('psychItemMaxPoint').value),
-                options, score_map, dimension_map: dimensionMap, reverse_scoring: false,
-            });
+                options, score_map, dimension_map: dimensionMap,
+                reverse_scoring: $('psychItemReverseScoring')?.value === '1',
+                change_note: $('psychRevisionNote')?.value.trim() || '',
+            };
+            const data = editing
+                ? await api(base + '/versions/' + versionId + '/items/revise', 'PUT', payload)
+                : await api(base + '/versions/' + versionId + '/items/create', 'POST', payload);
             await selectVersion(versionId);
             $('psychItemKey').value = ''; $('psychItemContent').value = '';
-            feedback('Item #' + data.psych_item_id + ' berhasil ditambahkan.');
+            feedback(editing
+                ? 'Revisi item #' + data.psych_item_revision_id + ' tersimpan; revisi sebelumnya tetap ada.'
+                : 'Item #' + data.psych_item_id + ' berhasil ditambahkan.');
         } catch (error) { feedback(error.message, true); }
     });
 
