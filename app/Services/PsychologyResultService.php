@@ -46,8 +46,8 @@ class PsychologyResultService
         )));
         if ($completeSnapshotIds !== []) {
             $dimensionRows = $db->table('psych_dimension_result AS dr')
-                ->select('dr.psych_dimension_id, d.code, d.name, dr.raw_score')
-                ->join('psych_dimension AS d', 'd.id = dr.psych_dimension_id')
+                ->select('dr.psych_dimension_id, dr.dimension_code_snapshot AS code, '
+                    . 'dr.dimension_name_snapshot AS name, dr.raw_score')
                 ->whereIn('dr.result_snapshot_id', $completeSnapshotIds)
                 ->orderBy('dr.sort_order', 'ASC')->get()->getResultArray();
             $byDimension = [];
@@ -93,7 +93,8 @@ class PsychologyResultService
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
 
         $dimensions = $db->table('psych_version_dimension AS vd')
-            ->select('d.id, d.code, d.name')->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
+            ->select('vd.psych_dimension_id AS id, vd.dimension_code_snapshot AS code, '
+                . 'vd.dimension_name_snapshot AS name')
             ->where('vd.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
             ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
         $results = $db->table('official_result_pointer AS op')
@@ -219,8 +220,7 @@ class PsychologyResultService
         unset($item);
 
         $dimensions = $db->table('psych_dimension_result AS dr')
-            ->select('dr.*, d.code, d.name')
-            ->join('psych_dimension AS d', 'd.id = dr.psych_dimension_id')
+            ->select('dr.*, dr.dimension_code_snapshot AS code, dr.dimension_name_snapshot AS name')
             ->where('dr.result_snapshot_id', $snapshotId)->orderBy('dr.sort_order', 'ASC')
             ->get()->getResultArray();
         $payload = $header['payload_json'] ? json_decode((string) $header['payload_json'], true) : null;
