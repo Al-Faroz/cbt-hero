@@ -89,16 +89,16 @@ class ScoringQueryService
         }
 
         $builder = $db->table('prepared_assignment_item AS pai')
-            ->select('s.id AS question_id, s.stable_key, s.status AS question_status, sr.question_type, sr.question_html, sr.change_kind')
+            ->select('s.id AS question_id, s.stable_key, s.status AS question_status, pai.soal_revision_id AS scoring_revision_id, sr.question_type, sr.question_html, sr.change_kind')
             ->join('prepared_assignment AS pa', 'pa.id = pai.prepared_assignment_id')
             ->join('soal AS s', 's.id = pai.soal_id')
-            ->join('soal_revision AS sr', 'sr.soal_id = s.id AND sr.revision_no = s.current_revision_no', 'left', false);
+            ->join('soal_revision AS sr', 'sr.id = pai.soal_revision_id', 'left', false);
 
         if ($jadwalId > 0) $builder->where('pa.generated_for_jadwal_id', $jadwalId);
         if ($bankId > 0) $builder->where('s.bank_soal_id', $bankId);
         if ($type !== '') $builder->where('sr.question_type', $type);
 
-        $items = $builder->groupBy('s.id, s.stable_key, s.status, sr.question_type, sr.question_html, sr.change_kind')
+        $items = $builder->groupBy('s.id, s.stable_key, s.status, pai.soal_revision_id, sr.question_type, sr.question_html, sr.change_kind')
             ->orderBy('s.id', 'ASC')->get()->getResultArray();
 
         foreach ($items as &$item) {
@@ -106,7 +106,7 @@ class ScoringQueryService
                 ->select("COUNT(ar.id) AS response_count, SUM(CASE WHEN ar.scoring_state IN ('PENDING_MANUAL','NEEDS_REVIEW') THEN 1 ELSE 0 END) AS pending_count", false)
                 ->join('attempt AS a', 'a.id = ar.attempt_id')
                 ->join('prepared_assignment_item AS pai2', 'pai2.id = ar.prepared_assignment_item_id')
-                ->where('pai2.soal_id', (int) $item['question_id']);
+                ->where('pai2.soal_revision_id', (int) $item['scoring_revision_id']);
             if ($jadwalId > 0) $counts->where('a.jadwal_id', $jadwalId);
             $countRow = $counts->get()->getRowArray() ?? [];
             $item['response_count'] = (int) ($countRow['response_count'] ?? 0);
@@ -127,15 +127,17 @@ class ScoringQueryService
             ->select('ar.id AS response_id, ar.answer_payload, ar.auto_score, ar.manual_score, ar.effective_score, '
                 . 'ar.scoring_state, ar.updated_at, a.id AS attempt_id, a.jadwal_id, a.status AS attempt_status, '
                 . 'a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, j.results_finalized_at, '
-                . 's.status AS question_status, sr.question_type, sr.max_point, sr.rubric_html, sr.change_kind')
+                . 's.status AS question_status, pai.soal_revision_id AS scoring_revision_id, sr.question_type, sr.max_point, sr.rubric_html, sr.change_kind')
             ->join('attempt AS a', 'a.id = ar.attempt_id')
             ->join('jadwal AS j', 'j.id = a.jadwal_id')
             ->join('prepared_assignment_item AS pai', 'pai.id = ar.prepared_assignment_item_id')
             ->join('soal AS s', 's.id = pai.soal_id')
-            ->join('soal_revision AS sr', 'sr.soal_id = s.id AND sr.revision_no = s.current_revision_no', 'left', false)
+            ->join('soal_revision AS sr', 'sr.id = pai.soal_revision_id', 'left', false)
             ->where('pai.soal_id', $questionId);
 
         if ($jadwalId > 0) $builder->where('a.jadwal_id', $jadwalId);
+        $revisionId = $this->positive($query['revision_id'] ?? null);
+        if ($revisionId > 0) $builder->where('pai.soal_revision_id', $revisionId);
         if ($state !== '') $builder->where('ar.scoring_state', $state);
 
         return ['ok' => true, 'status' => 200, 'data' =>
