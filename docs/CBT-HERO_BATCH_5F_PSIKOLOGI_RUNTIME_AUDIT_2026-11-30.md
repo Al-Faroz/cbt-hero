@@ -1,7 +1,7 @@
 # CBT-HERO — Batch 5F Psychology Runtime Audit
 
 Tanggal: 30 November 2026  
-Branch: `feat/batch-5d-attempt-renderer-mobile`  
+Branch: `feat/batch-5f-psychology-runtime`  
 Status: **RUNTIME SOURCE IMPLEMENTED IN PARTS — NOT TESTED**
 
 ## Domain implementation
