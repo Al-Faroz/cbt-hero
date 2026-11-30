@@ -1,0 +1,57 @@
+# CBT-HERO — Batch 5F Psychology Runtime Audit
+
+Tanggal: 30 November 2026  
+Branch: `feat/batch-5d-attempt-renderer-mobile`  
+Status: **RUNTIME SOURCE IMPLEMENTED IN PARTS — NOT TESTED**
+
+## Domain implementation
+
+### Instrument and versioning
+- Added immutable `psych_instrument_version` records and version-bound `psych_section`, `psych_version_item`, `psych_version_dimension`, and `psych_version_norm`.
+- Added schedule and prepared-assignment references to the exact instrument version.
+- Manager API supports create instrument, create version, configure sections, dimensions, items/revisions, norms, preflight and publish.
+- Version fingerprint covers section order, item/revision mappings, dimensions and norms.
+- READY versions are immutable; first Preparation locks the version. Subsequent changes require a new version.
+- The manager instrument page exposes the current authoring workflow. Objective sections support SINGLE_CHOICE/MULTIPLE_CHOICE; written sections support TEXT.
+
+### Jadwal and Preparation
+- JadwalService supports PSIKOLOGIS schedules bound to a READY/LOCKED version; academic schedules continue to use Bank Soal.
+- Jadwal list displays the psychology instrument and item count.
+- PreparationController dispatches to PsychologyPreparationService for Psychology schedules.
+- PsychologyPreparationService targets active participants in the Kegiatan (or explicit SUSULAN targets), creates frozen assignments with the exact version ID/fingerprint, orders OBJECTIVE before WRITTEN, and processes up to 100 participants per request.
+- Schedule structure is now locked once prepared assignments exist, matching the Preparation dependency boundary.
+
+### Attempt, renderer and sync
+- Attempt START resolves Psychology prepared assignments and skips academic bank-level matching for Psychology schedules.
+- Attempt ownership/bootstrap expose instrument context and restore Psychology responses.
+- PsychologyRuntimeItemService maps the supported response modes into the existing PG/PG_KOMPLEKS/URAIAN renderer widgets; this is a presentation reuse only.
+- PsychologyAnswerService validates selected option keys or written text against the immutable revision and response mode.
+- AnswerSyncService dispatches Psychology mutations to PsychologyAnswerService while preserving the shared strict server deadline, durable idempotency ledger and offline rejection behavior.
+
+### Scoring and results
+- PsychologyScoringService computes explicit matrix raw points per configured dimension; it does not call AcademicScoringService.
+- MANUAL objective and nonblank written responses remain pending manual scoring; blank written responses become AUTO_ZERO.
+- ManualOverrideService and RescoreService route Psychology attempts through the Psychology scoring engine.
+- AttemptFinalizeService and ResultFinalizationService create PSYCHOLOGY result snapshots; psych_dimension_result rows are stored separately.
+- Dedicated Psychology result APIs and manager pages provide result list/detail, pending scoring and finalization. Access is currently bounded by manager.exam.manage and audited.
+- Academic result queries remain separate and must not consume Psychology snapshots.
+
+## Known remaining work / not yet PASS
+
+1. **No functional tests yet.** PHP lint, migrations on a clean DB, service tests, HTTP tests, transaction tests, browser automation and device tests remain deferred until the agreed end-to-end testing phase.
+2. Norms are versioned but deliberately not applied automatically. A compatible norm-group/population selection and interpretation policy must be explicit before norm conversion/reporting is activated.
+3. Fine-grained sensitive-result permissions are not yet separated from the existing `master.exam.manage` permission. Before production, define which roles may view raw responses, dimensions, interpretations, exports and audit history.
+4. Written/manual score allocation to dimensions is not yet generalized. Current manual scores contribute to item/total raw score; dimension allocation for written items needs an instrument-defined mapping.
+5. Reverse-scoring flag is preserved; scoring points must be configured explicitly in the matrix. No generic reverse transform is inferred.
+6. Psychology media can be included in the prepared media manifest when revision-media links exist, but a dedicated media attachment workflow in the Psychology editor is still pending.
+7. Result export, analysis/report templates and psych-specific live scoring are not yet implemented. Psychology must not be silently routed into academic exports/analysis.
+8. Instrument authoring UI currently uses JSON arrays for options and score maps. A richer visual editor and revision management UX remain future hardening.
+9. Migration `CBT-HERO_PHASE_5F_PSYCHOLOGY_VERSIONING_UPGRADE.sql` is mandatory before deploying the new source. Existing legacy instruments are not auto-migrated because section grouping and response modes cannot be inferred safely; they require explicit version setup.
+
+## Acceptance references
+
+- `CBT-HERO_BATCH_5F_PSIKOLOGI_DESIGN_BASELINE.md`
+- `CBT-HERO_PHASE_5F_PSYCHOLOGY_ACCEPTANCE.md`
+- `CBT-HERO_PHASE_5F_PSYCHOLOGY_VERSIONING_UPGRADE.sql`
+
+Overall status: **Batch 5F IN PROGRESS — NOT TESTED — NOT READY TO MERGE.**
