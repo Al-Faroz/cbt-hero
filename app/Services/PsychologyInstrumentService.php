@@ -200,11 +200,12 @@ class PsychologyInstrumentService
         $responseMode = strtoupper(trim($this->scalar($payload['response_mode'] ?? '')));
         $order = filter_var($payload['sort_order'] ?? 0, FILTER_VALIDATE_INT);
         $required = $payload['is_required'] ?? true;
+        $allowedModes = $type === 'OBJECTIVE' ? ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'] : ['TEXT'];
         if ($key === '' || !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $key)
             || $name === '' || mb_strlen($name) > 180
             || !in_array($type, ['OBJECTIVE', 'WRITTEN'], true)
-            || !is_int($order) || $order < 0 || !is_bool($required)
-            || ($responseMode !== '' && !preg_match('/^[A-Z0-9_-]{1,30}$/D', $responseMode))) {
+            || !in_array($responseMode, $allowedModes, true)
+            || !is_int($order) || $order < 0 || !is_bool($required)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Data section belum valid.');
         }
         $db = Database::connect();
@@ -481,6 +482,12 @@ class PsychologyInstrumentService
         $errors = [];
         if (!$sections) $errors[] = 'Instrumen belum memiliki section.';
         if (!$items) $errors[] = 'Instrumen belum memiliki item.';
+        foreach ($sections as $section) {
+            $validMode = $section['section_type'] === 'OBJECTIVE'
+                ? in_array($section['response_mode'], ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)
+                : ($section['section_type'] === 'WRITTEN' && $section['response_mode'] === 'TEXT');
+            if (!$validMode) $errors[] = 'Response mode section ' . $section['section_key'] . ' tidak valid.';
+        }
         $types = array_column($sections, 'section_type');
         if (in_array('WRITTEN', $types, true) && in_array('OBJECTIVE', $types, true)) {
             $firstWritten = null; $lastObjective = null;
