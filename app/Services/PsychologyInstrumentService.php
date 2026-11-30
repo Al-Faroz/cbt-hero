@@ -528,6 +528,13 @@ class PsychologyInstrumentService
             ]);
             $db->table('psych_version_item_dimension')->where('psych_version_item_id', (int) $mapping['id'])->delete();
             $this->saveItemDimensionMap($db, (int) $mapping['id'], $versionId, $dimensionMap);
+            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+                'REVISE_PSYCHOLOGY_ITEM', 'MASTER_UJIAN',
+                'Membuat revisi item psikologi ' . $item['stable_key'] . ' dari revisi #' . (int) $mapping['psych_item_revision_id'] . ' ke #' . $revisionNo,
+                (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+                'psych_item_revision', $revisionId,
+                ['version_id' => $versionId, 'item_id' => $itemId, 'previous_revision_id' => (int) $mapping['psych_item_revision_id']],
+                ['revision_no' => $revisionNo, 'change_note' => trim($this->scalar($payload['change_note'] ?? ''))]);
             $this->refreshDraftFingerprint($db, $versionId);
             if ($db->transStatus() === false || $db->transCommit() === false)
                 throw new RuntimeException('Commit psychology item revision failed.');
