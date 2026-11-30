@@ -335,3 +335,13 @@ Commits:
 - `c76440d499064d1dee3e0c5c1e924c8def377c75`
 
 Acceptance E56–E57 ditambahkan; belum diuji dengan numeric key fixtures dan round-trip DB.
+
+
+### 5D-21 — IndexedDB quota/write failure sebelumnya dihitung sebagai cache berhasil
+Pada prefetch gambar critical, kode menetapkan Blob ke state lokal sebelum media_cache.put() selesai. Jika IndexedDB menolak write (misalnya quota/storage error), catch mengabaikan error tetapi Blob tetap dipakai untuk object URL dan dihitung sebagai gambar cached. Gambar tampil pada sesi online saat itu, tetapi tidak tersedia untuk offline reload meskipun metrik cached_images menyatakan berhasil.
+
+Perbaikan: Blob baru ditandai cached dan dipakai sebagai sumber offline setelah media_cache.put() berhasil. Jika write gagal, prepareOne() melaporkan gagal-cached dan renderer tetap dapat memakai URL asli selama jaringan tersedia.
+
+File: assets/js/exam-media.js  
+Commit: ce5c2c82fd32d7ae13c2fdd346b92aa376cf1950.  
+Acceptance E58 ditambahkan; belum diuji dengan simulasi quota/write failure IndexedDB.
