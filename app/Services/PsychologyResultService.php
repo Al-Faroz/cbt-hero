@@ -35,11 +35,48 @@ class PsychologyResultService
         }
         unset($row);
 
+        $completeRows = array_values(array_filter($rows, static fn(array $row): bool =>
+            (string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] !== null
+        ));
+        $rawScores = array_map(static fn(array $row): float => (float) $row['final_score'], $completeRows);
+        $summaryDimensions = [];
+        $completeSnapshotIds = array_values(array_unique(array_map(
+            static fn(array $row): int => (int) $row['result_snapshot_id'], $completeRows
+        )));
+        if ($completeSnapshotIds !== []) {
+            $dimensionRows = $db->table('psych_dimension_result AS dr')
+                ->select('dr.psych_dimension_id, d.code, d.name, dr.raw_score')
+                ->join('psych_dimension AS d', 'd.id = dr.psych_dimension_id')
+                ->whereIn('dr.result_snapshot_id', $completeSnapshotIds)
+                ->orderBy('dr.sort_order', 'ASC')->get()->getResultArray();
+            $byDimension = [];
+            foreach ($dimensionRows as $dimensionRow) {
+                $dimensionId = (int) $dimensionRow['psych_dimension_id'];
+                $byDimension[$dimensionId]['code'] = (string) $dimensionRow['code'];
+                $byDimension[$dimensionId]['name'] = (string) $dimensionRow['name'];
+                $byDimension[$dimensionId]['scores'][] = (float) $dimensionRow['raw_score'];
+            }
+            foreach ($byDimension as $dimension) {
+                $summaryDimensions[] = [
+                    'code' => $dimension['code'], 'name' => $dimension['name'],
+                    'statistics' => $this->descriptiveStatistics($dimension['scores']),
+                ];
+            }
+        }
+        $summary = [
+            'result_count' => count($rows),
+            'complete_count' => count($completeRows),
+            'pending_count' => count($rows) - count($completeRows),
+            'raw_score' => $this->descriptiveStatistics($rawScores),
+            'dimensions' => $summaryDimensions,
+            'note' => 'Statistik deskriptif dari skor mentah; bukan norma, diagnosis, atau interpretasi klinis.',
+        ];
+
         (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
             'VIEW_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT', 'Melihat daftar hasil psikologi Jadwal #' . $jadwalId,
             (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
             'jadwal', $jadwalId, null, ['result_count' => count($rows)]);
-        return ['ok' => true, 'status' => 200, 'data' => ['schedule' => $schedule, 'items' => $rows]];
+        return ['ok' => true, 'status' => 200, 'data' => ['schedule' => $schedule, 'items' => $rows, 'summary' => $summary]];
     }
 
     public function exportCsv(int $jadwalId, array $actor): array
@@ -197,6 +234,23 @@ class PsychologyResultService
         return ['ok' => true, 'status' => 200, 'data' => [
             'result' => $header, 'payload' => $payload, 'items' => $items, 'dimensions' => $dimensions,
         ]];
+    }
+
+    private function descriptiveStatistics(array $values): array
+    {
+        $values = array_values(array_map('floatval', $values));
+        $count = count($values);
+        if ($count === 0) return ['count' => 0, 'mean' => null, 'median' => null, 'min' => null, 'max' => null, 'standard_deviation' => null];
+        sort($values, SORT_NUMERIC);
+        $mean = array_sum($values) / $count;
+        $middle = intdiv($count, 2);
+        $median = $count % 2 === 1 ? $values[$middle] : ($values[$middle - 1] + $values[$middle]) / 2;
+        $variance = array_sum(array_map(static fn(float $value): float => ($value - $mean) ** 2, $values)) / $count;
+        return [
+            'count' => $count, 'mean' => round($mean, 2), 'median' => round($median, 2),
+            'min' => round($values[0], 2), 'max' => round($values[$count - 1], 2),
+            'standard_deviation' => round(sqrt($variance), 2),
+        ];
     }
 
     private function csvSafe(mixed $value): string
