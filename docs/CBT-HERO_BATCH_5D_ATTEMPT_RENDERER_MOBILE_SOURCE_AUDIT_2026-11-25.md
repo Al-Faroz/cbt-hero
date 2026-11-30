@@ -416,13 +416,16 @@ Audit lebih lanjut menemukan referensi `jadwal.psych_instrument_id` pada `Attemp
 
 Batas yang terlihat pada source:
 - `AttemptStartService::start()` secara eksplisit hanya menerima `kegiatan_jenis = AKADEMIK`, wajib `bank_soal_id`, dan menolak jadwal dengan `psych_instrument_id` terisi.
-- `AttemptFinalizeService::finalize()` masih membuat snapshot melalui `AcademicScoringService`.
+- `JadwalService` membatasi pilihan Kegiatan/Bank ke `AKADEMIK`, dan `PreparationService` membangun assignment dari Bank Soal akademik.
+- `AttemptStartService::start()` hanya menerima `kegiatan_jenis = AKADEMIK`, wajib `bank_soal_id`, dan menolak jadwal dengan `psych_instrument_id`.
+- `AttemptFinalizeService::finalize()` dan `forceFinishLocked()` masih membuat snapshot melalui `AcademicScoringService`.
 - `ResultSnapshotService::create()` menulis `result_type = ACADEMIC` dan menyimpan item snapshot dengan struktur soal akademik.
+- `ResultFinalizationService::finalize()` secara eksplisit menolak jadwal yang memiliki `psych_instrument_id` karena finalisasi saat ini hanya untuk hasil akademik.
 - `app/Config/Routes.php` belum memaparkan endpoint manager/participant khusus instrumen Psikologi.
 
 Implikasi desain:
 - Jangan menghapus hook Psikologi yang sudah ada tanpa audit schema dan referensi.
-- START/Preparation/Bootstrap/Sync/Finalize perlu memakai resolver domain berdasarkan jenis jadwal atau strategi domain yang eksplisit, bukan menyisipkan kondisi ad hoc ke seluruh service akademik.
+- Jadwal/Preparation/START/Bootstrap/Sync/Finalize perlu memakai resolver domain berdasarkan jenis jadwal atau strategi domain yang eksplisit, bukan menyisipkan kondisi ad hoc ke seluruh service akademik.
 - Scoring dan snapshot Psikologi harus menggunakan service serta payload result type tersendiri; hasil Psikologi tidak boleh masuk ke snapshot ACADEMIC.
 - Batch 5F wajib melakukan audit schema penuh sebelum migration/SQL baru ditulis.
 
