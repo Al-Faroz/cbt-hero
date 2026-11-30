@@ -191,7 +191,7 @@ class PsychologyResultService
     private function csvSafe(mixed $value): string
     {
         $text = (string) $value;
-        return preg_match('/^[\\t\\r ]*[=+@-]/', $text) ? "'" . $text : $text;
+        return preg_match('/^[=+@-]/', ltrim($text)) ? "'" . $text : $text;
     }
 
     private function error(int $status, string $code, string $message): array
