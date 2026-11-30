@@ -31,7 +31,7 @@ class PreparationController extends BaseController
     public function rebuild(string $jadwalId)
     {
         $key = trim((string) $this->request->getHeaderLine('Idempotency-Key'));
-        return $this->respondData((new PreparationService())->prepare(
+        return $this->respondData($this->service((int) $jadwalId)->prepare(
             (int) $jadwalId,
             $this->payload(),
             $key,
