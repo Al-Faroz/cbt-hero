@@ -93,3 +93,15 @@ ALTER TABLE jadwal
   ADD KEY idx_jadwal_psych_version (psych_instrument_version_id),
   ADD CONSTRAINT fk_jadwal_psych_version FOREIGN KEY (psych_instrument_version_id)
     REFERENCES psych_instrument_version(id) ON DELETE RESTRICT;
+
+
+CREATE TABLE psych_version_item_dimension (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  psych_version_item_id BIGINT UNSIGNED NOT NULL,
+  psych_dimension_id BIGINT UNSIGNED NOT NULL,
+  weight_percent DECIMAL(7,3) NOT NULL,
+  UNIQUE KEY uq_psych_version_item_dimension (psych_version_item_id, psych_dimension_id),
+  KEY idx_psych_item_dimension (psych_dimension_id),
+  CONSTRAINT fk_psych_item_dimension_item FOREIGN KEY (psych_version_item_id) REFERENCES psych_version_item(id) ON DELETE CASCADE,
+  CONSTRAINT fk_psych_item_dimension_dimension FOREIGN KEY (psych_dimension_id) REFERENCES psych_dimension(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
