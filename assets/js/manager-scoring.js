@@ -262,12 +262,12 @@
         }
     };
 
-    const loadResponses = async questionId => {
+    const loadResponses = async (questionId, revisionId) => {
         const item = state.questions.find(row => Number(row.question_id) === Number(questionId)
             && Number(row.scoring_revision_id) === Number(revisionId));
         if (!item) return;
         state.selectedQuestion = item;
-        $('scoringQuestionTitle').textContent = (labels[item.question_type] || item.question_type || 'Soal') + ' · #' + item.question_id;
+        $('scoringQuestionTitle').textContent = (labels[item.question_type] || item.question_type || 'Soal') + ' · #' + item.question_id + ' · Revisi ' + item.scoring_revision_id;
         $('scoringQuestionText').textContent = plain(item.question_html).slice(0, 300);
         $('scoringResponsesPanel').hidden = false;
         $('scoringResponseRows').replaceChildren();
