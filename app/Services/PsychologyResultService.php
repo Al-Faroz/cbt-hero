@@ -173,6 +173,18 @@ class PsychologyResultService
             ->whereIn('ar.scoring_state', ['PENDING_MANUAL', 'NEEDS_REVIEW'])
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
             ->orderBy('pai.sequence_no', 'ASC')->get()->getResultArray();
+
+        // Older Answer Sync rows may still mark an unanswered TEXT item as
+        // PENDING_MANUAL. Blank written responses are AUTO_ZERO by policy and
+        // must not appear in the manual-scoring queue.
+        $rows = array_values(array_filter($rows, static function (array $row): bool {
+            if ((string) ($row['scoring_state'] ?? '') !== 'PENDING_MANUAL') return true;
+            $meta = json_decode((string) ($row['metadata_json'] ?? ''), true);
+            if (!is_array($meta) || (string) ($meta['response_mode'] ?? '') !== 'TEXT') return true;
+            $answer = json_decode((string) ($row['answer_payload'] ?? ''), true);
+            return is_array($answer) && trim((string) ($answer['text'] ?? '')) !== '';
+        }));
+
         foreach ($rows as &$row) {
             $row['answer'] = $row['answer_payload'] ? json_decode((string) $row['answer_payload'], true) : null;
             $meta = json_decode((string) $row['metadata_json'], true);
