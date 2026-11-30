@@ -86,3 +86,10 @@ ALTER TABLE prepared_assignment
   ADD KEY idx_assignment_psych_version (psych_instrument_version_id),
   ADD CONSTRAINT fk_assignment_psych_version FOREIGN KEY (psych_instrument_version_id)
     REFERENCES psych_instrument_version(id) ON DELETE RESTRICT;
+
+
+ALTER TABLE jadwal
+  ADD COLUMN psych_instrument_version_id BIGINT UNSIGNED NULL AFTER psych_instrument_id,
+  ADD KEY idx_jadwal_psych_version (psych_instrument_version_id),
+  ADD CONSTRAINT fk_jadwal_psych_version FOREIGN KEY (psych_instrument_version_id)
+    REFERENCES psych_instrument_version(id) ON DELETE RESTRICT;
