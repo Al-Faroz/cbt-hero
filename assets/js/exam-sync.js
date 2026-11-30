@@ -16,7 +16,7 @@
         if (!navigator.onLine) runtime.setSyncState('Offline · tersimpan lokal', 'offline');
     };
 
-    const permanentReject = new Set(['STALE_REVISION', 'ANSWER_INVALID', 'ITEM_NOT_ASSIGNED', 'INVALID_MUTATION', 'TIME_EXPIRED']);
+    const permanentReject = new Set(['STALE_REVISION', 'ANSWER_INVALID', 'ITEM_NOT_ASSIGNED', 'INVALID_MUTATION', 'TIME_EXPIRED', 'IDEMPOTENCY_CONFLICT']);
     let statusChecking = false;
 
     const applyRevisionChanges = async changes => {
