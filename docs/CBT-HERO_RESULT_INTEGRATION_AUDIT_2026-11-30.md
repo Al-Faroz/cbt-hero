@@ -104,3 +104,11 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 - 5G-35: media upload Psychology builder dapat diarahkan ke opsi melalui `option_key`; media direferensikan pada revisi item dan Prepared Assignment manifest.
 
 **Jangan merge/deploy sebelum tahap pengujian menyeluruh.**
+
+
+### R11 — Rekap dan operasi hasil Psikologi belum menolak versi instrumen lintas Susulan yang menyimpang
+
+**Temuan:** root Jadwal dan Susulan semestinya memakai satu versi instrumen Psikologi yang sama. Namun rekap dimensi dan CSV sebelumnya mengandalkan asumsi tersebut tanpa memeriksa versi yang benar-benar dipakai Attempt. Jika data jadwal menyimpang akibat data lama atau perubahan manual, statistik dapat mencampur versi; detail juga belum memastikan versi Attempt sama dengan root.
+
+**Perbaikan:** daftar hasil menandai Attempt dengan versi berbeda dan mengeluarkannya dari statistik; UI memberi peringatan serta menonaktifkan export. Export server menolak seluruh berkas jika ditemukan ketidaksesuaian versi. Detail hanya dibuka bila Attempt dan root memakai versi yang sama. Antrean koreksi dibatasi ke versi root. Rescore dan finalisasi juga memeriksa domain serta versi setiap Attempt sebelum membuat snapshot; operasi dibatalkan jika ada campuran domain/versi. Pemeriksaan ini bersifat fail-closed, bukan auto-migrasi data.
+
