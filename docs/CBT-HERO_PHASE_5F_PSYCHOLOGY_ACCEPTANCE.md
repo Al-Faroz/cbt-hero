@@ -42,3 +42,4 @@ Scope: Psychology instrument authoring, immutable versions, Jadwal, Preparation,
 | P25 | Psychology schedule muncul pada public Live Scoring. | Tidak boleh muncul; public Live Scoring tetap akademik saja karena hasil Psikologi bersifat sensitif dan hanya tersedia melalui manager authorization. |
 | P26 | Manager melihat ringkasan hasil Psikologi. | Halaman menampilkan statistik deskriptif total dan dimensi hanya dari hasil scoring COMPLETE; tidak menghasilkan norma, diagnosis, atau interpretasi klinis otomatis. |
 | P27 | Simpan rentang norma yang tumpang tindih. | Sistem menolak rentang yang overlap pada versi, dimensi, dan norm_group yang sama agar kategori tidak ambigu. |
+| P28 | Buat item dengan alokasi dimensi manual. | Builder mengirim dimension_map, service menyimpan relasi ke psych_version_item_dimension, dan Preparation membekukan alokasi ke metadata assignment. |
