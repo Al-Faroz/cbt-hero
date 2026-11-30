@@ -592,12 +592,16 @@ class PsychologyInstrumentService
     public function saveNorm(int $versionId, array $payload): array
     {
         $dimensionId = $this->positive($payload['dimension_id'] ?? null);
-        $group = trim($this->scalar($payload['norm_group'] ?? ''));
+        // norm_group is an explicit population key, not a free-form fallback label.
+        $group = strtoupper(trim($this->scalar($payload['norm_group'] ?? '')));
         $category = trim($this->scalar($payload['category'] ?? ''));
+        $interpretation = trim($this->scalar($payload['interpretation'] ?? ''));
         $min = $payload['min_score'] ?? null;
         $max = $payload['max_score'] ?? null;
         $order = filter_var($payload['sort_order'] ?? 0, FILTER_VALIDATE_INT);
-        if ($category === '' || mb_strlen($category) > 100 || !is_int($order) || $order < 0
+        if (($group !== '' && (!preg_match('/^[A-Z0-9][A-Z0-9._-]{0,63}$/D', $group)))
+            || $category === '' || mb_strlen($category) > 100 || mb_strlen($interpretation) > 2000
+            || !is_int($order) || $order < 0
             || ($min !== null && !is_numeric($min)) || ($max !== null && !is_numeric($max))
             || ($min !== null && $max !== null && (float) $min > (float) $max)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Rentang norma belum valid.');
@@ -639,7 +643,7 @@ class PsychologyInstrumentService
                 'min_score' => $min === null ? null : (float) $min,
                 'max_score' => $max === null ? null : (float) $max,
                 'category' => $category,
-                'interpretation' => $this->scalar($payload['interpretation'] ?? ''),
+                'interpretation' => $interpretation,
                 'sort_order' => $order,
             ]);
             $normId = (int) $db->insertID();
