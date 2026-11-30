@@ -35,6 +35,40 @@ class AttemptResumeService
         $db = Database::connect(); $db->transBegin();
         try {
             $db->query('SELECT id FROM peserta WHERE id = ? FOR UPDATE', [$participantId])->getRowArray();
+
+            // Match START/finalization lock order: participant -> root -> child -> Attempt.
+            // This also closes legacy/inconsistent states where an ACTIVE Susulan
+            // Attempt exists even though its root schedule has already been finalized.
+            $attemptLink = $db->table('attempt')
+                ->select('root_jadwal_id, jadwal_id')
+                ->where('id', $attemptId)
+                ->where('peserta_id', $participantId)
+                ->get()->getRowArray();
+            if ($attemptLink === null) {
+                $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Attempt tidak ditemukan.');
+            }
+
+            $rootScheduleId = (int) $attemptLink['root_jadwal_id'];
+            $rootSchedule = $db->query(
+                'SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE',
+                [$rootScheduleId]
+            )->getRowArray();
+            if ($rootSchedule === null || $rootSchedule['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal utama sudah FINAL; Attempt tidak dapat dilanjutkan.');
+            }
+
+            if ((int) $attemptLink['jadwal_id'] !== $rootScheduleId) {
+                $childSchedule = $db->query(
+                    'SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE',
+                    [(int) $attemptLink['jadwal_id']]
+                )->getRowArray();
+                if ($childSchedule === null || $childSchedule['results_finalized_at'] !== null) {
+                    $db->transRollback();
+                    return $this->error(423, 'RESULT_ALREADY_FINAL', 'Jadwal Susulan sudah FINAL; Attempt tidak dapat dilanjutkan.');
+                }
+            }
+
             $attempt = $ownership->owned($db, $participantId, $attemptId, true);
             if ($attempt === null) {
                 $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Attempt tidak ditemukan.');
