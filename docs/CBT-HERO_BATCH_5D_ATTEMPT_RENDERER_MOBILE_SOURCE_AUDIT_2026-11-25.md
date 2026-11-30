@@ -454,3 +454,21 @@ Implikasi:
 - Mekanisme desktop fullscreen tidak boleh dianggap pengganti proof APK.
 
 Status: SECURITY GAP CONFIRMED — proof verifier dan acceptance anti-forgery/replay wajib menjadi bagian integrasi Exambro.
+
+### 5D-31 — kebijakan deadline mutation dikunci: STRICT (keputusan 30 November 2026)
+Keputusan pemilik proyek: **STRICT**. Batas akhir ujian adalah batas otoritatif server untuk menerima mutation jawaban baru.
+
+Aturan:
+1. Mutation yang pertama kali diterima server sebelum atau tepat pada deadline dapat diterima sesuai validasi normal.
+2. Mutation baru yang diterima server setelah deadline ditolak, termasuk mutation yang baru disinkronkan dari offline queue setelah koneksi pulih.
+3. `answered_at_client` dan `client_elapsed_ms` tidak dapat mengubah keputusan deadline dan tidak dapat dipakai untuk mengklaim bahwa mutation offline terjadi sebelum deadline.
+4. Retry/replay idempotent atas mutation yang sudah diterima dan dicatat server sebelum deadline harus mengembalikan ACK/hasil penerimaan terdahulu, bukan diperlakukan sebagai mutation baru.
+5. Setelah deadline, client harus menghentikan input, menjalankan finalisasi TIMEOUT sesuai otoritas server, dan membersihkan/menandai queue yang tidak diterima sebagai REJECTED_EXPIRED. UI harus menjelaskan bahwa jawaban yang belum sempat diterima server sebelum deadline tidak masuk hasil.
+6. Tidak ada grace period sinkronisasi. Toleransi 5 menit yang pernah dibahas tidak dipakai.
+
+Konsekuensi yang disengaja: peserta yang menjawab saat offline tetapi baru mengirim jawaban setelah deadline dapat kehilangan jawaban tersebut. Ini adalah trade-off kebijakan STRICT demi integritas waktu ujian; sistem tetap berupaya menyimpan lokal selama sesi aktif, tetapi penyimpanan lokal bukan penerimaan server.
+
+Acceptance E63 harus menguji secara eksplisit skenario ini, termasuk backdated client timestamp, elapsed time palsu, mutation online terlambat, mutation offline terlambat, dan retry idempotent atas mutation yang server telah ACK sebelum deadline.
+
+Status: POLICY DECIDED — implementasi kode dan security acceptance masih harus dikerjakan; keputusan ini sendiri bukan bukti bahwa runtime telah menegakkannya.
+
