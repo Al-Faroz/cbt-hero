@@ -34,11 +34,37 @@
             ...rows.map(item => new Option(item.kegiatan_nama + ' · ' + item.psych_instrument_name + ' · ' + item.psych_version_label
                 + ' · ' + item.mulai_at, item.id)));
     };
+    const renderSummary = summary => {
+        const root = $('psychResultSummary'); root.replaceChildren();
+        if (!summary) { root.textContent = 'Ringkasan belum tersedia.'; return; }
+        const counts = document.createElement('div');
+        counts.className = 'mb-2 fw-semibold';
+        counts.textContent = 'Hasil: ' + summary.result_count + ' · Scoring lengkap: ' + summary.complete_count
+            + ' · Menunggu: ' + summary.pending_count;
+        root.append(counts);
+        const format = stats => stats && stats.count
+            ? 'n=' + stats.count + ' · mean ' + stats.mean + ' · median ' + stats.median
+                + ' · min ' + stats.min + ' · max ' + stats.max + ' · SD ' + stats.standard_deviation
+            : 'Belum ada skor lengkap.';
+        const raw = document.createElement('div');
+        raw.textContent = 'Total skor mentah: ' + format(summary.raw_score);
+        root.append(raw);
+        for (const dimension of summary.dimensions || []) {
+            const line = document.createElement('div');
+            line.textContent = dimension.code + ' · ' + dimension.name + ': ' + format(dimension.statistics);
+            root.append(line);
+        }
+        const note = document.createElement('div');
+        note.className = 'text-secondary mt-2';
+        note.textContent = summary.note || 'Statistik deskriptif, bukan interpretasi klinis.';
+        root.append(note);
+    };
     const loadResults = async () => {
         const id = Number($('psychResultSchedule').value || 0);
         if (!id) return;
         const data = await api(base + '/jadwal/' + id + '/results');
         schedule = data.schedule;
+        renderSummary(data.summary);
         $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at);
         $('psychExportResults').disabled = false;
         $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : 'Finalisasi Hasil';
