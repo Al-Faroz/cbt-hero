@@ -75,7 +75,7 @@ class RescoreService
             foreach ($attempts as $attempt) {
                 $attempt['psych_instrument_id'] = $attempt['attempt_psych_instrument_id'] ?? $jadwal['psych_instrument_id'];
                 unset($attempt['attempt_psych_instrument_id']);
-                $snapshot = $jadwal['psych_instrument_id'] !== null
+                $snapshot = $attempt['psych_instrument_id'] !== null
                     ? $psychologyScoring->snapshot($db, $attempt, true)
                     : $academicScoring->snapshot($db, $attempt, true);
                 $snapshots->create($db, $attempt, $snapshot, false);
