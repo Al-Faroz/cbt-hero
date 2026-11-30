@@ -46,7 +46,7 @@ class PsychologyResultService
     {
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
-            ->select('j.id, j.kegiatan_id, pi.nama AS instrument_name, v.version_label')
+            ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, pi.nama AS instrument_name, v.version_label')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
             ->where('j.id', $jadwalId)->get()->getRowArray();
@@ -54,8 +54,7 @@ class PsychologyResultService
 
         $dimensions = $db->table('psych_version_dimension AS vd')
             ->select('d.id, d.code, d.name')->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
-            ->where('vd.psych_instrument_version_id', (int) $db->table('jadwal')
-                ->select('psych_instrument_version_id')->where('id', $jadwalId)->get()->getRowArray()['psych_instrument_version_id'])
+            ->where('vd.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
             ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
         $results = $db->table('official_result_pointer AS op')
             ->select('op.result_snapshot_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
