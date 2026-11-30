@@ -199,9 +199,10 @@
                     <section class="manager-section-card">
                         <div class="card-body">
                             <h2 class="fs-6 mb-3">Norma Versi</h2>
+                            <p class="small text-secondary">Gunakan kunci populasi yang konsisten (huruf/angka/titik/garis bawah). Kosong berarti norma umum. Norma hanya dicatat pada versi; penerapan ke hasil tetap nonaktif sampai populasi peserta dapat dipastikan cocok.</p>
                             <form id="psychNormForm" class="row g-2">
                                 <div class="col-md-2"><label class="cbt-form-label" for="psychNormDimension">Dimensi</label><select class="form-select" id="psychNormDimension"><option value="">Total</option></select></div>
-                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormGroup">Kelompok Norma</label><input class="form-control" id="psychNormGroup"></div>
+                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormGroup">Kunci Populasi</label><input class="form-control" id="psychNormGroup" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" placeholder="MISAL: KELAS_7"></div>
                                 <div class="col-md-2"><label class="cbt-form-label" for="psychNormMin">Skor Minimum</label><input class="form-control" id="psychNormMin" type="number" step="0.01"></div>
                                 <div class="col-md-2"><label class="cbt-form-label" for="psychNormMax">Skor Maksimum</label><input class="form-control" id="psychNormMax" type="number" step="0.01"></div>
                                 <div class="col-md-2"><label class="cbt-form-label" for="psychNormCategory">Kategori</label><input class="form-control" id="psychNormCategory" required></div>
