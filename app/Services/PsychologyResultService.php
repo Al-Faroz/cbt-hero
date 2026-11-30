@@ -42,6 +42,46 @@ class PsychologyResultService
         return ['ok' => true, 'status' => 200, 'data' => ['schedule' => $schedule, 'items' => $rows]];
     }
 
+    public function pendingScoring(int $jadwalId, array $actor): array
+    {
+        $db = Database::connect();
+        $schedule = $db->table('jadwal AS j')
+            ->select('j.id, j.results_finalized_at, pi.nama AS instrument_name')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
+            ->where('j.id', $jadwalId)->get()->getRowArray();
+        if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+        if ($schedule['results_finalized_at'] !== null)
+            return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal sudah FINAL dan tidak dapat dikoreksi.');
+
+        $rows = $db->table('attempt_response AS ar')
+            ->select('ar.id AS response_id, ar.answer_payload, ar.auto_score, ar.manual_score, ar.effective_score, '
+                . 'ar.scoring_state, a.id AS attempt_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
+                . 'pai.sequence_no, pai.metadata_json, pai.psych_item_revision_id, pir.item_type, pir.content_html')
+            ->join('attempt AS a', 'a.id = ar.attempt_id')
+            ->join('prepared_assignment_item AS pai', 'pai.id = ar.prepared_assignment_item_id')
+            ->join('psych_item_revision AS pir', 'pir.id = pai.psych_item_revision_id')
+            ->where('a.jadwal_id', $jadwalId)->where('a.status', 'FINISHED')
+            ->whereIn('ar.scoring_state', ['PENDING_MANUAL', 'NEEDS_REVIEW'])
+            ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
+            ->orderBy('pai.sequence_no', 'ASC')->get()->getResultArray();
+        foreach ($rows as &$row) {
+            $row['answer'] = $row['answer_payload'] ? json_decode((string) $row['answer_payload'], true) : null;
+            $meta = json_decode((string) $row['metadata_json'], true);
+            $row['max_point'] = is_array($meta) ? (float) ($meta['max_point'] ?? 0) : 0;
+            unset($row['answer_payload'], $row['metadata_json']);
+        }
+        unset($row);
+
+        (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+            'VIEW_PSYCHOLOGY_PENDING_SCORING', 'PSYCHOLOGY_RESULT',
+            'Melihat koreksi tertunda Jadwal Psikologi #' . $jadwalId,
+            (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+            'jadwal', $jadwalId, null, ['pending_count' => count($rows)]);
+        return ['ok' => true, 'status' => 200, 'data' => [
+            'schedule' => $schedule, 'pending_count' => count($rows), 'items' => $rows,
+        ]];
+    }
+
     public function detail(int $snapshotId, array $actor): array
     {
         $db = Database::connect();
