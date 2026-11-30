@@ -340,9 +340,39 @@
         syncDimensionMapEditor();
         const norms = detail.norms || [];
         const normLine = document.createElement('div');
-        normLine.className = 'small text-secondary mt-1';
-        normLine.textContent = 'Norma versi: ' + norms.length + ' baris. Norma tidak diterapkan otomatis tanpa kelompok norma yang cocok.';
+        normLine.className = 'small text-secondary mt-3 fw-semibold';
+        normLine.textContent = 'Tabel norma versi (' + norms.length + ' baris) · belum diterapkan ke hasil';
         wrapper.append(normLine);
+        const normList = document.createElement('div');
+        normList.className = 'table-responsive mt-1';
+        if (norms.length) {
+            const table = document.createElement('table');
+            table.className = 'table table-sm table-bordered align-middle';
+            const head = document.createElement('thead');
+            const headerRow = document.createElement('tr');
+            ['Populasi','Cakupan','Rentang skor','Kategori','Interpretasi'].forEach(label => {
+                const th = document.createElement('th'); th.scope = 'col'; th.textContent = label; headerRow.append(th);
+            });
+            head.append(headerRow); table.append(head);
+            const body = document.createElement('tbody');
+            for (const norm of norms) {
+                const row = document.createElement('tr');
+                const values = [
+                    norm.norm_group || 'UMUM',
+                    norm.psych_dimension_id ? (dims.find(dim => Number(dim.id) === Number(norm.psych_dimension_id))?.code || 'Dimensi') : 'Total',
+                    (norm.min_score === null ? '−∞' : norm.min_score) + ' s.d. ' + (norm.max_score === null ? '+∞' : norm.max_score),
+                    norm.category || '',
+                    norm.interpretation || ''
+                ];
+                values.forEach(value => { const cell = document.createElement('td'); cell.textContent = String(value); row.append(cell); });
+                body.append(row);
+            }
+            table.append(body); normList.append(table);
+        } else {
+            normList.textContent = 'Belum ada norma yang ditambahkan.';
+            normList.className += ' small text-secondary';
+        }
+        wrapper.append(normList);
         $('psychVersionDetail').append(wrapper);
     };
 
