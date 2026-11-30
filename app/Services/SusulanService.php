@@ -285,21 +285,28 @@ class SusulanService
             }
             $this->lockTargetParticipants($db, (int) $preMain['kegiatan_id'], $data['targets']);
 
+            // Lock root first, matching finalization lock order (root -> child).
+            $main = $this->main($db, (int) $preOld['parent_jadwal_id'], true);
+            if ($main === null) {
+                $db->transRollback(); return $this->error(409, 'STATE_CONFLICT', 'Jadwal utama Susulan tidak tersedia.');
+            }
+            if ($main['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Susulan dalam Jadwal utama FINAL tidak dapat diubah.');
+            }
+
             $old = $db->query('SELECT * FROM jadwal WHERE id = ? FOR UPDATE', [$susulanId])->getRowArray();
-            if ($old === null || $old['jenis_jadwal'] !== 'SUSULAN' || $old['parent_jadwal_id'] === null) {
+            if ($old === null || $old['jenis_jadwal'] !== 'SUSULAN'
+                || (int) $old['parent_jadwal_id'] !== (int) $main['id']) {
                 $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Jadwal Susulan tidak ditemukan.');
+            }
+            if ($old['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Jadwal Susulan sudah FINAL dan tidak dapat diubah.');
             }
             if ($db->table('attempt')->where('jadwal_id', $susulanId)->countAllResults() > 0
                 || $db->table('prepared_assignment')->where('generated_for_jadwal_id', $susulanId)->countAllResults() > 0) {
                 $db->transRollback(); return $this->error(423, 'DATA_LOCKED', 'Susulan yang sudah dipersiapkan atau dimulai tidak dapat diubah secara struktural.');
-            }
-            $main = $this->main($db, (int) $old['parent_jadwal_id'], true);
-            if ($main === null) {
-                $db->transRollback(); return $this->error(409, 'STATE_CONFLICT', 'Jadwal utama Susulan tidak tersedia.');
-            }
-            if ($main['results_finalized_at'] !== null || $old['results_finalized_at'] !== null) {
-                $db->transRollback();
-                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Susulan yang berada dalam Jadwal utama FINAL tidak dapat diubah.');
             }
             $this->lockTargetMemberships($db, $data['targets']);
             $validated = $this->validateTargets($db, $main, $data['targets'], $susulanId);
