@@ -632,6 +632,14 @@ class PsychologyInstrumentService
             if (isset($seen[(int) $item['sequence_no']])) $errors[] = 'Urutan item duplikat.';
             $seen[(int) $item['sequence_no']] = true;
         }
+        foreach ($items as $item) {
+            $mapRows = $db->table('psych_version_item_dimension')
+                ->where('psych_version_item_id', (int) $item['id'])->get()->getResultArray();
+            if ($mapRows) {
+                $mapTotal = array_sum(array_map(static fn(array $row): float => (float) $row['weight_percent'], $mapRows));
+                if (abs($mapTotal - 100.0) > 0.001) $errors[] = 'Bobot alokasi dimensi item #' . $item['psych_item_id'] . ' harus 100%.';
+            }
+        }
         $dimensionCount = (int) $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)->countAllResults();
         if ((string) $version['scoring_model'] === 'MATRIX') {
             if ($dimensionCount < 1) $errors[] = 'Model scoring MATRIX/HYBRID memerlukan minimal satu dimensi.';
@@ -761,13 +769,20 @@ class PsychologyInstrumentService
             ->orderBy('sort_order', 'ASC')->orderBy('id', 'ASC')->get()->getResultArray();
         $items = $db->table('psych_version_item')->where('psych_instrument_version_id', $versionId)
             ->orderBy('sequence_no', 'ASC')->get()->getResultArray();
+        $itemDimensionMap = $db->table('psych_version_item_dimension AS im')
+            ->select('im.psych_version_item_id, im.psych_dimension_id, im.weight_percent')
+            ->join('psych_version_item AS vi', 'vi.id = im.psych_version_item_id')
+            ->where('vi.psych_instrument_version_id', $versionId)
+            ->orderBy('im.psych_version_item_id', 'ASC')->orderBy('im.psych_dimension_id', 'ASC')
+            ->get()->getResultArray();
         $dimensions = $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)
             ->orderBy('sort_order', 'ASC')->get()->getResultArray();
         $norms = $db->table('psych_version_norm')->where('psych_instrument_version_id', $versionId)
             ->orderBy('sort_order', 'ASC')->get()->getResultArray();
         return hash('sha256', json_encode([
             'version' => [$version['psych_instrument_id'], $version['version_no'], $version['version_label'], $version['scoring_model'], $version['config_json']],
-            'sections' => $sections, 'items' => $items, 'dimensions' => $dimensions, 'norms' => $norms,
+            'sections' => $sections, 'items' => $items, 'item_dimension_map' => $itemDimensionMap,
+            'dimensions' => $dimensions, 'norms' => $norms,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
