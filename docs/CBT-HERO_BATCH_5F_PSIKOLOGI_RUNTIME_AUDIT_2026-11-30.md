@@ -35,7 +35,7 @@ Status: **RUNTIME SOURCE IMPLEMENTED IN PARTS — NOT TESTED**
 - MANUAL objective and nonblank written responses remain pending manual scoring; blank written responses become AUTO_ZERO.
 - ManualOverrideService and RescoreService route Psychology attempts through the Psychology scoring engine.
 - AttemptFinalizeService and ResultFinalizationService create PSYCHOLOGY result snapshots; psych_dimension_result rows are stored separately.
-- Dedicated Psychology result APIs and manager pages provide result list/detail, pending scoring and finalization. Access is currently bounded by manager.exam.manage and audited.
+- Dedicated Psychology result APIs and manager pages provide result list/detail, pending scoring, finalization and audited CSV export. Access is currently bounded by manager.exam.manage and audited.
 - Academic result queries remain separate and must not consume Psychology snapshots.
 
 ## Known remaining work / not yet PASS
@@ -46,7 +46,7 @@ Status: **RUNTIME SOURCE IMPLEMENTED IN PARTS — NOT TESTED**
 4. Written/manual score allocation to dimensions is not yet generalized. Current manual scores contribute to item/total raw score; dimension allocation for written items needs an instrument-defined mapping.
 5. Reverse-scoring flag is preserved; scoring points must be configured explicitly in the matrix. No generic reverse transform is inferred.
 6. Psychology item revisions now attach image/media tokens and Google Drive Audio/Video directives into `psych_item_revision_media`; the instrument page has a basic image upload control. Per-option upload UX, media library management and broader preview workflow remain hardening tasks.
-7. Result export, analysis/report templates and psych-specific live scoring are not yet implemented. Psychology must not be silently routed into academic exports/analysis.
+7. Advanced analysis/report templates and psych-specific live scoring are not yet implemented; a basic audited CSV export is available. Psychology must not be silently routed into academic exports/analysis.
 8. Instrument authoring UI currently uses JSON arrays for options and score maps. A richer visual editor and revision management UX remain future hardening.
 9. Migration `CBT-HERO_PHASE_5F_PSYCHOLOGY_VERSIONING_UPGRADE.sql` is mandatory before deploying the new source. It now also creates `psych_version_item_dimension` for frozen dimension allocation. Existing legacy instruments are not auto-migrated because section grouping and response modes cannot be inferred safely; they require explicit version setup.
 
