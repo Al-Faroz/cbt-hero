@@ -118,6 +118,7 @@ ini ikut fingerprint Preparation sehingga assignment lama terdeteksi STALE.
 | E57 | PG Kompleks menerima payload selected yang berisi tipe non-string atau key melebihi 64 karakter. | Payload ditolak sebagai ANSWER_INVALID; nilai invalid tidak dibuang diam-diam menjadi jawaban parsial. |
 | E58 | IndexedDB menolak penyimpanan Blob gambar critical (quota/write failure). | Gambar tidak dihitung sebagai cached; saat online renderer tetap memakai URL asli, dan offline recovery tidak mengklaim gambar tersedia jika Blob gagal disimpan. |
 | E59 | Fullscreen Pause sudah tercatat sebelum deadline, tetapi response hilang dan retry tiba setelah deadline awal. | Server mengembalikan pause yang sudah tercatat; retry tidak membuat pause baru atau mengubah deadline. Deadline tetap diperiksa untuk pause baru. |
+| E60 | Request SUBMIT berhasil di server tetapi response hilang; sebelum retry, countdown mencapai nol dan client mencoba TIMEOUT. | finish_key dan finish_reason pertama tetap dipakai; server mengembalikan hasil idempotent, dan deadline server menentukan apakah finish_reason final menjadi TIMEOUT. |
 
 ## Catatan Exam Browser
 
