@@ -51,13 +51,25 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 - Ekspor Psikologi melindungi teks dari CSV formula injection dan mencatat audit export.
 - Snapshot lama dipertahankan; official pointer memilih Attempt terbaru menurut ID dan tidak mundur saat snapshot Attempt lebih lama di-rescore.
 
+### R05 — Answer Sync Akademik masih membaca revisi soal aktif
+
+**Temuan:** jalur Answer Sync sebelumnya join `soal_revision` melalui `soal.current_revision_no` dan mengambil scoring mode dari konfigurasi Bank terkini. Ini tidak konsisten dengan Prepared Assignment yang sudah membekukan revisi.
+
+**Perbaikan:** Answer Sync sekarang join langsung `soal_revision.id = prepared_assignment_item.soal_revision_id` dan memakai scoring mode dari revisi tersebut. Validasi jawaban offline yang baru disinkronkan mengikuti kontrak soal yang benar-benar diberikan kepada peserta.
+
+### R06 — Label dimensi Psikologi masih bergantung pada master yang dapat berubah
+
+**Temuan:** versi instrumen hanya menyimpan ID dimensi. Scoring dan halaman hasil membaca `code`/`name` dari master `psych_dimension`; rename dimensi dapat mengubah label pada hasil historis.
+
+**Perbaikan:** ditambahkan migration snapshot label dimensi pada `psych_version_dimension` dan `psych_dimension_result`. Versi instrumen, fingerprint, scoring, detail, ringkasan, dan CSV menggunakan label snapshot. Data lama di-backfill memakai label master saat migration dijalankan sebagai best-effort karena nama historis sebelumnya tidak disimpan.
+
 ## Batasan / tindak lanjut
 
 1. Statistik Psikologi saat ini statistik deskriptif skor mentah, bukan norma, diagnosis, atau interpretasi klinis.
 2. Nama/kode dimensi Psikologi dibaca melalui master `psych_dimension`; perlu dipastikan identitas/label dimensi tidak dapat diubah setelah suatu versi instrumen dipublikasikan, atau label perlu disalin ke snapshot versi.
 3. Hasil Psikologi saat ini tidak ditampilkan ke peserta pada halaman selesai; hanya manager yang memiliki permission dapat melihat hasil. Perlakuan ini adalah default privasi saat ini.
 4. Rekap Akademik dan hasil Psikologi memang dua ruang laporan terpisah; belum ada agregasi lintas-domain dan tidak boleh mencampur skor Psikologi ke rata-rata nilai akademik.
-5. Acceptance 5G-25 sampai 5G-27 memverifikasi pemisahan revisi pada analisis item, Live Scoring, dan workspace Penilaian.\n6. Riwayat koreksi kini tersedia per response pada workspace Penilaian melalui endpoint terlindungi; data menampilkan nilai lama/baru, alasan, waktu, dan ID manager. Nama manager belum ditampilkan, hanya ID.\n7. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test.
+5. Acceptance 5G-25 sampai 5G-30 memverifikasi pemisahan revisi pada analisis item, Live Scoring, dan workspace Penilaian.\n6. Riwayat koreksi kini tersedia per response pada workspace Penilaian melalui endpoint terlindungi; data menampilkan nilai lama/baru, alasan, waktu, dan ID manager. Nama manager belum ditampilkan, hanya ID.\n7. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test. Migration `CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql` serta `CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql` wajib diterapkan sesuai urutan dokumentasi sebelum deployment.
 
 ## Acceptance tambahan
 
