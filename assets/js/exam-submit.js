@@ -63,6 +63,7 @@
                     const state = await runtimeState();
                     state.timeout_pending = true;
                     state.finish_key = state.finish_key || key();
+                    state.finish_reason = state.finish_reason || reason;
                     await saveRuntimeState(state);
                     runtime.setSyncState(
                         navigator.onLine ? 'Menunggu sinkron jawaban' : 'Waktu habis · menunggu koneksi',
@@ -76,6 +77,8 @@
 
             const state = await runtimeState();
             state.finish_key = state.finish_key || key();
+            // Keep the original reason stable with the idempotency key across retries.
+            state.finish_reason = state.finish_reason || reason;
             state.timeout_pending = reason === 'TIMEOUT';
             await saveRuntimeState(state);
 
@@ -90,7 +93,7 @@
                     ...runtime.clientHeaders()
                 },
                 body: JSON.stringify({
-                    finish_reason: reason,
+                    finish_reason: state.finish_reason || reason,
                     last_server_revision: runtime.serverSyncRevision
                 })
             });
@@ -110,6 +113,7 @@
                 const state = await runtimeState();
                 state.timeout_pending = true;
                 state.finish_key = state.finish_key || key();
+                state.finish_reason = state.finish_reason || reason;
                 await saveRuntimeState(state);
                 scheduleTimeoutRetry();
             } else {
