@@ -57,13 +57,20 @@ class PsychologyScoringService
             $raw = 0.0; $state = 'AUTO';
             if ($mode === 'TEXT') {
                 $writtenCount++;
-                $score = $row['effective_score'] !== null ? (float) $row['effective_score'] : null;
-                if ($score === null) {
-                    $complete = false; $writtenPending++;
-                    $state = 'PENDING_MANUAL';
+                $textValue = is_array($answer) ? trim((string) ($answer['text'] ?? '')) : '';
+                if ($textValue === '') {
+                    $raw = 0.0;
+                    $state = 'AUTO_ZERO';
+                    $total += 0.0;
                 } else {
-                    $raw = $score; $total += $score;
-                    $state = 'MANUAL_COMPLETE';
+                    $score = $row['effective_score'] !== null ? (float) $row['effective_score'] : null;
+                    if ($score === null) {
+                        $complete = false; $writtenPending++;
+                        $state = 'PENDING_MANUAL';
+                    } else {
+                        $raw = $score; $total += $score;
+                        $state = 'MANUAL_COMPLETE';
+                    }
                 }
             } else {
                 $selected = [];
