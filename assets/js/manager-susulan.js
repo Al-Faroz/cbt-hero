@@ -98,8 +98,10 @@
     const renderMain = () => {
         const main = state.main;
         if (!main) return;
-        $('susulanMainBank').textContent = main.nama_bank + ' · Jadwal #' + main.id;
-        $('susulanMainMapel').textContent = main.mapel_nama + ' · Tingkat ' + main.tingkat;
+        $('susulanMainBank').textContent = (main.psych_instrument_name || main.nama_bank || 'Ujian') + ' · Jadwal #' + main.id;
+        $('susulanMainMapel').textContent = main.psych_instrument_name
+            ? ('Psikologi · ' + (main.psych_version_label || 'Versi instrumen'))
+            : (main.mapel_nama + ' · Tingkat ' + main.tingkat);
         $('susulanMainSelection').textContent = selectionLabel(main.type_selection);
     };
 
