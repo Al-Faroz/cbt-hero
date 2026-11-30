@@ -586,6 +586,24 @@ class PsychologyInstrumentService
                 ->countAllResults() === 0) {
                 $db->transRollback(); return $this->error(422, 'DIMENSION_NOT_IN_VERSION', 'Dimensi norma tidak termasuk versi ini.');
             }
+            $normQuery = $db->table('psych_version_norm')
+                ->where('psych_instrument_version_id', $versionId);
+            if ($dimensionId > 0) $normQuery->where('psych_dimension_id', $dimensionId);
+            else $normQuery->where('psych_dimension_id', null);
+            if ($group === '') $normQuery->where('norm_group', null);
+            else $normQuery->where('norm_group', $group);
+            $existingNorms = $normQuery->get()->getResultArray();
+            $newMin = $min === null ? -INF : (float) $min;
+            $newMax = $max === null ? INF : (float) $max;
+            foreach ($existingNorms as $existingNorm) {
+                $existingMin = $existingNorm['min_score'] === null ? -INF : (float) $existingNorm['min_score'];
+                $existingMax = $existingNorm['max_score'] === null ? INF : (float) $existingNorm['max_score'];
+                if ($newMin <= $existingMax && $existingMin <= $newMax) {
+                    $db->transRollback();
+                    return $this->error(422, 'NORM_RANGE_OVERLAP',
+                        'Rentang norma bertumpang tindih dalam kelompok dan dimensi yang sama.');
+                }
+            }
             $db->table('psych_version_norm')->insert([
                 'psych_instrument_version_id' => $versionId,
                 'psych_dimension_id' => $dimensionId > 0 ? $dimensionId : null,
