@@ -296,7 +296,13 @@
             summary.textContent = result.pass ? 'Preflight PASS' : 'Preflight belum lulus';
             $('psychPreflightResult').append(summary);
             for (const error of result.errors || []) {
-                const line = document.createElement('div'); line.textContent = '• ' + error;
+                const line = document.createElement('div'); line.className = 'text-danger';
+                line.textContent = '• ' + error;
+                $('psychPreflightResult').append(line);
+            }
+            for (const warning of result.warnings || []) {
+                const line = document.createElement('div'); line.className = 'text-warning';
+                line.textContent = 'Perhatian: ' + warning;
                 $('psychPreflightResult').append(line);
             }
             feedback(result.pass ? 'Struktur instrumen siap dipublikasikan.' : 'Lengkapi temuan preflight.');
