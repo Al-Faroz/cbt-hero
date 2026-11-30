@@ -15,6 +15,12 @@ class PsychologyResultController extends BaseController
         return $this->respond((new PsychologyResultService())->index((int) $jadwalId, $this->actor()));
     }
 
+    public function pendingScoring(string $jadwalId)
+    {
+        $this->response->setHeader('Cache-Control', 'no-store, private');
+        return $this->respond((new PsychologyResultService())->pendingScoring((int) $jadwalId, $this->actor()));
+    }
+
     public function detail(string $snapshotId)
     {
         $this->response->setHeader('Cache-Control', 'no-store, private');
