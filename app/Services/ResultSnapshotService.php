@@ -60,6 +60,8 @@ class ResultSnapshotService
                 $db->table('psych_dimension_result')->insert([
                     'result_snapshot_id' => $resultId,
                     'psych_dimension_id' => (int) $dimension['psych_dimension_id'],
+                    'dimension_code_snapshot' => (string) ($dimension['code'] ?? ''),
+                    'dimension_name_snapshot' => (string) ($dimension['name'] ?? ''),
                     'raw_score' => (float) $dimension['raw_score'],
                     'normalized_score' => $dimension['normalized_score'] ?? null,
                     'category' => $dimension['category'] ?? null,
