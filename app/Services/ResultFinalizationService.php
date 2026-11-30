@@ -67,6 +67,7 @@ class ResultFinalizationService
             $psychologyScoring = new PsychologyScoringService();
             $prepared = [];
             foreach ($attempts as $attempt) {
+                $attempt['psych_instrument_id'] = $jadwal['psych_instrument_id'];
                 $snapshot = $jadwal['psych_instrument_id'] !== null
                     ? $psychologyScoring->snapshot($db, $attempt, true)
                     : $academicScoring->snapshot($db, $attempt, true);
