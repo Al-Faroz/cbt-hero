@@ -11,14 +11,16 @@ class AttemptOwnershipService
     {
         if ($participantId < 1 || $attemptId < 1) return null;
         $sql = "SELECT a.*, j.access_state, j.tampilkan_nilai_saat_selesai,
-                       j.kegiatan_id, j.bank_soal_id, j.psych_instrument_id, j.jenis_jadwal,
+                       j.kegiatan_id, j.bank_soal_id, j.psych_instrument_id, j.psych_instrument_version_id, j.jenis_jadwal,
                        k.nama AS kegiatan_nama, k.exam_browser_required,
-                       b.nama_bank, b.tingkat, m.nama_mapel
+                       b.nama_bank, b.tingkat, m.nama_mapel, pi.nama AS psych_instrument_name, pv.version_label AS psych_version_label
                 FROM attempt a
                 JOIN jadwal j ON j.id = a.jadwal_id
                 JOIN kegiatan k ON k.id = j.kegiatan_id
                 LEFT JOIN bank_soal b ON b.id = j.bank_soal_id
                 LEFT JOIN mata_pelajaran m ON m.id = b.mapel_id
+                LEFT JOIN psych_instrument pi ON pi.id = j.psych_instrument_id
+                LEFT JOIN psych_instrument_version pv ON pv.id = j.psych_instrument_version_id
                 WHERE a.id = ? AND a.peserta_id = ?";
         if ($lock) $sql .= ' FOR UPDATE';
         return $db->query($sql, [$attemptId, $participantId])->getRowArray() ?: null;
