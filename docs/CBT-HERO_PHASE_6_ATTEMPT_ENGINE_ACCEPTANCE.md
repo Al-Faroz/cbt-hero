@@ -120,6 +120,7 @@ ini ikut fingerprint Preparation sehingga assignment lama terdeteksi STALE.
 | E59 | Fullscreen Pause sudah tercatat sebelum deadline, tetapi response hilang dan retry tiba setelah deadline awal. | Server mengembalikan pause yang sudah tercatat; retry tidak membuat pause baru atau mengubah deadline. Deadline tetap diperiksa untuk pause baru. |
 | E60 | Request SUBMIT berhasil di server tetapi response hilang; sebelum retry, countdown mencapai nol dan client mencoba TIMEOUT. | finish_key dan finish_reason pertama tetap dipakai; server mengembalikan hasil idempotent, dan deadline server menentukan apakah finish_reason final menjadi TIMEOUT. |
 | E61 | Browser/WebView tidak menyediakan BroadcastChannel; dua tab membuka Attempt hampir bersamaan. | Storage event mendeteksi lock tab lain; jika race tidak dapat ditentukan, workspace gagal secara aman (hard-lock), bukan membiarkan dua tab aktif. |
+| E62 | Answer Sync sedang backoff karena ATTEMPT_PAUSED, lalu status polling mengonfirmasi server sudah resume. | Retry timer lama dibatalkan dan antrean jawaban segera dicoba ulang dengan backoff awal; drain/finalisasi tidak tertahan oleh backoff pause sebelumnya. |
 
 ## Catatan Exam Browser
 
