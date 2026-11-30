@@ -431,6 +431,7 @@ $routes->group(
         $routes->get('results/attempts/(:num)', $scoring . 'attempt/$1', $examFilter);
         $routes->get('scoring/questions', $scoring . 'questions', $examFilter);
         $routes->get('scoring/questions/(:num)/responses', $scoring . 'responses/$1', $examFilter);
+        $routes->get('scoring/responses/(:num)/history', $scoring . 'adjustmentHistory/$1', $examFilter);
 
         $correction = 'Api\\Manager\\Scoring\\CorrectionController::';
         $routes->post('scoring/responses/(:num)/manual-score', $correction . 'manualScore/$1', $examFilter);
