@@ -25,7 +25,6 @@
                         <label class="cbt-form-label" for="psychScoringModel">Model Scoring</label>
                         <select class="form-select mb-2" id="psychScoringModel">
                             <option value="MATRIX">MATRIX — objektif otomatis, isian manual</option>
-                            <option value="HYBRID">HYBRID — objektif otomatis, isian manual</option>
                             <option value="MANUAL">MANUAL — semua item dinilai manual</option>
                         </select>
                         <label class="cbt-form-label" for="psychNotes">Catatan</label>
@@ -156,7 +155,7 @@
                                         <textarea class="form-control font-monospace" id="psychItemScoreMap" rows="5">[{"option_key":"A","dimension_id":1,"points":1,"response_role":"SELECT"}]</textarea>
                                     </div>
                                 </div>
-                                <div class="form-text mt-2">Untuk item tertulis gunakan opsi dan matriks kosong: []. Dimension ID harus berasal dari dimensi versi ini. Matriks wajib lengkap untuk model MATRIX/HYBRID.</div>
+                                <div class="form-text mt-2">Untuk item tertulis gunakan opsi dan matriks kosong: []. Dimension ID harus berasal dari dimensi versi ini. Matriks wajib lengkap untuk model MATRIX.</div>
                                 <button class="btn btn-cbt-primary mt-3" type="submit">Simpan Item ke Versi</button>
                             </form>
                         </div>
