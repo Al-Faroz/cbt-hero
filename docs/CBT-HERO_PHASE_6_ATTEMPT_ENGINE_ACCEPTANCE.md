@@ -116,6 +116,7 @@ ini ikut fingerprint Preparation sehingga assignment lama terdeteksi STALE.
 | E55 | Bank memakai option_key numerik (misalnya "1", "2", "3"). | Runtime mempertahankan semua opsi dalam urutan Prepared Assignment; tidak ada opsi yang hilang karena key berubah menjadi integer saat decode JSON/PHP. |
 | E56 | Bank Matching memakai left_key/right_key numerik dan peserta menyimpan pasangan. | Sync, storage JSON, scoring, dan bootstrap alias mempertahankan key numerik; pasangan tidak hilang saat PHP mengubah key menjadi integer. |
 | E57 | PG Kompleks menerima payload selected yang berisi tipe non-string atau key melebihi 64 karakter. | Payload ditolak sebagai ANSWER_INVALID; nilai invalid tidak dibuang diam-diam menjadi jawaban parsial. |
+| E58 | IndexedDB menolak penyimpanan Blob gambar critical (quota/write failure). | Gambar tidak dihitung sebagai cached; saat online renderer tetap memakai URL asli, dan offline recovery tidak mengklaim gambar tersedia jika Blob gagal disimpan. |
 
 ## Catatan Exam Browser
 
