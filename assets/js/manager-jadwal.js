@@ -333,8 +333,9 @@
                 kegiatanName.textContent = item.kegiatan_nama || '-';
                 const bankDetail = document.createElement('div');
                 bankDetail.className = 'small text-secondary';
-                bankDetail.textContent = (item.nama_bank || '-') + ' · ' + (item.mapel_nama || '-')
-                    + ' · Tingkat ' + (item.tingkat || '-');
+                bankDetail.textContent = item.kegiatan_jenis === 'PSIKOLOGIS'
+                    ? ((item.psych_instrument_name || 'Instrumen Psikologi') + ' · ' + (item.psych_version_label || 'Versi belum dipilih'))
+                    : ((item.nama_bank || '-') + ' · ' + (item.mapel_nama || '-') + ' · Tingkat ' + (item.tingkat || '-'));
                 contextCell.append(kegiatanName, bankDetail);
 
                 const startCell = document.createElement('td');
@@ -384,7 +385,7 @@
                 preparation.type = 'button';
                 preparation.className = 'btn btn-outline-primary btn-sm js-preparation';
                 preparation.dataset.jadwalId = String(item.id);
-                preparation.dataset.title = (item.mapel_nama || item.nama_bank || ('Jadwal #' + item.id));
+                preparation.dataset.title = (item.psych_instrument_name || item.mapel_nama || item.nama_bank || ('Jadwal #' + item.id));
                 preparation.textContent = 'Preparation';
                 actionGroup.append(preparation);
 
