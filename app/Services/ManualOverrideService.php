@@ -76,7 +76,7 @@ class ManualOverrideService
                 . "JOIN jadwal root_j ON root_j.id = a.root_jadwal_id "
                 . "JOIN prepared_assignment_item pai ON pai.id = ar.prepared_assignment_item_id "
                 . "LEFT JOIN soal s ON s.id = pai.soal_id "
-                . "LEFT JOIN soal_revision sr ON sr.soal_id = s.id AND sr.revision_no = s.current_revision_no "
+                . "LEFT JOIN soal_revision sr ON sr.id = pai.soal_revision_id "
                 . "WHERE ar.id = ? FOR UPDATE",
                 [$responseId]
             )->getRowArray();
