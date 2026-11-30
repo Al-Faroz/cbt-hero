@@ -25,6 +25,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 - Finalization/rescore idempotency is checked before terminal-state short-circuiting. A completed operation replays its ACK after later finalization; reusing the same key for a different action/payload still returns IDEMPOTENCY_CONFLICT. A new rescore after FINAL remains rejected.
 - Participant exam discovery suppresses RESUME for legacy/inconsistent ACTIVE Attempts when either the child or root Jadwal is already finalized; the server-side RESUME gate remains authoritative.
 - Participant finish response exposes immediate score only for Academic when `tampilkan_nilai_saat_selesai=1`. Psychology scores remain hidden from the participant finish response; authorized managers use the protected Psychology result workspace/export. This is a conservative privacy default and must be treated as a product policy, not an accidental equivalence with Academic.
+- Academic scoring and manual-score range validation use the exact `prepared_assignment_item.soal_revision_id`, not the question's mutable current revision. Type weight is read from the frozen Prepared Assignment metadata, not the current `bank_type_config`; rescore therefore reproduces the scoring contract used when that participant's assignment was built.
 
 ## Acceptance
 
@@ -53,6 +54,7 @@ Result aggregation and finalization follow the root/main Jadwal boundary. A root
 | 5G-21 | Retry FINALIZE with the original key after FINAL, or reuse that key for a different operation/payload. | Same request returns idempotent success; key reuse with a different action/payload returns IDEMPOTENCY_CONFLICT. |
 | 5G-22 | Participant portal lists a legacy/inconsistent ACTIVE Attempt after its root Jadwal has been finalized. | Display DITUTUP / RESULT_FINAL with no RESUME action; server-side RESUME independently rejects the request. |
 | 5G-23 | Participant finishes Academic/Psychology Attempt with immediate result visibility configured. | Academic follows `tampilkan_nilai_saat_selesai`; Psychology score remains hidden from participant finish response and is available only in authorized manager result views. Verify this privacy policy before any future change. |
+| 5G-24 | Edit a question revision or Bank type weight after a participant's Prepared Assignment has been used, then rescore or apply manual scoring. | Scoring uses the frozen `pai.soal_revision_id`, its answer key/rubric/max point, and frozen `metadata_json.weight_percent`; current question revision and current bank weight do not alter the historical Attempt. |
 
 ## Verification boundary
 
