@@ -36,3 +36,5 @@ Scope: Psychology instrument authoring, immutable versions, Jadwal, Preparation,
 - Fine-grained result permissions beyond the current `master.exam.manage` boundary remain a security-policy decision to finalize before production.
 
 | P22 | Item revision berisi token gambar lokal atau Audio/Video Google Drive. | Media diikat ke psych_item_revision_media, divalidasi ACTIVE/provider, ikut frozen assignment media manifest, dan tidak terhapus oleh cleanup asset akademik. |
+
+| P23 | Manager mengekspor hasil Psikologi. | CSV terpisah memuat skor mentah dan dimensi, memakai no-store, dan setiap export dicatat pada audit log. |
