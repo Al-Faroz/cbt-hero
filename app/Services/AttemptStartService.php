@@ -69,14 +69,31 @@ class AttemptStartService
                 return $tokenError;
             }
 
+            $preSchedule = $db->table('jadwal')->select('id, parent_jadwal_id')
+                ->where('id', $jadwalId)->get()->getRowArray();
+            if ($preSchedule === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Jadwal ujian tidak ditemukan.');
+            }
+            $rootScheduleId = $preSchedule['parent_jadwal_id'] === null
+                ? $jadwalId
+                : (int) $preSchedule['parent_jadwal_id'];
+            // Lock root before child so START follows the same order as finalization.
+            $rootSchedule = $db->query(
+                'SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE',
+                [$rootScheduleId]
+            )->getRowArray();
+            if ($rootSchedule === null || $rootSchedule['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal utama sudah FINAL dan tidak menerima Attempt baru.');
+            }
+
             $schedule = $db->query(
                 "SELECT j.*, k.status AS kegiatan_status, k.jenis AS kegiatan_jenis, k.exam_browser_required,
                         b.status AS bank_status, b.tingkat AS bank_tingkat,
-                        v.status AS psych_version_status,
-                        root_j.results_finalized_at AS root_results_finalized_at
+                        v.status AS psych_version_status
                  FROM jadwal j
                  JOIN kegiatan k ON k.id = j.kegiatan_id
-                 LEFT JOIN jadwal root_j ON root_j.id = COALESCE(j.parent_jadwal_id, j.id)
                  LEFT JOIN bank_soal b ON b.id = j.bank_soal_id
                  LEFT JOIN psych_instrument_version v ON v.id = j.psych_instrument_version_id
                  WHERE j.id = ? FOR UPDATE",
@@ -97,9 +114,9 @@ class AttemptStartService
                 return $this->error(404, 'NOT_FOUND', 'Jadwal ujian tidak tersedia atau versi instrumennya belum READY.');
             }
 
-            if ($schedule['results_finalized_at'] !== null || $schedule['root_results_finalized_at'] !== null) {
+            if ($schedule['results_finalized_at'] !== null) {
                 $db->transRollback();
-                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal utama sudah FINAL dan tidak menerima Attempt baru.');
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal sudah FINAL dan tidak menerima Attempt baru.');
             }
             if ($schedule['access_state'] !== 'BUKA') {
                 $db->transRollback();
