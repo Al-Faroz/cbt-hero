@@ -183,12 +183,28 @@ class PsychologyInstrumentService
                 ->join('psych_item_revision AS pir', 'pir.id = vi.psych_item_revision_id')
                 ->where('vi.psych_section_id', (int) $section['id'])
                 ->orderBy('vi.sequence_no', 'ASC')->get()->getResultArray();
+            foreach ($section['items'] as &$versionItem) {
+                $versionItem['options'] = $db->table('psych_option')
+                    ->select('id, option_key, content_html, sort_order')
+                    ->where('psych_item_revision_id', (int) $versionItem['psych_item_revision_id'])
+                    ->orderBy('sort_order', 'ASC')->get()->getResultArray();
+                $versionItem['scoring_matrix'] = $db->table('psych_scoring_matrix AS sm')
+                    ->select('sm.psych_option_id, o.option_key, sm.psych_dimension_id, d.code AS dimension_code, sm.response_role, sm.points')
+                    ->join('psych_option AS o', 'o.id = sm.psych_option_id')
+                    ->join('psych_dimension AS d', 'd.id = sm.psych_dimension_id')
+                    ->where('sm.psych_item_revision_id', (int) $versionItem['psych_item_revision_id'])
+                    ->get()->getResultArray();
+            }
+            unset($versionItem);
         }
         unset($section);
         $version['sections'] = $sections;
         $version['dimensions'] = $db->table('psych_version_dimension AS vd')
             ->select('d.*')->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
             ->where('vd.psych_instrument_version_id', $versionId)->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
+        $version['norms'] = $db->table('psych_version_norm')
+            ->where('psych_instrument_version_id', $versionId)
+            ->orderBy('sort_order', 'ASC')->get()->getResultArray();
         return ['ok' => true, 'status' => 200, 'data' => $version];
     }
 
