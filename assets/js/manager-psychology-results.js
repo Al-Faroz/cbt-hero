@@ -40,6 +40,7 @@
         const data = await api(base + '/jadwal/' + id + '/results');
         schedule = data.schedule;
         $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at);
+        $('psychExportResults').disabled = false;
         $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : 'Finalisasi Hasil';
         const body = $('psychResultRows'); body.replaceChildren();
         for (const item of data.items || []) {
@@ -134,6 +135,31 @@
             root.append(list);
         } catch (error) { feedback(error.message, true); }
     };
+    $('psychExportResults').addEventListener('click', async () => {
+        const id = Number($('psychResultSchedule').value || 0);
+        if (!id) return;
+        $('psychExportResults').disabled = true;
+        try {
+            const response = await fetch(base + '/jadwal/' + id + '/export', {
+                method: 'GET', credentials: 'same-origin', headers: {Accept: 'text/csv'},
+            });
+            if (!response.ok) {
+                const result = await response.json().catch(() => null);
+                throw new Error(result?.error?.message || 'Export CSV gagal.');
+            }
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url; link.download = 'hasil-psikologi-jadwal-' + id + '.csv';
+            document.body.append(link); link.click(); link.remove();
+            URL.revokeObjectURL(url);
+            feedback('Export CSV berhasil dibuat.');
+        } catch (error) {
+            feedback(error.message, true);
+        } finally {
+            $('psychExportResults').disabled = false;
+        }
+    });
     $('psychFinalizeResults').addEventListener('click', async () => {
         const id = Number($('psychResultSchedule').value || 0);
         if (!id || !schedule || schedule.results_finalized_at) return;
