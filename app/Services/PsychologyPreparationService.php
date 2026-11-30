@@ -74,26 +74,25 @@ class PsychologyPreparationService
                 'jadwal_id' => $jadwalId, 'scope' => $scope, 'selected' => $selected,
                 'force' => $force, 'rebuild_only' => $rebuildOnly,
             ], JSON_UNESCAPED_SLASHES));
+            $db->query(
+                'INSERT IGNORE INTO jadwal_operations '
+                . '(idempotency_key, action, root_jadwal_id, result_jadwal_id, payload_hash, status, created_by) '
+                . 'VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [$idempotencyKey, $rebuildOnly ? 'REBUILD_PREPARATION' : 'PREPARE_JADWAL',
+                    $this->rootId($context), $jadwalId, $hash, 'IN_PROGRESS',
+                    (int) ($actor['user_id'] ?? 0) ?: null]
+            );
             $operation = $db->query('SELECT * FROM jadwal_operations WHERE idempotency_key = ? FOR UPDATE', [$idempotencyKey])->getRowArray();
-            if ($operation !== null) {
-                if ($operation['action'] !== ($rebuildOnly ? 'REBUILD_PREPARATION' : 'PREPARE_JADWAL')
-                    || (int) $operation['root_jadwal_id'] !== $this->rootId($context)
-                    || !hash_equals((string) $operation['payload_hash'], $hash)) {
-                    $db->transRollback(); return $this->error(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key digunakan untuk payload berbeda.');
-                }
-                if ($operation['status'] === 'COMPLETED') {
-                    $db->transCommit(); $status = $this->status($jadwalId);
-                    if ($status['ok'] ?? false) $status['data']['replayed'] = true;
-                    return $status;
-                }
-            } else {
-                $db->table('jadwal_operations')->insert([
-                    'idempotency_key' => $idempotencyKey,
-                    'action' => $rebuildOnly ? 'REBUILD_PREPARATION' : 'PREPARE_JADWAL',
-                    'root_jadwal_id' => $this->rootId($context), 'result_jadwal_id' => $jadwalId,
-                    'payload_hash' => $hash, 'status' => 'IN_PROGRESS',
-                    'created_by' => (int) ($actor['user_id'] ?? 0) ?: null,
-                ]);
+            if ($operation === null
+                || $operation['action'] !== ($rebuildOnly ? 'REBUILD_PREPARATION' : 'PREPARE_JADWAL')
+                || (int) $operation['root_jadwal_id'] !== $this->rootId($context)
+                || !hash_equals((string) $operation['payload_hash'], $hash)) {
+                $db->transRollback(); return $this->error(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key digunakan untuk payload berbeda.');
+            }
+            if ($operation['status'] === 'COMPLETED') {
+                $db->transCommit(); $status = $this->status($jadwalId);
+                if ($status['ok'] ?? false) $status['data']['replayed'] = true;
+                return $status;
             }
 
             $targets = $this->targets($db, $context);
