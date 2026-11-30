@@ -80,7 +80,7 @@ class PsychologyResultService
 
         $stream = fopen('php://temp', 'r+');
         $header = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah', 'Status Scoring', 'Final'];
-        foreach ($dimensions as $dimension) $header[] = $dimension['code'] . ' — ' . $dimension['name'];
+        foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name']);
         fputcsv($stream, $header);
         foreach ($results as $result) {
             $scores = $dimensionScoreMap[(int) $result['result_snapshot_id']] ?? [];
