@@ -355,3 +355,13 @@ Perbaikan: jika Attempt sudah memiliki pause event FULLSCREEN_EXIT yang masih te
 File: app/Services/AttemptFullscreenGuardService.php  
 Commit: 60ece49bf236e088b10a43efb75d05f51efc9b3d.  
 Acceptance E59 ditambahkan; belum diuji dengan response-loss dan retry setelah deadline.
+
+
+### 5D-23 — finish reason berubah saat timeout retry memakai idempotency key submit
+Client mempertahankan satu finish_key, tetapi tidak menyimpan finish_reason yang pertama. Jika request SUBMIT berhasil di server namun response hilang, lalu countdown mencapai nol, retry mengirim TIMEOUT dengan key yang sama. Payload hash berbeda sehingga server menolak IDEMPOTENCY_CONFLICT dan retry timeout dapat berulang tanpa memperoleh response final.
+
+Perbaikan: finish_reason pertama disimpan bersama finish_key di IndexedDB dan dipakai konsisten pada seluruh retry. Server tetap menjadi otoritas deadline dan mengubah alasan menjadi TIMEOUT bila request diterima setelah deadline. Ini menjaga idempotency tanpa mempercayai jam client.
+
+File: assets/js/exam-submit.js  
+Commit: d63c2ffc7044134f68f0eee182c8f59081e2fd0c.  
+Acceptance E60 ditambahkan; belum diuji dengan response-loss pada submit lalu timeout.
