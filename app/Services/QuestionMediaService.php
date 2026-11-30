@@ -160,6 +160,58 @@ class QuestionMediaService
         }
     }
 
+    public function attachPsychology($db, int $revisionId, array $payload, array $actor = []): void
+    {
+        $sources = [
+            ['text' => is_string($payload['content_html'] ?? null) ? $payload['content_html'] : '', 'role' => 'QUESTION'],
+        ];
+        foreach (array_values(is_array($payload['options'] ?? null) ? $payload['options'] : []) as $index => $option) {
+            if (!is_array($option)) continue;
+            $key = strtoupper(trim((string) ($option['option_key'] ?? chr(65 + $index))));
+            $sources[] = ['text' => is_string($option['content_html'] ?? null) ? $option['content_html'] : '',
+                'role' => 'OPTION_' . preg_replace('/[^A-Z0-9_-]/', '', $key)];
+        }
+
+        $references = []; $driveDirectives = [];
+        foreach ($sources as $source) {
+            if (preg_match_all('/\\[\\[media:([1-9][0-9]{0,18})\\]\\]/', $source['text'], $matches)) {
+                foreach ($matches[1] as $id) $references[] = [
+                    'media_asset_id' => (int) $id, 'media_role' => $source['role'],
+                ];
+            }
+            foreach ($this->directiveMatches($source['text']) as $directive) {
+                $fileId = $this->driveFileId($directive['url']);
+                if ($fileId === null) throw new RuntimeException('Link Audio/Video Google Drive tidak valid.');
+                $driveDirectives[] = [
+                    'media_asset_id' => $this->ensureDriveAsset($db, $directive['kind'], $fileId,
+                        (int) ($actor['user_id'] ?? 0)),
+                    'media_role' => $source['role'],
+                ];
+            }
+        }
+        $references = array_merge($references, $driveDirectives);
+        $seen = []; $order = 0;
+        foreach ($references as $reference) {
+            $assetId = (int) $reference['media_asset_id'];
+            $asset = $db->table('media_assets')->select('id, storage_type, media_kind, provider')
+                ->where('id', $assetId)->where('status', 'ACTIVE')->get()->getRowArray();
+            if ($asset === null) throw new RuntimeException('Referensi media #' . $assetId . ' tidak tersedia.');
+            if (in_array($asset['media_kind'], ['AUDIO', 'VIDEO'], true)
+                && ($asset['storage_type'] !== 'EXTERNAL' || $asset['provider'] !== self::DRIVE_PROVIDER)) {
+                throw new RuntimeException('Audio/video hanya boleh menggunakan Google Drive.');
+            }
+            $signature = $assetId . '|' . $reference['media_role'];
+            if (isset($seen[$signature])) continue;
+            $seen[$signature] = true;
+            $db->table('psych_item_revision_media')->insert([
+                'psych_item_revision_id' => $revisionId,
+                'media_asset_id' => $assetId,
+                'media_role' => $reference['media_role'],
+                'sort_order' => ++$order,
+            ]);
+        }
+    }
+
     public function drivePreviewUrl(string $fileId): string
     {
         return 'https://drive.google.com/file/d/' . rawurlencode($fileId) . '/preview';
