@@ -110,6 +110,92 @@
         toggleEditor();
     };
 
+    const readOptions = () => parseJson('psychItemOptions');
+    const readScoreMap = () => parseJson('psychItemScoreMap');
+    const readDimensionMap = () => parseJson('psychItemDimensionMap');
+    const syncOptionEditor = () => {
+        const host = $('psychOptionEditor');
+        host.replaceChildren();
+        const options = readOptions();
+        options.forEach((option, index) => {
+            const row = document.createElement('div');
+            row.className = 'row g-2 align-items-end border-bottom pb-2';
+            const keyWrap = document.createElement('div'); keyWrap.className = 'col-sm-3';
+            const keyLabel = document.createElement('label'); keyLabel.className = 'form-label small'; keyLabel.textContent = 'Kode opsi';
+            const key = document.createElement('input'); key.className = 'form-control form-control-sm'; key.value = option.option_key || ''; key.maxLength = 64;
+            key.addEventListener('input', () => { options[index].option_key = key.value.trim().toUpperCase(); $('psychItemOptions').value = JSON.stringify(options); syncScoreEditor(); });
+            keyWrap.append(keyLabel,key);
+            const contentWrap = document.createElement('div'); contentWrap.className = 'col-sm';
+            const contentLabel = document.createElement('label'); contentLabel.className = 'form-label small'; contentLabel.textContent = 'Konten opsi (teks/HTML)';
+            const content = document.createElement('textarea'); content.className = 'form-control form-control-sm'; content.rows = 2; content.value = option.content_html || '';
+            content.addEventListener('input', () => { options[index].content_html = content.value; $('psychItemOptions').value = JSON.stringify(options); });
+            contentWrap.append(contentLabel,content);
+            const action = document.createElement('div'); action.className = 'col-sm-auto';
+            const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn btn-outline-danger btn-sm'; remove.textContent = 'Hapus';
+            remove.addEventListener('click', () => { options.splice(index,1); $('psychItemOptions').value = JSON.stringify(options); syncOptionEditor(); syncScoreEditor(); });
+            action.append(remove); row.append(keyWrap,contentWrap,action); host.append(row);
+        });
+        syncScoreEditor();
+    };
+    const syncScoreEditor = () => {
+        const host = $('psychScoreEditor'); if (!host) return;
+        host.replaceChildren();
+        const options = readOptions();
+        const dimensions = state.detail?.dimensions || [];
+        if (!options.length || !dimensions.length) {
+            host.textContent = options.length ? 'Tambahkan dimensi pada versi untuk mengatur matriks skor.' : 'Tambahkan opsi untuk membuat matriks skor.';
+            $('psychItemScoreMap').value = '[]'; return;
+        }
+        let rows = readScoreMap();
+        const keySet = new Set(options.map(option => String(option.option_key || '').trim().toUpperCase()));
+        const dimSet = new Set(dimensions.map(dim => Number(dim.id)));
+        rows = rows.filter(row => keySet.has(String(row.option_key || '').toUpperCase()) && dimSet.has(Number(row.dimension_id)));
+        for (const option of options) for (const dim of dimensions) {
+            if (!rows.some(row => String(row.option_key).toUpperCase() === String(option.option_key).toUpperCase() && Number(row.dimension_id) === Number(dim.id))) {
+                rows.push({option_key: String(option.option_key || '').toUpperCase(), dimension_id:Number(dim.id), points:0, response_role:'SELECT'});
+            }
+        }
+        $('psychItemScoreMap').value = JSON.stringify(rows);
+        options.forEach(option => {
+            const group = document.createElement('div'); group.className = 'border rounded p-2';
+            const heading = document.createElement('div'); heading.className = 'fw-semibold small mb-2'; heading.textContent = 'Opsi ' + (option.option_key || '(kode belum diisi)');
+            group.append(heading);
+            dimensions.forEach(dim => {
+                const row = document.createElement('div'); row.className = 'row g-2 align-items-center mb-1';
+                const label = document.createElement('div'); label.className = 'col-md-4 small'; label.textContent = dim.code + ' · ' + dim.name;
+                const score = rows.find(item => String(item.option_key).toUpperCase() === String(option.option_key).toUpperCase() && Number(item.dimension_id) === Number(dim.id));
+                const pointsWrap = document.createElement('div'); pointsWrap.className = 'col-6 col-md-3';
+                const points = document.createElement('input'); points.type = 'number'; points.step = '0.01'; points.className = 'form-control form-control-sm'; points.value = score?.points ?? 0; points.setAttribute('aria-label','Poin ' + dim.name);
+                points.addEventListener('input', () => { score.points = points.value === '' ? 0 : Number(points.value); $('psychItemScoreMap').value = JSON.stringify(rows); });
+                pointsWrap.append(points);
+                const roleWrap = document.createElement('div'); roleWrap.className = 'col-6 col-md-5';
+                const role = document.createElement('select'); role.className = 'form-select form-select-sm'; role.setAttribute('aria-label','Peran skor ' + dim.name);
+                [['SELECT','Dipilih'],['REVERSE','Reverse'],['IGNORE','Abaikan']].forEach(([value,labelText]) => role.add(new Option(labelText,value)));
+                role.value = score?.response_role || 'SELECT';
+                role.addEventListener('change', () => { score.response_role = role.value; $('psychItemScoreMap').value = JSON.stringify(rows); });
+                roleWrap.append(role); row.append(label,pointsWrap,roleWrap); group.append(row);
+            });
+            host.append(group);
+        });
+    };
+    const syncDimensionMapEditor = () => {
+        const host = $('psychDimensionMapEditor'); if (!host) return;
+        host.replaceChildren();
+        const dimensions = state.detail?.dimensions || [];
+        let rows = readDimensionMap();
+        dimensions.forEach(dim => {
+            const existing = rows.find(row => Number(row.dimension_id) === Number(dim.id));
+            const col = document.createElement('div'); col.className = 'col-md-6';
+            const label = document.createElement('label'); label.className = 'form-label small'; label.textContent = dim.code + ' · ' + dim.name + ' (%)';
+            const input = document.createElement('input'); input.type = 'number'; input.min = '0'; input.max = '100'; input.step = '0.01'; input.className = 'form-control form-control-sm'; input.value = existing?.weight_percent ?? '';
+            input.addEventListener('input', () => {
+                rows = rows.filter(row => Number(row.dimension_id) !== Number(dim.id));
+                if (input.value !== '') rows.push({dimension_id:Number(dim.id),weight_percent:Number(input.value)});
+                $('psychItemDimensionMap').value = JSON.stringify(rows);
+            });
+            col.append(label,input); host.append(col);
+        });
+    };
     const renderDetail = () => {
         const detail = state.detail;
         $('psychVersionDetail').replaceChildren();
@@ -146,6 +232,8 @@
         dimensionLine.className = 'small text-secondary mt-3';
         dimensionLine.textContent = 'Dimensi (gunakan ID ini pada matriks/alokasi): ' + dims.map(item => '#' + item.id + ' ' + item.code + ' — ' + item.name).join(', ');
         wrapper.append(dimensionLine);
+        syncOptionEditor();
+        syncDimensionMapEditor();
         const norms = detail.norms || [];
         const normLine = document.createElement('div');
         normLine.className = 'small text-secondary mt-1';
@@ -160,6 +248,30 @@
         await selectInstrument(state.instrument.id);
     };
 
+    $('psychAddOption').addEventListener('click', () => {
+        const options = readOptions();
+        const used = new Set(options.map(option => String(option.option_key || '').toUpperCase()));
+        let suffix = String.fromCharCode(65 + options.length);
+        let n = options.length;
+        while (used.has(suffix) && n < 26) suffix = String.fromCharCode(65 + (++n));
+        options.push({option_key: suffix, content_html: 'Pilihan ' + suffix});
+        $('psychItemOptions').value = JSON.stringify(options);
+        syncOptionEditor();
+    });
+    $('psychSectionType').addEventListener('change', () => {
+        const objective = $('psychSectionType').value === 'OBJECTIVE';
+        $('psychResponseMode').value = objective ? 'SINGLE_CHOICE' : 'TEXT';
+        $('psychOptionEditor').closest('.border').classList.toggle('opacity-50', !objective);
+        $('psychScoreEditor').closest('.border').classList.toggle('opacity-50', !objective);
+        if (!objective) {
+            $('psychItemOptions').value = '[]';
+            $('psychItemScoreMap').value = '[]';
+            syncOptionEditor();
+        } else if (!readOptions().length) {
+            $('psychItemOptions').value = '[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]';
+            syncOptionEditor();
+        }
+    });
     $('psychKegiatan').addEventListener('change', () => loadInstruments().catch(error => feedback(error.message, true)));
     $('psychVersion').addEventListener('change', () => selectVersion($('psychVersion').value).catch(error => feedback(error.message, true)));
 
@@ -283,9 +395,9 @@
         event.preventDefault();
         try {
             const versionId = requireVersion();
-            const options = parseJson('psychItemOptions');
-            const scoreMap = parseJson('psychItemScoreMap');
-            const dimensionMap = parseJson('psychItemDimensionMap');
+            const options = $('psychSectionType').value === 'WRITTEN' ? [] : readOptions();
+            const scoreMap = $('psychSectionType').value === 'WRITTEN' ? [] : readScoreMap();
+            const dimensionMap = readDimensionMap();
             const data = await api(base + '/versions/' + versionId + '/items/create', 'POST', {
                 section_id: Number($('psychItemSection').value), stable_key: $('psychItemKey').value.trim(),
                 item_type: $('psychItemType').value.trim(), content_html: $('psychItemContent').value,
@@ -348,6 +460,7 @@
         } catch (error) { feedback(error.message, true); }
     });
 
+    syncOptionEditor();
     loadKegiatan().then(() => {
         const params = new URLSearchParams(window.location.search);
         if (params.get('kegiatan_id')) $('psychKegiatan').value = params.get('kegiatan_id');
