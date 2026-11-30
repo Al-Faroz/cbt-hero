@@ -76,7 +76,7 @@ class ResultFinalizationService
             }
 
             $attempts = $db->table('attempt AS a')
-                ->select('a.*, j.psych_instrument_id AS attempt_psych_instrument_id')
+                ->select('a.*, j.psych_instrument_id AS attempt_psych_instrument_id, j.psych_instrument_version_id AS attempt_psych_instrument_version_id')
                 ->join('jadwal AS j', 'j.id = a.jadwal_id')
                 ->where('a.root_jadwal_id', $jadwalId)
                 ->where('a.status', 'FINISHED')
@@ -86,6 +86,19 @@ class ResultFinalizationService
             if (!$attempts) {
                 $db->transRollback();
                 return $this->error(409, 'STATE_CONFLICT', 'Belum ada hasil Attempt yang dapat difinalkan.');
+            }
+
+            $rootIsPsychology = $jadwal['psych_instrument_id'] !== null;
+            foreach ($attempts as $attempt) {
+                $attemptIsPsychology = $attempt['attempt_psych_instrument_id'] !== null;
+                $samePsychologyVersion = !$rootIsPsychology
+                    || (int) ($attempt['attempt_psych_instrument_version_id'] ?? 0)
+                        === (int) ($jadwal['psych_instrument_version_id'] ?? 0);
+                if ($rootIsPsychology !== $attemptIsPsychology || !$samePsychologyVersion) {
+                    $db->transRollback();
+                    return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
+                        'Operasi dibatalkan: Attempt dalam grup Jadwal tidak menggunakan domain dan versi instrumen yang sama dengan Jadwal utama.');
+                }
             }
 
             $academicScoring = new AcademicScoringService();
