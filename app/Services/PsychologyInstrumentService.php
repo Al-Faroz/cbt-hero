@@ -400,6 +400,102 @@ class PsychologyInstrumentService
         }
     }
 
+    public function reviseItem(int $versionId, array $payload, array $actor): array
+    {
+        $itemId = $this->positive($payload['psych_item_id'] ?? null);
+        $sectionId = $this->positive($payload['section_id'] ?? null);
+        $sequence = $this->positive($payload['sequence_no'] ?? null);
+        $content = $this->scalar($payload['content_html'] ?? '');
+        $itemType = strtoupper(trim($this->scalar($payload['item_type'] ?? '')));
+        $maxPoint = is_numeric($payload['max_point'] ?? null) ? (float) $payload['max_point'] : 1.0;
+        $reverse = $payload['reverse_scoring'] ?? false;
+        $options = $payload['options'] ?? [];
+        $scoreMap = $payload['score_map'] ?? [];
+        if ($itemId < 1 || $sectionId < 1 || $sequence < 1 || trim($content) === ''
+            || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
+            || $maxPoint < 0 || !is_bool($reverse) || !is_array($options) || !is_array($scoreMap)) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Revisi item Psikologi belum valid.');
+        }
+
+        $db = Database::connect(); $db->transBegin();
+        try {
+            $version = $this->versionForUpdate($db, $versionId);
+            if ($version === null) { $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Versi tidak ditemukan.'); }
+            if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
+                $db->transRollback(); return $this->error(423, 'VERSION_LOCKED', 'Versi sudah dipublikasikan atau digunakan Preparation.');
+            }
+            $section = $db->table('psych_section')->where('id', $sectionId)
+                ->where('psych_instrument_version_id', $versionId)->get()->getRowArray();
+            $item = $db->table('psych_item')->where('id', $itemId)
+                ->where('psych_instrument_id', (int) $version['psych_instrument_id'])->get()->getRowArray();
+            $mapping = $db->table('psych_version_item')->where('psych_instrument_version_id', $versionId)
+                ->where('psych_item_id', $itemId)->get()->getRowArray();
+            if ($section === null || $item === null || $mapping === null) {
+                $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Item tidak termasuk versi instrumen ini.');
+            }
+            if ($section['section_type'] === 'OBJECTIVE' && !$options) {
+                $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Section objektif memerlukan opsi respons.');
+            }
+            $latest = (int) $db->table('psych_item_revision')->selectMax('revision_no', 'latest')
+                ->where('psych_item_id', $itemId)->get()->getRowArray()['latest'];
+            $revisionNo = $latest + 1;
+            $db->table('psych_item_revision')->insert([
+                'psych_item_id' => $itemId, 'revision_no' => $revisionNo,
+                'item_type' => $itemType, 'content_html' => $content,
+                'reverse_scoring' => $reverse ? 1 : 0, 'randomization_allowed' => 0,
+                'metadata_json' => null, 'change_kind' => 'CONTENT',
+                'change_note' => trim($this->scalar($payload['change_note'] ?? '')) ?: null,
+                'created_by' => (int) ($actor['user_id'] ?? 0) ?: null,
+            ]);
+            $revisionId = (int) $db->insertID();
+            $optionIds = [];
+            foreach ($options as $index => $option) {
+                if (!is_array($option)) throw new RuntimeException('Option format invalid.');
+                $key = trim($this->scalar($option['option_key'] ?? ''));
+                $html = $this->scalar($option['content_html'] ?? '');
+                if ($key === '' || mb_strlen($key) > 64 || trim($html) === '')
+                    throw new RuntimeException('Option content invalid.');
+                $db->table('psych_option')->insert([
+                    'psych_item_revision_id' => $revisionId, 'option_key' => $key,
+                    'content_html' => $html, 'sort_order' => (int) $index, 'metadata_json' => null,
+                ]);
+                $optionIds[$key] = (int) $db->insertID();
+            }
+            foreach ($scoreMap as $score) {
+                if (!is_array($score)) throw new RuntimeException('Scoring matrix format invalid.');
+                $key = $this->scalar($score['option_key'] ?? '');
+                $dimensionId = $this->positive($score['dimension_id'] ?? null);
+                $points = $score['points'] ?? null;
+                $role = strtoupper(trim($this->scalar($score['response_role'] ?? 'SELECT')));
+                if (!isset($optionIds[$key]) || $dimensionId < 1 || !is_numeric($points)
+                    || !in_array($role, ['SELECT', 'REVERSE', 'IGNORE'], true)
+                    || $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)
+                        ->where('psych_dimension_id', $dimensionId)->countAllResults() < 1) {
+                    throw new RuntimeException('Scoring matrix row invalid.');
+                }
+                $db->table('psych_scoring_matrix')->insert([
+                    'psych_item_revision_id' => $revisionId, 'psych_option_id' => $optionIds[$key],
+                    'psych_dimension_id' => $dimensionId, 'response_role' => $role, 'points' => (float) $points,
+                ]);
+            }
+            $db->table('psych_item')->where('id', $itemId)->update(['current_revision_no' => $revisionNo]);
+            $db->table('psych_version_item')->where('id', (int) $mapping['id'])->update([
+                'psych_section_id' => $sectionId, 'psych_item_revision_id' => $revisionId,
+                'sequence_no' => $sequence, 'max_point' => $maxPoint,
+            ]);
+            $this->refreshDraftFingerprint($db, $versionId);
+            if ($db->transStatus() === false || $db->transCommit() === false)
+                throw new RuntimeException('Commit psychology item revision failed.');
+            return ['ok' => true, 'status' => 200, 'data' => [
+                'psych_item_id' => $itemId, 'psych_item_revision_id' => $revisionId, 'revision_no' => $revisionNo,
+            ]];
+        } catch (Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Revise Psychology item failed: {message}', ['message' => $e->getMessage()]);
+            return $this->error(422, 'ITEM_REVISION_FAILED', 'Revisi item tidak dapat disimpan. Periksa opsi dan matriks scoring.');
+        }
+    }
+
     public function createDimension(int $versionId, array $payload): array
     {
         $code = strtoupper(trim($this->scalar($payload['code'] ?? '')));
