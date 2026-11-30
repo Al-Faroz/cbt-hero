@@ -497,3 +497,22 @@ Perubahan source pada 30 November 2026:
 - E63 diperjelas agar menguji replay historis, bukan hanya replay mutation terakhir pada satu response.
 
 Status: IMPLEMENTED IN SOURCE — NOT TESTED. SQL upgrade harus diterapkan sebelum deploy source. E63 tetap OPEN sampai migration, automated/integration tests, dan skenario acceptance dijalankan. Audit race/concurrency dan perilaku rollback juga masih perlu diverifikasi.
+
+
+### 5D-34 — transaction serialization and visible rejection state (30 November 2026)
+
+Audit lanjutan AnswerSyncService:
+- `sync()` membuka transaksi database sebelum mengambil Attempt melalui `AttemptOwnershipService::owned(..., true)`.
+- Query ownership menambahkan `FOR UPDATE`; request sync untuk Attempt yang sama diserialisasi oleh row lock selama transaksi berjalan.
+- Penulisan response, ledger mutation, dan kenaikan `server_sync_revision` berada dalam transaksi yang sama. Jika transaksi rollback, ACK tidak boleh dianggap tersimpan.
+- Pemeriksaan ledger dipindahkan sebelum lookup item runtime agar replay atas mutation yang sudah di-ACK tetap mendapat ACK aslinya tanpa bergantung pada metadata assignment saat ini.
+- Client menyimpan daftar mutation yang ditolak permanen pada `runtime_state.rejected_mutations`, menghapusnya dari antrean retry, dan menampilkan status `Tersinkron · N jawaban ditolak` alih-alih menyebut antrean kosong sebagai sinkron penuh.
+
+Batas yang masih harus diuji:
+- Deadlock/duplicate-key dan rollback pada dua request bersamaan untuk Attempt yang sama.
+- Migrasi ledger wajib tersedia sebelum endpoint sync versi ini digunakan.
+- Status penolakan harus bertahan setelah refresh/recovery IndexedDB.
+- Pengujian browser harus memastikan status penolakan tidak tertimpa oleh status bootstrap atau event sync lain.
+- Validasi UX rinci per nomor soal dan prosedur pengawas masih bagian acceptance, bukan dinyatakan selesai hanya dari label status.
+
+Status: SOURCE HARDENED — NOT TESTED. E63 tetap OPEN.
