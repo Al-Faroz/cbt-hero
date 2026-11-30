@@ -34,7 +34,7 @@ class PsychologyInstrumentService
         $notes = trim($this->scalar($payload['notes'] ?? null));
         $model = strtoupper(trim($this->scalar($payload['scoring_model'] ?? 'MATRIX')));
         if ($kegiatanId < 1 || $name === '' || mb_strlen($name) > 180
-            || !in_array($model, ['MATRIX', 'MANUAL', 'HYBRID'], true)
+            || !in_array($model, ['MATRIX', 'MANUAL'], true)
             || mb_strlen($notes) > 10000) {
             return $this->error(422, 'VALIDATION_FAILED', 'Nama instrumen, model scoring, atau catatan belum valid.');
         }
@@ -622,7 +622,7 @@ class PsychologyInstrumentService
             $seen[(int) $item['sequence_no']] = true;
         }
         $dimensionCount = (int) $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)->countAllResults();
-        if (in_array((string) $version['scoring_model'], ['MATRIX', 'HYBRID'], true)) {
+        if ((string) $version['scoring_model'] === 'MATRIX') {
             if ($dimensionCount < 1) $errors[] = 'Model scoring MATRIX/HYBRID memerlukan minimal satu dimensi.';
             foreach ($items as $item) {
                 if ($item['section_type'] !== 'OBJECTIVE') continue;
