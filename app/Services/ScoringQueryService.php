@@ -145,6 +145,36 @@ class ScoringQueryService
         ];
     }
 
+    public function adjustmentHistory(int $responseId): array
+    {
+        if ($responseId < 1) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Response tidak valid.');
+        }
+        $db = Database::connect();
+        $exists = $db->table('attempt_response')->select('id')->where('id', $responseId)->get()->getRowArray();
+        if ($exists === null) {
+            return $this->error(404, 'NOT_FOUND', 'Jawaban peserta tidak ditemukan.');
+        }
+        $rows = $db->table('score_adjustment_log')
+            ->select('id, old_manual_score, new_manual_score, old_effective_score, new_effective_score, reason, created_by, created_at')
+            ->where('attempt_response_id', $responseId)
+            ->orderBy('id', 'DESC')
+            ->get()->getResultArray();
+        foreach ($rows as &$row) {
+            $row['id'] = (int) $row['id'];
+            $row['created_by'] = $row['created_by'] === null ? null : (int) $row['created_by'];
+            foreach (['old_manual_score', 'new_manual_score', 'old_effective_score', 'new_effective_score'] as $field) {
+                $row[$field] = $row[$field] === null ? null : (float) $row[$field];
+            }
+        }
+        unset($row);
+        return ['ok' => true, 'status' => 200, 'data' => [
+            'response_id' => $responseId,
+            'items' => $rows,
+            'history_count' => count($rows),
+        ]];
+    }
+
     private function positive(mixed $value): int
     {
         $parsed = is_scalar($value)
