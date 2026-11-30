@@ -79,7 +79,19 @@ class PsychologyScoringService
                     $selected = is_array($value) ? array_map('strval', $value)
                         : (is_string($value) && $value !== '' ? [$value] : []);
                 }
-                if ($selected) {
+                if ((string) $version['scoring_model'] === 'MANUAL') {
+                    if (!$selected) {
+                        $raw = 0.0;
+                        $state = 'AUTO_ZERO';
+                    } elseif ($row['effective_score'] === null) {
+                        $complete = false; $writtenPending++;
+                        $state = 'PENDING_MANUAL';
+                    } else {
+                        $raw = (float) $row['effective_score'];
+                        $total += $raw;
+                        $state = 'MANUAL_COMPLETE';
+                    }
+                } elseif ($selected) {
                     $matrix = $db->table('psych_scoring_matrix AS sm')
                         ->select('sm.psych_dimension_id, sm.points, sm.response_role, o.option_key')
                         ->join('psych_option AS o', 'o.id = sm.psych_option_id')
