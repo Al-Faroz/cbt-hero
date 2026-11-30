@@ -41,7 +41,7 @@ Status: **RUNTIME SOURCE IMPLEMENTED IN PARTS — NOT TESTED**
 ## Known remaining work / not yet PASS
 
 1. **No functional tests yet.** PHP lint, migrations on a clean DB, service tests, HTTP tests, transaction tests, browser automation and device tests remain deferred until the agreed end-to-end testing phase.
-2. Norms are versioned but deliberately not applied automatically. A compatible norm-group/population selection and interpretation policy must be explicit before norm conversion/reporting is activated.
+2. Norms are versioned and overlapping ranges are rejected within the same version/dimension/group. They are deliberately not applied automatically; a compatible norm-group/population selection and interpretation policy must be explicit before norm conversion/reporting is activated.
 3. Fine-grained sensitive-result permissions are not yet separated from the existing `master.exam.manage` permission. Before production, define which roles may view raw responses, dimensions, interpretations, exports and audit history.
 4. Written/manual score allocation uses a versioned per-item dimension map frozen into Preparation. Preflight validates that mapped dimensions belong to the same instrument version and that configured weights total 100%. More advanced rubric/sub-dimension scoring remains instrument-specific.
 5. Reverse-scoring flag is preserved; scoring points must be configured explicitly in the matrix. No generic reverse transform is inferred.
