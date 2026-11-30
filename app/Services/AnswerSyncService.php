@@ -150,9 +150,16 @@ class AnswerSyncService
             ->where('attempt_id', (int) $attempt['id'])
             ->where('mutation_id', $mutationId)
             ->get()->getRowArray();
+        $payloadHash = $this->mutationPayloadHash(
+            $itemId,
+            $clientRevision,
+            $mutation['answer_payload'] ?? null,
+            $isFlagged
+        );
         if ($priorMutation !== null) {
             if ((int) $priorMutation['prepared_assignment_item_id'] !== $itemId
-                || (int) $priorMutation['client_revision'] !== $clientRevision) {
+                || (int) $priorMutation['client_revision'] !== $clientRevision
+                || !hash_equals((string) $priorMutation['payload_hash'], $payloadHash)) {
                 $baseAck['reason'] = 'IDEMPOTENCY_CONFLICT';
                 return $baseAck + ['server_revision_after' => $serverRevision];
             }
@@ -178,6 +185,21 @@ class AnswerSyncService
             return $baseAck + ['server_revision_after' => $serverRevision];
         }
         if ($existing !== null && (string) ($existing['last_mutation_id'] ?? '') === $mutationId) {
+            // Legacy fallback is accepted only when the persisted answer and flag
+            // exactly match this replay; otherwise the reused ID is a conflict.
+            $storedPayload = $existing['answer_payload'] === null
+                ? null
+                : json_decode((string) $existing['answer_payload'], true);
+            $normalizedLegacy = $this->normalizeClientPayload($item, $mutation['answer_payload'] ?? null);
+            $samePayload = ($normalizedLegacy['ok'] ?? false)
+                && hash_equals(
+                    $this->mutationPayloadHash($itemId, $clientRevision, $storedPayload, (bool) $existing['is_flagged']),
+                    $this->mutationPayloadHash($itemId, $clientRevision, $normalizedLegacy['payload'], $isFlagged)
+                );
+            if (!$samePayload) {
+                $baseAck['reason'] = 'IDEMPOTENCY_CONFLICT';
+                return $baseAck + ['server_revision_after' => $serverRevision];
+            }
             $baseAck['accepted'] = true;
             $baseAck['server_revision'] = (int) $existing['server_revision'];
             $baseAck['reason'] = 'DUPLICATE_ACK';
@@ -242,11 +264,34 @@ class AnswerSyncService
             'prepared_assignment_item_id' => $itemId,
             'client_revision' => $clientRevision,
             'server_revision' => $serverRevision,
+            'payload_hash' => $payloadHash,
         ]);
 
         $baseAck['accepted'] = true;
         $baseAck['server_revision'] = $serverRevision;
         return $baseAck + ['server_revision_after' => $serverRevision];
+    }
+
+    private function mutationPayloadHash(int $itemId, int $clientRevision, mixed $payload, bool $isFlagged): string
+    {
+        $canonical = $this->canonicalize($payload);
+        return hash('sha256', json_encode([
+            'item_id' => $itemId,
+            'client_revision' => $clientRevision,
+            'answer_payload' => $canonical,
+            'is_flagged' => $isFlagged,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION));
+    }
+
+    private function canonicalize(mixed $value): mixed
+    {
+        if (!is_array($value)) return $value;
+        if (array_is_list($value)) return array_map(fn(mixed $item): mixed => $this->canonicalize($item), $value);
+        $keys = array_keys($value);
+        sort($keys, SORT_STRING);
+        $normalized = [];
+        foreach ($keys as $key) $normalized[$key] = $this->canonicalize($value[$key]);
+        return $normalized;
     }
 
     /**
