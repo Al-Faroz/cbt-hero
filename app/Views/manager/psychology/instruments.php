@@ -145,6 +145,8 @@
                                 </div>
                                 <label class="cbt-form-label mt-2" for="psychItemContent">Konten Item (HTML)</label>
                                 <textarea class="form-control mb-2" id="psychItemContent" rows="3" required></textarea>
+                                <div class="small text-secondary mb-2">Pratinjau media pada konten soal</div>
+                                <div id="psychQuestionMediaPreview" class="d-flex flex-wrap gap-2 mb-2" aria-live="polite"><span class="small text-secondary">Belum ada gambar pada konten soal.</span></div>
                                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                                     <input class="form-control form-control-sm" type="file" id="psychItemMedia" accept="image/jpeg,image/png,image/webp" style="max-width:260px">
                                     <input class="form-control form-control-sm" id="psychMediaOptionKey" placeholder="Kode opsi (kosong = konten item)" style="max-width:190px">
