@@ -133,12 +133,8 @@ class AnswerSyncService
         if (!preg_match('/^[A-Za-z0-9._:-]{8,100}$/D', $mutationId) || $itemId < 1 || $clientRevision < 1 || !is_bool($isFlagged))
             return $baseAck + ['reason' => 'INVALID_MUTATION', 'server_revision_after' => $serverRevision];
 
-        $item = $items[$itemId] ?? null;
-        if ($item === null)
-            return $baseAck + ['reason' => 'ITEM_NOT_ASSIGNED', 'server_revision_after' => $serverRevision];
-
-        // Durable mutation ledger: replay of any previously ACKed mutation
-        // returns its original ACK, even after later edits or the Attempt deadline.
+        // Durable mutation ledger is checked before current assignment lookup:
+        // an ACKed mutation remains replayable even if runtime item metadata changes.
         $priorMutation = $db->table('attempt_answer_mutations')
             ->where('attempt_id', (int) $attempt['id'])
             ->where('mutation_id', $mutationId)
@@ -154,6 +150,10 @@ class AnswerSyncService
             $baseAck['reason'] = 'DUPLICATE_ACK';
             return $baseAck + ['server_revision_after' => $serverRevision];
         }
+
+        $item = $items[$itemId] ?? null;
+        if ($item === null)
+            return $baseAck + ['reason' => 'ITEM_NOT_ASSIGNED', 'server_revision_after' => $serverRevision];
 
         $existing = $db->table('attempt_response')->where('attempt_id', (int) $attempt['id'])
             ->where('prepared_assignment_item_id', $itemId)->get()->getRowArray();
