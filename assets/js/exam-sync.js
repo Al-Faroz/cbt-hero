@@ -399,6 +399,13 @@
     });
 
     document.addEventListener('cbt:sync-needed', syncOnce);
+    document.addEventListener('cbt:server-resumed', () => {
+        // A server-confirmed resume makes the prior pause-related 423 retry obsolete.
+        if (retryTimer) clearTimeout(retryTimer);
+        retryTimer = null;
+        retryDelay = 1000;
+        void syncOnce();
+    });
     document.addEventListener('cbt:client-event', event => {
         postEvent(event.detail?.event_type, event.detail?.metadata || {});
     });
