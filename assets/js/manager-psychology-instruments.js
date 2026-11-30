@@ -183,8 +183,9 @@
             if (!state.instrument) throw new Error('Pilih instrumen.');
             const label = window.prompt('Label versi baru (contoh: v2):');
             if (!label) return;
-            const data = await api(base + '/instruments/' + state.instrument.id + '/versions', 'POST', {version_label: label});
-            await loadInstruments(); await selectInstrument(state.instrument.id);
+            const instrumentId = Number(state.instrument.id);
+            const data = await api(base + '/instruments/' + instrumentId + '/versions', 'POST', {version_label: label});
+            await loadInstruments(); await selectInstrument(instrumentId);
             $('psychVersion').value = String(data.version_id); await selectVersion(data.version_id);
             feedback('Versi baru dibuat sebagai DRAFT. Versi lama tetap tidak berubah.');
         } catch (error) { feedback(error.message, true); }
@@ -275,8 +276,10 @@
     $('psychPublish').addEventListener('click', async () => {
         try {
             if (!window.confirm('Publikasikan versi ini? Setelah READY, struktur dan item tidak dapat diubah. Perubahan berikutnya harus melalui versi baru.')) return;
-            const result = await api(base + '/versions/' + requireVersion() + '/publish', 'POST', {});
-            await loadInstruments(); await selectInstrument(state.instrument.id);
+            const instrumentId = Number(state.instrument.id);
+            const versionId = requireVersion();
+            const result = await api(base + '/versions/' + versionId + '/publish', 'POST', {});
+            await loadInstruments(); await selectInstrument(instrumentId);
             $('psychVersion').value = String(result.version_id); await selectVersion(result.version_id);
             feedback('Versi instrumen berhasil dipublikasikan.');
         } catch (error) { feedback(error.message, true); }
