@@ -65,17 +65,25 @@ class PsychologyResultService
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
             ->get()->getResultArray();
 
+        $snapshotIds = array_values(array_unique(array_map(
+            static fn(array $result): int => (int) $result['result_snapshot_id'], $results
+        )));
+        $dimensionScoreMap = [];
+        if ($snapshotIds !== []) {
+            $dimensionRows = $db->table('psych_dimension_result')
+                ->whereIn('result_snapshot_id', $snapshotIds)->get()->getResultArray();
+            foreach ($dimensionRows as $dimensionRow) {
+                $dimensionScoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']]
+                    = $dimensionRow['raw_score'];
+            }
+        }
+
         $stream = fopen('php://temp', 'r+');
         $header = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah', 'Status Scoring', 'Final'];
         foreach ($dimensions as $dimension) $header[] = $dimension['code'] . ' — ' . $dimension['name'];
         fputcsv($stream, $header);
         foreach ($results as $result) {
-            $dimensionRows = $db->table('psych_dimension_result')
-                ->where('result_snapshot_id', (int) $result['result_snapshot_id'])
-                ->get()->getResultArray();
-            $scores = [];
-            foreach ($dimensionRows as $dimensionRow)
-                $scores[(int) $dimensionRow['psych_dimension_id']] = $dimensionRow['raw_score'];
+            $scores = $dimensionScoreMap[(int) $result['result_snapshot_id']] ?? [];
             $row = [
                 $this->csvSafe($result['nomor_peserta_snapshot']), $this->csvSafe($result['nama_snapshot']), $this->csvSafe($result['rombel_snapshot']),
                 $this->csvSafe($schedule['instrument_name']), $this->csvSafe($schedule['version_label']), $result['final_score'],
