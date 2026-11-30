@@ -29,7 +29,7 @@
     };
     const htmlToText = value => {
         const parsed = new DOMParser().parseFromString(String(value || ''), 'text/html');
-        return (parsed.body.textContent || '').replace(/\\s+/g, ' ').trim();
+        return (parsed.body.textContent || '').replace(/\s+/g, ' ').trim();
     };
     const loadSchedules = async () => {
         const options = await api(jadwalApi + '/options');
