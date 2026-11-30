@@ -172,7 +172,7 @@ class PsychologyResultService
     {
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
-            ->select('j.id, j.results_finalized_at, pi.nama AS instrument_name')
+            ->select('j.id, j.results_finalized_at, j.psych_instrument_version_id, pi.nama AS instrument_name')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
