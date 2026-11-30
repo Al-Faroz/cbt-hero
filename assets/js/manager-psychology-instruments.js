@@ -40,7 +40,7 @@
     };
     const renderMediaPreview = (host, content) => {
         host.replaceChildren();
-        const ids = [...new Set([...String(content || '').matchAll(/\\[\\[media:([1-9][0-9]{0,18})\\]\\]/g)].map(match => match[1]))];
+        const ids = [...new Set([...String(content || '').matchAll(/\[\[media:([1-9][0-9]{0,18})\]\]/g)].map(match => match[1]))];
         if (!ids.length) {
             const empty = document.createElement('span');
             empty.className = 'small text-secondary';
@@ -281,6 +281,19 @@
                     + ' · ' + (item.options || []).length + ' opsi'
                     + ((item.dimension_map || []).length ? ' · dimensi ' + item.dimension_map.map(map => map.dimension_code + ' ' + map.weight_percent + '%').join(', ') : '');
                 li.append(summary);
+                const questionMedia = document.createElement('div');
+                questionMedia.className = 'd-flex flex-wrap gap-2 my-2';
+                renderMediaPreview(questionMedia, item.content_html || '');
+                li.append(questionMedia);
+                for (const option of item.options || []) {
+                    const optionLine = document.createElement('div');
+                    optionLine.className = 'small text-secondary mt-1';
+                    optionLine.textContent = 'Opsi ' + option.option_key + ':';
+                    const optionMedia = document.createElement('div');
+                    optionMedia.className = 'd-flex flex-wrap gap-2 mb-2';
+                    renderMediaPreview(optionMedia, option.content_html || '');
+                    li.append(optionLine, optionMedia);
+                }
                 const history = document.createElement('details'); history.className = 'mt-1';
                 const historyTitle = document.createElement('summary'); historyTitle.textContent = 'Riwayat revisi (' + (item.revision_history || []).length + ')';
                 history.append(historyTitle);
