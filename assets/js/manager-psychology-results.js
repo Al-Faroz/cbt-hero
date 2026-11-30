@@ -78,9 +78,9 @@
         schedule = data.schedule;
         hasVersionMismatch = Number(data.summary?.version_mismatch_count || 0) > 0;
         renderSummary(data.summary);
-        $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at);
+        $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at) || hasVersionMismatch;
         $('psychExportResults').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
-        $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : 'Finalisasi Hasil';
+        $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : (hasVersionMismatch ? 'Versi Instrumen Bermasalah' : 'Finalisasi Hasil');
         const body = $('psychResultRows'); body.replaceChildren();
         for (const item of data.items || []) {
             const tr = document.createElement('tr');
