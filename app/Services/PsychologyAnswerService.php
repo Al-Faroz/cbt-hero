@@ -51,6 +51,10 @@ class PsychologyAnswerService
             $text = $payload['text'] ?? '';
             if (!is_string($text) || mb_strlen($text) > 20000)
                 return $this->error('Jawaban isian maksimal 20.000 karakter.');
+            if (trim($text) === '') {
+                return ['ok' => true, 'payload' => ['text' => ''],
+                    'auto_score' => 0.0, 'scoring_state' => 'AUTO_ZERO'];
+            }
             return ['ok' => true, 'payload' => ['text' => $text],
                 'auto_score' => null, 'scoring_state' => 'PENDING_MANUAL'];
         }
