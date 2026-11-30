@@ -32,16 +32,17 @@ class ManualOverrideService
 
         try {
             $row = $db->query(
-                'SELECT ar.*, a.jadwal_id, a.root_jadwal_id, a.peserta_kegiatan_id, a.prepared_assignment_id, '
-                . 'a.status AS attempt_status, j.results_finalized_at, s.status AS question_status, '
-                . 'sr.max_point, sr.change_kind '
-                . 'FROM attempt_response ar '
-                . 'JOIN attempt a ON a.id = ar.attempt_id '
-                . 'JOIN jadwal j ON j.id = a.jadwal_id '
-                . 'JOIN prepared_assignment_item pai ON pai.id = ar.prepared_assignment_item_id '
-                . 'JOIN soal s ON s.id = pai.soal_id '
-                . 'JOIN soal_revision sr ON sr.soal_id = s.id AND sr.revision_no = s.current_revision_no '
-                . 'WHERE ar.id = ? FOR UPDATE',
+                "SELECT ar.*, a.jadwal_id, a.root_jadwal_id, a.peserta_kegiatan_id, a.prepared_assignment_id, "
+                . "a.status AS attempt_status, j.results_finalized_at, j.psych_instrument_id, "
+                . "s.status AS question_status, COALESCE(sr.max_point, JSON_UNQUOTE(JSON_EXTRACT(pai.metadata_json, '$.max_point'))) AS max_point, "
+                . "sr.change_kind "
+                . "FROM attempt_response ar "
+                . "JOIN attempt a ON a.id = ar.attempt_id "
+                . "JOIN jadwal j ON j.id = a.jadwal_id "
+                . "JOIN prepared_assignment_item pai ON pai.id = ar.prepared_assignment_item_id "
+                . "LEFT JOIN soal s ON s.id = pai.soal_id "
+                . "LEFT JOIN soal_revision sr ON sr.soal_id = s.id AND sr.revision_no = s.current_revision_no "
+                . "WHERE ar.id = ? FOR UPDATE",
                 [$responseId]
             )->getRowArray();
 
@@ -92,7 +93,9 @@ class ManualOverrideService
                 throw new RuntimeException('Attempt tidak ditemukan saat membuat snapshot koreksi.');
             }
 
-            $snapshot = (new AcademicScoringService())->snapshot($db, $attempt, true);
+            $snapshot = $row['psych_instrument_id'] !== null
+                ? (new PsychologyScoringService())->snapshot($db, $attempt, true)
+                : (new AcademicScoringService())->snapshot($db, $attempt, true);
             $resultId = (new ResultSnapshotService())->create($db, $attempt, $snapshot, false);
 
             (new AuditService())->log(
