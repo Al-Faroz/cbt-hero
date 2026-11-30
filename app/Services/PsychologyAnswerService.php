@@ -12,6 +12,7 @@ class PsychologyAnswerService
         $meta = json_decode((string) ($item['metadata_json'] ?? ''), true);
         $meta = is_array($meta) ? $meta : [];
         $mode = (string) ($meta['response_mode'] ?? '');
+        $scoringModel = (string) ($meta['scoring_model'] ?? 'MATRIX');
         if ($payload === null) {
             return ['ok' => true, 'payload' => null, 'auto_score' => null,
                 'scoring_state' => $mode === 'TEXT' ? 'PENDING_MANUAL' : 'AUTO'];
@@ -27,8 +28,8 @@ class PsychologyAnswerService
             if (!is_string($selected) || !isset($this->options($db, (int) $item['psych_item_revision_id'])[$selected]))
                 return $this->error('Opsi respons tidak tersedia pada versi instrumen.');
             return ['ok' => true, 'payload' => ['selected' => $selected],
-                'auto_score' => $this->score($db, (int) $item['psych_item_revision_id'], [$selected]),
-                'scoring_state' => 'AUTO'];
+                'auto_score' => $scoringModel === 'MANUAL' ? null : $this->score($db, (int) $item['psych_item_revision_id'], [$selected]),
+                'scoring_state' => $scoringModel === 'MANUAL' ? 'PENDING_MANUAL' : 'AUTO'];
         }
 
         if ($mode === 'MULTIPLE_CHOICE') {
@@ -40,8 +41,8 @@ class PsychologyAnswerService
                 if (!isset($options[$key])) return $this->error('Salah satu opsi respons tidak tersedia pada versi instrumen.');
             }
             return ['ok' => true, 'payload' => ['selected' => $selected],
-                'auto_score' => $this->score($db, (int) $item['psych_item_revision_id'], $selected),
-                'scoring_state' => 'AUTO'];
+                'auto_score' => $scoringModel === 'MANUAL' ? null : $this->score($db, (int) $item['psych_item_revision_id'], $selected),
+                'scoring_state' => $scoringModel === 'MANUAL' ? 'PENDING_MANUAL' : 'AUTO'];
         }
 
         if ($mode === 'TEXT') {
