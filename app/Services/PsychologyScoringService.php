@@ -30,7 +30,8 @@ class PsychologyScoringService
             ->orderBy('pai.sequence_no', 'ASC')->get()->getResultArray();
 
         $dimensions = $db->table('psych_version_dimension AS vd')
-            ->select('d.id, d.code, d.name, vd.sort_order')
+            ->select('d.id, COALESCE(vd.dimension_code_snapshot, d.code) AS code, '
+                . 'COALESCE(vd.dimension_name_snapshot, d.name) AS name, vd.sort_order', false)
             ->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
             ->where('vd.psych_instrument_version_id', $versionId)
             ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();

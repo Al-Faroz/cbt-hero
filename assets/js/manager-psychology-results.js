@@ -7,6 +7,7 @@
     const jadwalApi = app.dataset.jadwalApi;
     const scoringApi = app.dataset.scoringApi;
     let schedule = null;
+    let hasVersionMismatch = false;
 
     const feedback = (message, error = false) => {
         $('psychResultFeedback').textContent = message || '';
@@ -58,6 +59,13 @@
             line.textContent = dimension.code + ' · ' + dimension.name + ': ' + format(dimension.statistics);
             root.append(line);
         }
+        if (Number(summary.version_mismatch_count || 0) > 0) {
+            const warning = document.createElement('div');
+            warning.className = 'text-danger fw-semibold mt-2';
+            warning.textContent = 'PERINGATAN: ' + summary.version_mismatch_count
+                + ' hasil memakai versi instrumen berbeda dari Jadwal utama. Hasil tersebut tidak digabung dalam statistik dan export diblokir.';
+            root.append(warning);
+        }
         const note = document.createElement('div');
         note.className = 'text-secondary mt-2';
         note.textContent = summary.note || 'Statistik deskriptif, bukan interpretasi klinis.';
@@ -68,21 +76,23 @@
         if (!id) return;
         const data = await api(base + '/jadwal/' + id + '/results');
         schedule = data.schedule;
+        hasVersionMismatch = Number(data.summary?.version_mismatch_count || 0) > 0;
         renderSummary(data.summary);
-        $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at);
-        $('psychExportResults').disabled = false;
-        $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : 'Finalisasi Hasil';
+        $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at) || hasVersionMismatch;
+        $('psychExportResults').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
+        $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : (hasVersionMismatch ? 'Versi Instrumen Bermasalah' : 'Finalisasi Hasil');
         const body = $('psychResultRows'); body.replaceChildren();
         for (const item of data.items || []) {
             const tr = document.createElement('tr');
             tr.append(cell(item.nomor_peserta_snapshot + ' · ' + item.nama_snapshot));
             tr.append(cell(item.final_score));
-            tr.append(cell(item.is_final ? 'FINAL' : item.scoring_status));
+            tr.append(cell(!item.version_consistent ? 'VERSI TIDAK COCOK' : (item.is_final ? 'FINAL' : item.scoring_status)));
             const action = document.createElement('td');
             const button = document.createElement('button');
             button.type = 'button'; button.className = 'btn btn-sm btn-outline-primary';
             button.textContent = 'Detail';
-            button.addEventListener('click', () => loadDetail(item.result_snapshot_id));
+            button.disabled = item.version_consistent === false;
+            if (!button.disabled) button.addEventListener('click', () => loadDetail(item.result_snapshot_id));
             action.append(button); tr.append(action); body.append(tr);
         }
         if (!data.items?.length) {
@@ -187,7 +197,7 @@
         } catch (error) {
             feedback(error.message, true);
         } finally {
-            $('psychExportResults').disabled = false;
+            $('psychExportResults').disabled = hasVersionMismatch;
         }
     });
     $('psychFinalizeResults').addEventListener('click', async () => {

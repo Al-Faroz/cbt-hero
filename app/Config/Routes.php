@@ -289,6 +289,8 @@ $routes->group(
         $routes->patch('mapel/(:num)/status', $mapel . 'status/$1', $filter);
         $routes->delete('mapel/(:num)', $mapel . 'remove/$1', $filter);
 
+        // Define the exam permission filter before registering any Psychology API routes.
+        $examFilter = ['filter' => 'manager-role:master.exam.manage,api'];
         $psychology = 'Api\\Manager\\Psychology\\PsychologyInstrumentController::';
         $routes->get('psychology/instruments', $psychology . 'index', $examFilter);
         $routes->post('psychology/kegiatan/(:num)/instruments', $psychology . 'create/$1', $examFilter);
@@ -309,7 +311,6 @@ $routes->group(
         $routes->get('psychology/results/(:num)', 'Api\\Manager\\Psychology\\PsychologyResultController::detail/$1', $examFilter);
 
         $kegiatan = 'Api\\Manager\\Exam\\KegiatanController::';
-        $examFilter = ['filter' => 'manager-role:master.exam.manage,api'];
         $routes->get('kegiatan', $kegiatan . 'index', $examFilter);
         $routes->post('kegiatan', $kegiatan . 'create', $examFilter);
         $routes->get('kegiatan/defaults', $kegiatan . 'defaults', $examFilter);
@@ -430,6 +431,7 @@ $routes->group(
         $routes->get('results/attempts/(:num)', $scoring . 'attempt/$1', $examFilter);
         $routes->get('scoring/questions', $scoring . 'questions', $examFilter);
         $routes->get('scoring/questions/(:num)/responses', $scoring . 'responses/$1', $examFilter);
+        $routes->get('scoring/responses/(:num)/history', $scoring . 'adjustmentHistory/$1', $examFilter);
 
         $correction = 'Api\\Manager\\Scoring\\CorrectionController::';
         $routes->post('scoring/responses/(:num)/manual-score', $correction . 'manualScore/$1', $examFilter);

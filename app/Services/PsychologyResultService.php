@@ -16,27 +16,45 @@ class PsychologyResultService
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
-            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')->get()->getRowArray();
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
+            ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
 
         $rows = $db->table('official_result_pointer AS op')
             ->select('op.result_snapshot_id, op.attempt_id, a.nomor_peserta_snapshot, a.nama_snapshot, '
-                . 'a.rombel_snapshot, rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at')
+                . 'a.rombel_snapshot, attempt_j.psych_instrument_version_id AS attempt_version_id, '
+                . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at')
             ->join('attempt AS a', 'a.id = op.attempt_id')
+            ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id')
             ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
             ->get()->getResultArray();
 
+        $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
+        $versionMismatchCount = 0;
         foreach ($rows as &$row) {
             $row['attempt_id'] = (int) $row['attempt_id'];
             $row['result_snapshot_id'] = (int) $row['result_snapshot_id'];
             $row['is_final'] = (bool) $row['is_final'];
+            $row['version_consistent'] = (int) $row['attempt_version_id'] === $expectedVersionId;
+            if (!$row['version_consistent']) {
+                $versionMismatchCount++;
+                // Do not present a mismatched snapshot score as an official
+                // result in the root schedule's result table.
+                $row['final_score'] = null;
+                $row['scoring_status'] = 'VERSION_MISMATCH';
+            }
+            unset($row['attempt_version_id']);
         }
         unset($row);
 
+        // A root Psychology schedule and all of its Susulan schedules must use
+        // the exact same immutable instrument version. Never mix scores when
+        // stale or manually-corrupted schedule data violates that contract.
         $completeRows = array_values(array_filter($rows, static fn(array $row): bool =>
-            (string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] !== null
+            $row['version_consistent']
+            && (string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] !== null
         ));
         $rawScores = array_map(static fn(array $row): float => (float) $row['final_score'], $completeRows);
         $summaryDimensions = [];
@@ -45,8 +63,8 @@ class PsychologyResultService
         )));
         if ($completeSnapshotIds !== []) {
             $dimensionRows = $db->table('psych_dimension_result AS dr')
-                ->select('dr.psych_dimension_id, d.code, d.name, dr.raw_score')
-                ->join('psych_dimension AS d', 'd.id = dr.psych_dimension_id')
+                ->select('dr.psych_dimension_id, dr.dimension_code_snapshot AS code, '
+                    . 'dr.dimension_name_snapshot AS name, dr.raw_score')
                 ->whereIn('dr.result_snapshot_id', $completeSnapshotIds)
                 ->orderBy('dr.sort_order', 'ASC')->get()->getResultArray();
             $byDimension = [];
@@ -67,6 +85,7 @@ class PsychologyResultService
             'result_count' => count($rows),
             'complete_count' => count($completeRows),
             'pending_count' => count($rows) - count($completeRows),
+            'version_mismatch_count' => $versionMismatchCount,
             'raw_score' => $this->descriptiveStatistics($rawScores),
             'dimensions' => $summaryDimensions,
             'note' => 'Statistik deskriptif dari skor mentah; bukan norma, diagnosis, atau interpretasi klinis.',
@@ -87,21 +106,33 @@ class PsychologyResultService
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
-            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')->get()->getRowArray();
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
+            ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
 
         $dimensions = $db->table('psych_version_dimension AS vd')
-            ->select('d.id, d.code, d.name')->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
+            ->select('vd.psych_dimension_id AS id, vd.dimension_code_snapshot AS code, '
+                . 'vd.dimension_name_snapshot AS name')
             ->where('vd.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
             ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
         $results = $db->table('official_result_pointer AS op')
             ->select('op.result_snapshot_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
+                . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
                 . 'rs.final_score, rs.scoring_status, rs.is_final')
             ->join('attempt AS a', 'a.id = op.attempt_id')
+            ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id')
             ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
             ->get()->getResultArray();
+
+        $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
+        foreach ($results as $result) {
+            if ((int) $result['attempt_version_id'] !== $expectedVersionId) {
+                return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
+                    'Export dibatalkan: ditemukan Attempt Susulan dengan versi instrumen berbeda dari Jadwal utama.');
+            }
+        }
 
         $snapshotIds = array_values(array_unique(array_map(
             static fn(array $result): int => (int) $result['result_snapshot_id'], $results
@@ -147,12 +178,18 @@ class PsychologyResultService
     {
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
-            ->select('j.id, j.results_finalized_at, pi.nama AS instrument_name')
+            ->select('j.id, j.results_finalized_at, j.psych_instrument_version_id, pi.nama AS instrument_name')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
-            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')->get()->getRowArray();
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
+            ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
         if ($schedule['results_finalized_at'] !== null) {
+            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+                'VIEW_PSYCHOLOGY_PENDING_SCORING', 'PSYCHOLOGY_RESULT',
+                'Membuka antrean koreksi Jadwal Psikologi yang sudah FINAL #' . $jadwalId,
+                (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+                'jadwal', $jadwalId, null, ['pending_count' => 0, 'finalized' => true]);
             return ['ok' => true, 'status' => 200, 'data' => [
                 'schedule' => $schedule, 'pending_count' => 0, 'items' => [], 'finalized' => true,
             ]];
@@ -163,12 +200,26 @@ class PsychologyResultService
                 . 'ar.scoring_state, a.id AS attempt_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
                 . 'pai.sequence_no, pai.metadata_json, pai.psych_item_revision_id, pir.item_type, pir.content_html')
             ->join('attempt AS a', 'a.id = ar.attempt_id')
+            ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('prepared_assignment_item AS pai', 'pai.id = ar.prepared_assignment_item_id')
             ->join('psych_item_revision AS pir', 'pir.id = pai.psych_item_revision_id')
             ->where('a.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')
+            ->where('attempt_j.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
             ->whereIn('ar.scoring_state', ['PENDING_MANUAL', 'NEEDS_REVIEW'])
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
             ->orderBy('pai.sequence_no', 'ASC')->get()->getResultArray();
+
+        // Older Answer Sync rows may still mark an unanswered TEXT item as
+        // PENDING_MANUAL. Blank written responses are AUTO_ZERO by policy and
+        // must not appear in the manual-scoring queue.
+        $rows = array_values(array_filter($rows, static function (array $row): bool {
+            if ((string) ($row['scoring_state'] ?? '') !== 'PENDING_MANUAL') return true;
+            $meta = json_decode((string) ($row['metadata_json'] ?? ''), true);
+            if (!is_array($meta) || (string) ($meta['response_mode'] ?? '') !== 'TEXT') return true;
+            $answer = json_decode((string) ($row['answer_payload'] ?? ''), true);
+            return is_array($answer) && trim((string) ($answer['text'] ?? '')) !== '';
+        }));
+
         foreach ($rows as &$row) {
             $row['answer'] = $row['answer_payload'] ? json_decode((string) $row['answer_payload'], true) : null;
             $meta = json_decode((string) $row['metadata_json'], true);
@@ -192,15 +243,24 @@ class PsychologyResultService
         $db = Database::connect();
         $header = $db->table('result_snapshot AS rs')
             ->select('rs.*, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
-                . 'a.jadwal_id, a.root_jadwal_id, pi.nama AS instrument_name, v.version_label')
+                . 'a.jadwal_id, a.root_jadwal_id, pi.nama AS instrument_name, v.version_label, '
+                . 'j.psych_instrument_version_id AS attempt_version_id, root_j.psych_instrument_version_id AS root_version_id')
             ->join('attempt AS a', 'a.id = rs.attempt_id')
             ->join('jadwal AS j', 'j.id = a.jadwal_id')
+            ->join('jadwal AS root_j', 'root_j.id = a.root_jadwal_id')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
             ->where('rs.id', $snapshotId)->where('rs.result_type', 'PSYCHOLOGY')->where('k.jenis', 'PSIKOLOGIS')
+            ->where('root_j.jenis_jadwal', 'MAIN')->where('root_j.parent_jadwal_id', null)
+            ->where('a.root_jadwal_id', 'root_j.id', false)
             ->get()->getRowArray();
         if ($header === null) return $this->error(404, 'NOT_FOUND', 'Hasil Psikologi tidak ditemukan.');
+        if ((int) $header['attempt_version_id'] !== (int) $header['root_version_id']) {
+            return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
+                'Detail hasil tidak dapat ditampilkan karena versi instrumen Attempt berbeda dari Jadwal utama.');
+        }
+        unset($header['attempt_version_id'], $header['root_version_id']);
 
         $items = $db->table('result_item_snapshot AS ris')
             ->select('ris.*, pai.sequence_no, pai.psych_item_id, pai.psych_item_revision_id, '
@@ -216,8 +276,7 @@ class PsychologyResultService
         unset($item);
 
         $dimensions = $db->table('psych_dimension_result AS dr')
-            ->select('dr.*, d.code, d.name')
-            ->join('psych_dimension AS d', 'd.id = dr.psych_dimension_id')
+            ->select('dr.*, dr.dimension_code_snapshot AS code, dr.dimension_name_snapshot AS name')
             ->where('dr.result_snapshot_id', $snapshotId)->orderBy('dr.sort_order', 'ASC')
             ->get()->getResultArray();
         $payload = $header['payload_json'] ? json_decode((string) $header['payload_json'], true) : null;

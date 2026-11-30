@@ -168,6 +168,21 @@
         </div>
     </div>
 </div>
+<div class="modal fade" id="scoreHistoryModal" tabindex="-1" aria-labelledby="scoreHistoryTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <div class="manager-page-kicker mb-1">Audit Penilaian</div>
+                    <h2 class="modal-title fs-5" id="scoreHistoryTitle">Riwayat Koreksi Nilai</h2>
+                </div>
+                <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Tutup"></button>
+            </div>
+            <div class="modal-body" id="scoreHistoryBody"></div>
+        </div>
+    </div>
+</div>
+
 <?= $this->endSection() ?>
 
 <?= $this->section('pageScripts') ?>

@@ -141,6 +141,7 @@ class ReportExportService
         foreach ($data['items'] ?? [] as $item) {
             $rows[] = [
                 (string) ($item['stable_key'] ?? ''),
+                (string) ($item['scoring_revision_id'] ?? ''),
                 $this->typeLabel((string) ($item['question_type'] ?? '')),
                 (int) ($item['participant_count'] ?? 0),
                 (int) ($item['pending_count'] ?? 0),
@@ -163,7 +164,7 @@ class ReportExportService
             'title' => 'Analisis Soal',
             'subtitle' => $subtitle,
             'slug' => 'analisis_soal_' . date('Ymd_His'),
-            'headers' => ['Kode Soal', 'Tipe', 'Peserta', 'Belum Dinilai', 'Rata-rata (%)', 'Indeks Skor (%)', 'Nilai Penuh (%)', 'Skor Nol (%)', 'Void'],
+            'headers' => ['Kode Soal', 'Revisi', 'Tipe', 'Peserta', 'Belum Dinilai', 'Rata-rata (%)', 'Indeks Skor (%)', 'Nilai Penuh (%)', 'Skor Nol (%)', 'Void'],
             'rows' => $rows,
         ]];
     }

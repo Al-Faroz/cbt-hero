@@ -353,7 +353,6 @@ class PsychologyPreparationService
             'version_fingerprint' => (string) $context['version_fingerprint'],
             'start' => (string) $context['mulai_at'], 'latest' => (string) $context['batas_mulai_at'],
             'duration' => (int) $context['durasi_seconds'], 'order' => (int) $context['urutan_ujian'],
-            'access' => (string) $context['access_state'],
         ], JSON_UNESCAPED_SLASHES));
     }
 

@@ -69,6 +69,25 @@ class AttemptStartService
                 return $tokenError;
             }
 
+            $preSchedule = $db->table('jadwal')->select('id, parent_jadwal_id')
+                ->where('id', $jadwalId)->get()->getRowArray();
+            if ($preSchedule === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Jadwal ujian tidak ditemukan.');
+            }
+            $rootScheduleId = $preSchedule['parent_jadwal_id'] === null
+                ? $jadwalId
+                : (int) $preSchedule['parent_jadwal_id'];
+            // Lock root before child so START follows the same order as finalization.
+            $rootSchedule = $db->query(
+                'SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE',
+                [$rootScheduleId]
+            )->getRowArray();
+            if ($rootSchedule === null || $rootSchedule['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal utama sudah FINAL dan tidak menerima Attempt baru.');
+            }
+
             $schedule = $db->query(
                 "SELECT j.*, k.status AS kegiatan_status, k.jenis AS kegiatan_jenis, k.exam_browser_required,
                         b.status AS bank_status, b.tingkat AS bank_tingkat,
@@ -171,9 +190,15 @@ class AttemptStartService
                 );
             }
 
-            if ((int) $schedule['exam_browser_required'] === 1 && $examProof === '') {
+            if ((int) $schedule['exam_browser_required'] === 1) {
                 $db->transRollback();
-                return $this->error(403, 'EXAM_BROWSER_REQUIRED', 'Ujian ini wajib dibuka melalui Exam Browser.');
+                if ($examProof === '') {
+                    return $this->error(403, 'EXAM_BROWSER_REQUIRED', 'Ujian ini wajib dibuka melalui Exam Browser.');
+                }
+                // A non-empty string is not cryptographic proof. Until the
+                // APK/server challenge verifier is implemented, fail closed.
+                return $this->error(503, 'EXAM_BROWSER_VERIFIER_UNAVAILABLE',
+                    'Verifikasi Exam Browser belum tersedia. Jadwal wajib Exam Browser belum dapat dimulai.');
             }
 
             $active = $db->table('attempt_active_lock AS l')

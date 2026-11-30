@@ -31,17 +31,63 @@ class ManualOverrideService
         $db->transBegin();
 
         try {
+            // Serialize manual scoring against root finalization. Lock root first,
+            // then the child schedule, before locking the response/Attempt rows.
+            $link = $db->query(
+                'SELECT a.root_jadwal_id, a.jadwal_id FROM attempt_response ar '
+                . 'JOIN attempt a ON a.id = ar.attempt_id WHERE ar.id = ?',
+                [$responseId]
+            )->getRowArray();
+            if ($link === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Jawaban peserta tidak ditemukan.');
+            }
+            $rootSchedule = $db->query(
+                'SELECT id, results_finalized_at, psych_instrument_id, psych_instrument_version_id FROM jadwal WHERE id = ? FOR UPDATE',
+                [(int) $link['root_jadwal_id']]
+            )->getRowArray();
+            if ($rootSchedule === null) {
+                $db->transRollback();
+                return $this->error(409, 'STATE_CONFLICT', 'Jadwal utama Attempt tidak tersedia.');
+            }
+            if ($rootSchedule['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal sudah FINAL dan tidak dapat dikoreksi.');
+            }
+            if ((int) $link['jadwal_id'] !== (int) $link['root_jadwal_id']) {
+                $childSchedule = $db->query(
+                    'SELECT id, results_finalized_at, psych_instrument_id, psych_instrument_version_id FROM jadwal WHERE id = ? FOR UPDATE',
+                    [(int) $link['jadwal_id']]
+                )->getRowArray();
+                if ($childSchedule === null || $childSchedule['results_finalized_at'] !== null) {
+                    $db->transRollback();
+                    return $this->error(423, 'RESULT_ALREADY_FINAL', 'Jadwal Susulan sudah FINAL dan tidak dapat dikoreksi.');
+                }
+                $sameDomain = ($rootSchedule['psych_instrument_id'] === null)
+                    === ($childSchedule['psych_instrument_id'] === null);
+                $sameInstrument = (int) ($rootSchedule['psych_instrument_id'] ?? 0)
+                    === (int) ($childSchedule['psych_instrument_id'] ?? 0);
+                $sameVersion = (int) ($rootSchedule['psych_instrument_version_id'] ?? 0)
+                    === (int) ($childSchedule['psych_instrument_version_id'] ?? 0);
+                if (!$sameDomain || !$sameInstrument || !$sameVersion) {
+                    $db->transRollback();
+                    return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
+                        'Koreksi ditolak: domain atau versi instrumen Susulan berbeda dari Jadwal utama.');
+                }
+            }
+
             $row = $db->query(
                 "SELECT ar.*, a.jadwal_id, a.root_jadwal_id, a.peserta_kegiatan_id, a.prepared_assignment_id, "
-                . "a.status AS attempt_status, j.results_finalized_at, j.psych_instrument_id, "
+                . "a.status AS attempt_status, COALESCE(root_j.results_finalized_at, j.results_finalized_at) AS results_finalized_at, j.psych_instrument_id, "
                 . "s.status AS question_status, COALESCE(sr.max_point, JSON_UNQUOTE(JSON_EXTRACT(pai.metadata_json, '$.max_point'))) AS max_point, "
                 . "sr.change_kind "
                 . "FROM attempt_response ar "
                 . "JOIN attempt a ON a.id = ar.attempt_id "
                 . "JOIN jadwal j ON j.id = a.jadwal_id "
+                . "JOIN jadwal root_j ON root_j.id = a.root_jadwal_id "
                 . "JOIN prepared_assignment_item pai ON pai.id = ar.prepared_assignment_item_id "
                 . "LEFT JOIN soal s ON s.id = pai.soal_id "
-                . "LEFT JOIN soal_revision sr ON sr.soal_id = s.id AND sr.revision_no = s.current_revision_no "
+                . "LEFT JOIN soal_revision sr ON sr.id = pai.soal_revision_id "
                 . "WHERE ar.id = ? FOR UPDATE",
                 [$responseId]
             )->getRowArray();

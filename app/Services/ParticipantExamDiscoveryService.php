@@ -81,6 +81,7 @@ class ParticipantExamDiscoveryService
                 'j.durasi_seconds',
                 'j.access_state',
                 'j.results_finalized_at',
+                'root_j.results_finalized_at AS root_results_finalized_at',
                 'k.nama AS nama_kegiatan',
                 'k.jenis AS jenis_kegiatan',
                 'k.status AS kegiatan_status',
@@ -98,6 +99,7 @@ class ParticipantExamDiscoveryService
                 'jpt.target_mode AS own_target_mode',
             ])
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id', 'inner')
+            ->join('jadwal AS root_j', 'root_j.id = COALESCE(j.parent_jadwal_id, j.id)', 'left')
             ->join('peserta_kegiatan AS pk', 'pk.kegiatan_id = k.id', 'inner')
             ->join('ruang AS r', 'r.id = pk.ruang_id', 'left')
             ->join('bank_soal AS bs', 'bs.id = j.bank_soal_id', 'left')
@@ -131,7 +133,6 @@ class ParticipantExamDiscoveryService
 
         $targetCounts = $this->targetCounts($scheduleIds);
         $attempts = $this->latestAttempts($participantId, $scheduleIds);
-        $readyAssignments = $this->readyAssignments($rows);
         $activeAttempt = $this->activeAttempt($participantId);
 
         $items = [];
@@ -178,7 +179,6 @@ class ParticipantExamDiscoveryService
             }
 
             $participantActivityId = (int) $row['peserta_kegiatan_id'];
-            $assignmentKey = $scheduleId . ':' . $participantActivityId;
             $attempt = $attempts[$scheduleId] ?? null;
             $attemptStatus = strtoupper((string) ($attempt['status'] ?? ''));
             $scheduleDate = substr((string) $row['mulai_at'], 0, 10);
@@ -189,7 +189,10 @@ class ParticipantExamDiscoveryService
                 continue;
             }
 
-            $preparedReady = isset($readyAssignments[$assignmentKey]);
+            // Use the same fingerprint-aware readiness gate as START.
+            // A stale READY row must not be advertised as startable in the portal.
+            $preparedReady = in_array($attemptStatus, ['ACTIVE', 'FINISHED', 'SUPERSEDED'], true)
+                || (new PreparationService())->readyAssignmentForStart($scheduleId, $participantActivityId) !== null;
             $orderBlocker = (new JadwalOrderService())->blockerForStart(
                 $db,
                 $row,
@@ -347,44 +350,6 @@ class ParticipantExamDiscoveryService
         return $result;
     }
 
-    private function readyAssignments(array $rows): array
-    {
-        $scheduleIds = [];
-        $membershipIds = [];
-
-        foreach ($rows as $row) {
-            $scheduleIds[] = (int) $row['jadwal_id'];
-            $membershipIds[] = (int) $row['peserta_kegiatan_id'];
-        }
-
-        $assignments = db_connect()
-            ->table('prepared_assignment')
-            ->select('generated_for_jadwal_id, peserta_kegiatan_id')
-            ->where('status', 'READY')
-            ->whereIn(
-                'generated_for_jadwal_id',
-                array_values(array_unique($scheduleIds))
-            )
-            ->whereIn(
-                'peserta_kegiatan_id',
-                array_values(array_unique($membershipIds))
-            )
-            ->get()
-            ->getResultArray();
-
-        $result = [];
-
-        foreach ($assignments as $assignment) {
-            $key = (int) $assignment['generated_for_jadwal_id']
-                . ':'
-                . (int) $assignment['peserta_kegiatan_id'];
-
-            $result[$key] = true;
-        }
-
-        return $result;
-    }
-
     private function activeAttempt(int $participantId): ?array
     {
         $row = db_connect()
@@ -432,15 +397,23 @@ class ParticipantExamDiscoveryService
         $attemptId = isset($attempt['id']) ? (int) $attempt['id'] : null;
 
         if ($attemptStatus === 'ACTIVE') {
-            $uiState = 'LANJUTKAN';
-
-            if ($scheduleAccess === 'BUKA') {
-                $availability = 'RESUME_READY';
-                $reason = 'Ujian sedang berlangsung.';
-                $actionEnabled = true;
+            if ($row['results_finalized_at'] !== null || $row['root_results_finalized_at'] !== null) {
+                // A legacy/inconsistent ACTIVE Attempt must not appear resumable
+                // after its root result has been finalized.
+                $uiState = 'DITUTUP';
+                $availability = 'RESULT_FINAL';
+                $reason = 'Hasil Jadwal utama telah difinalkan; Attempt tidak dapat dilanjutkan.';
             } else {
-                $availability = 'HELD';
-                $reason = 'Akses ujian sedang ditahan.';
+                $uiState = 'LANJUTKAN';
+
+                if ($scheduleAccess === 'BUKA') {
+                    $availability = 'RESUME_READY';
+                    $reason = 'Ujian sedang berlangsung.';
+                    $actionEnabled = true;
+                } else {
+                    $availability = 'HELD';
+                    $reason = 'Akses ujian sedang ditahan.';
+                }
             }
         } elseif (in_array($attemptStatus, ['FINISHED', 'SUPERSEDED'], true)) {
             $uiState = 'SELESAI';
@@ -451,10 +424,10 @@ class ParticipantExamDiscoveryService
             $start = $this->timestamp((string) $row['mulai_at']);
             $latestStart = $this->timestamp((string) $row['batas_mulai_at']);
 
-            if ($row['results_finalized_at'] !== null) {
+            if ($row['results_finalized_at'] !== null || $row['root_results_finalized_at'] !== null) {
                 $uiState = 'DITUTUP';
                 $availability = 'RESULT_FINAL';
-                $reason = 'Hasil Jadwal telah difinalkan; ujian tidak dapat dimulai.';
+                $reason = 'Hasil Jadwal utama telah difinalkan; ujian tidak dapat dimulai.';
             } elseif ($now < $start) {
                 $availability = 'TOO_EARLY';
                 $reason = 'Ujian belum dibuka.';
