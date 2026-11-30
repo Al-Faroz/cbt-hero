@@ -47,8 +47,9 @@ class QuestionMediaService
         // reference exists; the FK on soal_revision_media is an additional guard.
         $token = '[[media:' . $id . ']]';
         $revisionRefs = $db->table('soal_revision_media')->where('media_asset_id', $id)->countAllResults();
+        $psychRevisionRefs = $db->table('psych_item_revision_media')->where('media_asset_id', $id)->countAllResults();
         $stagingRefs = $db->table('import_staging_items')->like('payload_json', $token, 'both')->countAllResults();
-        if ($revisionRefs > 0 || $stagingRefs > 0) return;
+        if ($revisionRefs > 0 || $psychRevisionRefs > 0 || $stagingRefs > 0) return;
 
         $db->transBegin();
         try {
@@ -58,8 +59,9 @@ class QuestionMediaService
                 return;
             }
             $revisionRefs = $db->table('soal_revision_media')->where('media_asset_id', $id)->countAllResults();
+            $psychRevisionRefs = $db->table('psych_item_revision_media')->where('media_asset_id', $id)->countAllResults();
             $stagingRefs = $db->table('import_staging_items')->like('payload_json', $token, 'both')->countAllResults();
-            if ($revisionRefs > 0 || $stagingRefs > 0) {
+            if ($revisionRefs > 0 || $psychRevisionRefs > 0 || $stagingRefs > 0) {
                 $db->transRollback();
                 return;
             }
