@@ -73,12 +73,18 @@ class ResultSnapshotService
             'scoring_status' => (string) $snapshot['scoring_status'],
         ]);
 
+        // The pointer represents the newest Attempt in this root schedule group.
+        // A rescore/manual correction of an older Attempt must not roll it back.
+        // For the same Attempt, its newest snapshot always replaces the prior pointer.
         $db->query(
             'INSERT INTO official_result_pointer
                 (root_jadwal_id, peserta_kegiatan_id, attempt_id, result_snapshot_id)
              VALUES (?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE attempt_id = VALUES(attempt_id),
-                result_snapshot_id = VALUES(result_snapshot_id), updated_at = CURRENT_TIMESTAMP',
+             ON DUPLICATE KEY UPDATE
+                result_snapshot_id = IF(VALUES(attempt_id) >= attempt_id,
+                    VALUES(result_snapshot_id), result_snapshot_id),
+                attempt_id = GREATEST(attempt_id, VALUES(attempt_id)),
+                updated_at = CURRENT_TIMESTAMP',
             [
                 (int) $attempt['root_jadwal_id'],
                 (int) $attempt['peserta_kegiatan_id'],
