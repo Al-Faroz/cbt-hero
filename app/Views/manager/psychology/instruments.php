@@ -151,21 +151,30 @@
                                     <button class="btn btn-outline-secondary btn-sm" type="button" id="psychUploadMedia">Unggah & Sisipkan Gambar</button>
                                     <span class="small text-secondary" id="psychMediaFeedback">Isi kode opsi sesuai option_key untuk menyisipkan gambar ke opsi. JPG/PNG/WebP maks. 10 MB.</span>
                                 </div>
-                                <div class="row g-2">
-                                    <div class="col-lg-6">
-                                        <label class="cbt-form-label" for="psychItemOptions">Opsi Respons (JSON array)</label>
-                                        <textarea class="form-control font-monospace" id="psychItemOptions" rows="5">[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]</textarea>
+                                <div class="border rounded p-3 mt-3">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                        <div>
+                                            <div class="fw-semibold">Editor Opsi Respons</div>
+                                            <div class="small text-secondary">Tambahkan opsi dan isi kontennya tanpa menulis JSON.</div>
+                                        </div>
+                                        <button class="btn btn-outline-primary btn-sm" type="button" id="psychAddOption">Tambah Opsi</button>
                                     </div>
-                                    <div class="col-lg-6">
-                                        <label class="cbt-form-label" for="psychItemScoreMap">Matriks Skor (JSON array)</label>
-                                        <textarea class="form-control font-monospace" id="psychItemScoreMap" rows="5">[]</textarea>
-                                    </div>
+                                    <div id="psychOptionEditor" class="d-grid gap-2"></div>
                                 </div>
-                                <div class="mt-2">
-                                    <label class="cbt-form-label" for="psychItemDimensionMap">Alokasi Dimensi Item (JSON array, opsional)</label>
-                                    <textarea class="form-control font-monospace" id="psychItemDimensionMap" rows="2">[]</textarea>
+                                <div class="border rounded p-3 mt-3">
+                                    <div class="fw-semibold mb-1">Editor Matriks Skor</div>
+                                    <div class="small text-secondary mb-2">Atur poin dan peran setiap opsi pada dimensi yang tersedia. Baris akan mengikuti opsi dan dimensi versi terpilih.</div>
+                                    <div id="psychScoreEditor" class="d-grid gap-2"></div>
                                 </div>
-                                <div class="form-text mt-2">Untuk item tertulis gunakan opsi dan matriks kosong: []. Alokasi dimensi manual harus berjumlah bobot 100%. ID dimensi ditampilkan pada daftar Struktur Versi. Matriks harus memuat aturan untuk setiap opsi pada model MATRIX. Untuk model MANUAL, gunakan alokasi dimensi agar skor item masuk ke dimensi yang benar.</div>
+                                <div class="border rounded p-3 mt-3">
+                                    <div class="fw-semibold mb-1">Alokasi Dimensi Item</div>
+                                    <div class="small text-secondary mb-2">Opsional untuk pembagian skor item manual. Total bobot harus 100%.</div>
+                                    <div id="psychDimensionMapEditor" class="row g-2"></div>
+                                </div>
+                                <textarea class="d-none" id="psychItemOptions">[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]</textarea>
+                                <textarea class="d-none" id="psychItemScoreMap">[]</textarea>
+                                <textarea class="d-none" id="psychItemDimensionMap">[]</textarea>
+                                <div class="form-text mt-2">Untuk section tertulis, editor opsi dan matriks akan dikosongkan otomatis. Nilai reverse-scoring tetap mengikuti pengaturan instrumen dan tidak diterapkan otomatis.</div>
                                 <button class="btn btn-cbt-primary mt-3" type="submit">Simpan Item ke Versi</button>
                             </form>
                         </div>
