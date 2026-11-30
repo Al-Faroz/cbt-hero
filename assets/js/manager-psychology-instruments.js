@@ -38,6 +38,42 @@
         const section = (state.detail?.sections || []).find(item => Number(item.id) === Number($('psychItemSection').value));
         return String(section?.section_type || 'OBJECTIVE');
     };
+    const renderMediaPreview = (host, content) => {
+        host.replaceChildren();
+        const ids = [...new Set([...String(content || '').matchAll(/\\[\\[media:([1-9][0-9]{0,18})\\]\\]/g)].map(match => match[1]))];
+        if (!ids.length) {
+            const empty = document.createElement('span');
+            empty.className = 'small text-secondary';
+            empty.textContent = 'Belum ada gambar yang disisipkan.';
+            host.append(empty);
+            return;
+        }
+        for (const id of ids) {
+            const figure = document.createElement('figure');
+            figure.className = 'border rounded p-2 mb-0';
+            figure.style.width = 'min(100%, 220px)';
+            const image = document.createElement('img');
+            image.src = base.replace('/psychology', '/question-media') + '/' + encodeURIComponent(id);
+            image.alt = 'Pratinjau media #' + id;
+            image.loading = 'lazy';
+            image.className = 'img-fluid rounded';
+            image.style.maxHeight = '150px';
+            image.style.objectFit = 'contain';
+            image.addEventListener('error', () => {
+                figure.replaceChildren();
+                const failed = document.createElement('span');
+                failed.className = 'small text-danger';
+                failed.textContent = 'Media #' + id + ' tidak dapat dimuat.';
+                figure.append(failed);
+            }, {once:true});
+            const caption = document.createElement('figcaption');
+            caption.className = 'small text-secondary mt-1';
+            caption.textContent = 'Media #' + id;
+            figure.append(image, caption);
+            host.append(figure);
+        }
+    };
+
     const syncItemSectionMode = () => {
         const objective = selectedItemSectionType() === 'OBJECTIVE';
         $('psychOptionEditor').closest('.border').hidden = !objective;
@@ -146,7 +182,10 @@
             const contentLabel = document.createElement('label'); contentLabel.className = 'form-label small'; contentLabel.textContent = 'Konten opsi (teks/HTML)';
             const content = document.createElement('textarea'); content.className = 'form-control form-control-sm'; content.rows = 2; content.value = option.content_html || '';
             content.addEventListener('input', () => { options[index].content_html = content.value; $('psychItemOptions').value = JSON.stringify(options); });
-            contentWrap.append(contentLabel,content);
+            const mediaPreview = document.createElement('div'); mediaPreview.className = 'd-flex flex-wrap gap-2 mt-2';
+            renderMediaPreview(mediaPreview, option.content_html || '');
+            content.addEventListener('input', () => renderMediaPreview(mediaPreview, content.value));
+            contentWrap.append(contentLabel,content,mediaPreview);
             const action = document.createElement('div'); action.className = 'col-sm-auto';
             const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'btn btn-outline-danger btn-sm'; remove.textContent = 'Hapus';
             remove.addEventListener('click', () => { options.splice(index,1); $('psychItemOptions').value = JSON.stringify(options); syncOptionEditor(); syncScoreEditor(); });
@@ -265,6 +304,7 @@
                     $('psychItemOrder').value = String(item.sequence_no);
                     $('psychItemMaxPoint').value = String(item.max_point);
                     $('psychItemContent').value = item.content_html;
+                    renderMediaPreview($('psychQuestionMediaPreview'), item.content_html);
                     $('psychItemReverseScoring').value = String(Number(item.reverse_scoring || 0));
                     $('psychRevisionNote').value = '';
                     $('psychItemOptions').value = JSON.stringify((item.options || []).map(option => ({option_key:option.option_key,content_html:option.content_html})));
@@ -309,6 +349,7 @@
         $('psychItemOptions').value = JSON.stringify(options);
         syncOptionEditor();
     });
+    $('psychItemContent').addEventListener('input', () => renderMediaPreview($('psychQuestionMediaPreview'), $('psychItemContent').value));
     $('psychItemSection').addEventListener('change', syncItemSectionMode);
     $('psychKegiatan').addEventListener('change', () => loadInstruments().catch(error => feedback(error.message, true)));
     $('psychVersion').addEventListener('change', () => selectVersion($('psychVersion').value).catch(error => feedback(error.message, true)));
@@ -421,6 +462,8 @@
                 $('psychMediaFeedback').textContent = 'Gambar #' + result.data.id
                     + ' disisipkan ke konten item. Simpan item untuk mengikat media ke revisi.';
             }
+            renderMediaPreview($('psychQuestionMediaPreview'), $('psychItemContent').value);
+            syncOptionEditor();
             $('psychItemMedia').value = '';
         } catch (error) {
             $('psychMediaFeedback').textContent = error.message;
@@ -453,6 +496,7 @@
                 : await api(base + '/versions/' + versionId + '/items/create', 'POST', payload);
             await selectVersion(versionId);
             $('psychItemKey').value = ''; $('psychItemContent').value = '';
+            renderMediaPreview($('psychQuestionMediaPreview'), '');
             $('psychItemReverseScoring').value = '0'; $('psychRevisionNote').value = '';
             feedback(editing
                 ? 'Revisi item #' + data.psych_item_revision_id + ' tersimpan; revisi sebelumnya tetap ada.'
