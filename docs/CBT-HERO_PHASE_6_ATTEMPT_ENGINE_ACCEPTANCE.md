@@ -134,3 +134,6 @@ phase operasional; browser biasa tanpa proof ditolak.
 ## Status
 
 **DEFERRED — belum dijalankan.** Acceptance E65 mensyaratkan implementasi proof verifier APK/server terlebih dahulu.
+
+
+| E66 | Koneksi peserta terputus ketika Attempt aktif; peserta tetap menjawab offline, pengawas memantau, koneksi pulih sebelum atau sesudah deadline. | Attempt tidak otomatis pause; peserta dan pengawas melihat status offline serta antrean tertunda. Jawaban yang diterima server sebelum deadline diproses normal; jawaban yang baru tiba setelah deadline ditolak STRICT, ditandai REJECTED_EXPIRED, dan tidak masuk scoring. UI membedakan tersimpan lokal, pending sync, server ACK, dan expired. Deadline tidak berubah. |
