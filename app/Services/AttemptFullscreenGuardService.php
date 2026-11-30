@@ -56,12 +56,6 @@ class AttemptFullscreenGuardService
                 $db->transRollback();
                 return $this->error(423, 'SCHEDULE_HELD', 'Akses ujian sedang ditahan.');
             }
-            $now = $ownership->now();
-            $deadline = new \DateTimeImmutable((string) $attempt['deadline_at'], $ownership->timezone());
-            if ($now >= $deadline) {
-                $db->transRollback();
-                return $this->error(409, 'ATTEMPT_DEADLINE_REACHED', 'Waktu ujian telah berakhir; fullscreen tidak dapat digunakan untuk memperpanjang waktu.');
-            }
             if ((int) $attempt['exam_browser_required'] === 1) {
                 $db->transRollback();
                 return $this->error(409, 'EXAM_BROWSER_MODE', 'Kegiatan ini menggunakan Exam Browser wajib.');
@@ -83,6 +77,15 @@ class AttemptFullscreenGuardService
                 ]];
             }
 
+            // A recorded pause remains authoritative even after the original deadline.
+            // Check the deadline only when this request would create a new pause.
+            $now = $ownership->now();
+            $deadline = new \DateTimeImmutable((string) $attempt['deadline_at'], $ownership->timezone());
+            if ($now >= $deadline) {
+                $db->transRollback();
+                return $this->error(409, 'ATTEMPT_DEADLINE_REACHED', 'Waktu ujian telah berakhir; fullscreen tidak dapat digunakan untuk memperpanjang waktu.');
+            }
+
             $operation = $ops->begin(
                 $db,
                 $idempotencyKey,
@@ -96,10 +99,16 @@ class AttemptFullscreenGuardService
                 return $this->error(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key sudah digunakan untuk permintaan berbeda.');
             }
             if (!empty($operation['existing']['attempt_id'])) {
-                $db->transCommit();
+                if ($db->transCommit() === false)
+                    throw new RuntimeException('Commit replay Fullscreen Pause gagal.');
+                $stillPaused = !empty($attempt['pause_started_at']);
                 return ['ok' => true, 'status' => 200, 'data' => [
-                    'attempt_id' => $attemptId, 'status' => 'ACTIVE', 'paused' => true,
-                    'pause_reason' => 'FULLSCREEN_EXIT', 'replayed' => true,
+                    'attempt_id' => $attemptId,
+                    'status' => 'ACTIVE',
+                    'paused' => $stillPaused,
+                    'pause_reason' => $stillPaused ? 'FULLSCREEN_EXIT' : null,
+                    'deadline_at' => $ownership->iso((string) $attempt['deadline_at']),
+                    'replayed' => true,
                 ]];
             }
 
@@ -197,10 +206,19 @@ class AttemptFullscreenGuardService
                 return $this->error(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key sudah digunakan untuk permintaan berbeda.');
             }
             if (!empty($operation['existing']['attempt_id'])) {
-                $db->transCommit();
+                $activePause = !empty($attempt['pause_started_at'])
+                    ? $db->table('attempt_pause_event')->where('attempt_id', $attemptId)
+                        ->where('ended_at', null)->orderBy('id', 'DESC')->get()->getRowArray()
+                    : null;
+                if ($db->transCommit() === false)
+                    throw new RuntimeException('Commit replay Fullscreen Resume gagal.');
                 return ['ok' => true, 'status' => 200, 'data' => [
-                    'attempt_id' => $attemptId, 'paused' => false, 'resumed' => true,
+                    'attempt_id' => $attemptId,
+                    'paused' => $activePause !== null,
+                    'pause_reason' => $activePause['reason'] ?? null,
+                    'resumed' => $activePause === null,
                     'deadline_at' => $ownership->iso((string) $attempt['deadline_at']),
+                    'replayed' => true,
                 ]];
             }
 
