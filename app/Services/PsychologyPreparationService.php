@@ -229,6 +229,7 @@ class PsychologyPreparationService
                 'runtime_question_type' => $row['response_mode'] === 'SINGLE_CHOICE' ? 'PG'
                     : ($row['response_mode'] === 'MULTIPLE_CHOICE' ? 'PG_KOMPLEKS' : 'URAIAN'),
                 'item_type' => (string) $row['item_type'],
+                'scoring_model' => (string) ($version['scoring_model'] ?? 'MATRIX'),
                 'max_point' => (float) $row['max_point'], 'reverse_scoring' => (bool) $row['reverse_scoring'],
             ];
             $db->table('prepared_assignment_item')->insert([
