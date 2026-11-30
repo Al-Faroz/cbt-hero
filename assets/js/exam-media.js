@@ -41,13 +41,14 @@
                     if (response.ok) {
                         const candidate = await response.blob();
                         if (candidate.type.startsWith('image/')) {
-                            blob = candidate;
                             await db.media_cache.put({
                                 attempt_id: runtime.attemptId,
                                 media_id: mediaId,
-                                blob,
+                                blob: candidate,
                                 updated_at: Date.now()
                             });
+                            // Count/use the image as offline-cached only after IndexedDB confirms the write.
+                            blob = candidate;
                         }
                     }
                 } catch (_) {
