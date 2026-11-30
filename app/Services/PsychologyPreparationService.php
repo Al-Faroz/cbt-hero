@@ -149,6 +149,14 @@ class PsychologyPreparationService
         $context = $this->context($db, $jadwalId);
         if ($context === null || !in_array($context['version_status'], ['READY', 'LOCKED'], true)) return null;
         $target = ['peserta_kegiatan_id' => $pesertaKegiatanId, 'target_mode' => 'MAIN', 'supersede_attempt_id' => null];
+        if ($context['jenis_jadwal'] === 'SUSULAN') {
+            $targetRow = $db->table('jadwal_peserta_target')
+                ->select('peserta_kegiatan_id, target_mode, supersede_attempt_id')
+                ->where('jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $pesertaKegiatanId)
+                ->where('status', 'TARGETED')->get()->getRowArray();
+            if ($targetRow === null) return null;
+            $target = $targetRow;
+        }
         $fingerprint = $this->participantFingerprint($this->scheduleFingerprint($context), $target);
         return $db->table('prepared_assignment')
             ->where('generated_for_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $pesertaKegiatanId)
