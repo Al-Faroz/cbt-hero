@@ -1,0 +1,54 @@
+<?= $this->extend('manager/layouts/main') ?>
+<?= $this->section('content') ?>
+<section class="manager-page-header">
+    <div>
+        <div class="manager-page-kicker">Hasil & Laporan</div>
+        <h1 class="manager-page-title">Hasil Psikologis</h1>
+        <p class="manager-page-description">Hasil psikologis ditampilkan terpisah dari nilai akademik. Data mentah dan dimensi tidak otomatis menjadi diagnosis atau rekomendasi klinis.</p>
+    </div>
+</section>
+<div id="psychResultApp"
+    data-api="<?= esc(base_url('manager/api/psychology'), 'attr') ?>"
+    data-jadwal-api="<?= esc(base_url('manager/api/jadwal'), 'attr') ?>"
+    data-scoring-api="<?= esc(base_url('manager/api/scoring'), 'attr') ?>">
+    <section class="manager-section-card mb-3">
+        <div class="card-body">
+            <label class="cbt-form-label" for="psychResultSchedule">Jadwal Psikologis</label>
+            <select class="form-select" id="psychResultSchedule"><option value="">Pilih Jadwal Psikologis</option></select>
+            <div class="cbt-inline-feedback mt-2" id="psychResultFeedback" role="status" aria-live="polite"></div>
+        </div>
+    </section>
+    <div class="row g-3">
+        <div class="col-xl-7">
+            <section class="manager-section-card">
+                <div class="card-body">
+                    <h2 class="fs-6 mb-3">Daftar Hasil</h2>
+                    <div class="table-responsive">
+                        <table class="table manager-table mb-0">
+                            <thead><tr><th>Peserta</th><th>Skor Mentah</th><th>Status</th><th></th></tr></thead>
+                            <tbody id="psychResultRows"><tr><td colspan="4" class="text-secondary">Pilih Jadwal.</td></tr></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </div>
+        <div class="col-xl-5">
+            <section class="manager-section-card mb-3">
+                <div class="card-body">
+                    <h2 class="fs-6 mb-3">Koreksi Tertunda</h2>
+                    <div id="psychPendingRows" class="d-grid gap-2 small text-secondary">Pilih Jadwal.</div>
+                </div>
+            </section>
+            <section class="manager-section-card">
+                <div class="card-body">
+                    <h2 class="fs-6 mb-3">Detail Hasil</h2>
+                    <div id="psychResultDetail" class="small text-secondary">Pilih hasil peserta.</div>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+<?= $this->endSection() ?>
+<?= $this->section('pageScripts') ?>
+<script src="<?= base_url('assets/js/manager-psychology-results.js') ?>" defer></script>
+<?= $this->endSection() ?>
