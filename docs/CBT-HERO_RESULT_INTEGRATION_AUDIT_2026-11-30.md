@@ -130,3 +130,17 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 ### Hak akses hasil Psikologi — keputusan kebijakan masih diperlukan
 
 Seluruh halaman dan API Hasil Psikologi saat ini dilindungi permission `master.exam.manage`, sama dengan modul ujian lain. Ini mencegah akses publik/tanpa otorisasi, tetapi belum memisahkan hak melihat hasil Psikologi dari hak mengelola ujian. Karena hasil Psikologi bersifat sensitif, granular role (misalnya petugas Psikologi khusus) tidak akan saya ciptakan sepihak. Sebelum produksi, pemilik sistem perlu menetapkan siapa yang boleh melihat, mengoreksi, dan mengekspor hasil. Sampai ada keputusan, akses tetap mengikuti permission manager yang sudah ada dan harus dianggap sebagai batasan kebijakan yang belum diselesaikan.
+
+
+### R14 — Koreksi manual belum menolak Attempt Susulan yang domain/versi instrumennya menyimpang
+
+**Temuan:** finalisasi dan rescore sudah fail-closed untuk grup root/Susulan yang mencampur domain atau versi instrumen. Namun jalur koreksi manual masih dapat menulis skor dan snapshot untuk Attempt Susulan yang menyimpang sebelum finalisasi ditolak.
+
+**Perbaikan:** koreksi manual kini mengunci root lalu child, membandingkan domain, ID instrumen, dan ID versi instrumen sebelum mengubah respons. Ketidaksesuaian ditolak dengan `PSYCHOLOGY_VERSION_MISMATCH`; tidak ada perubahan skor/log/snapshot. Acceptance 5G-39 ditambahkan.
+
+### R15 — Gate Exambro sebelumnya hanya memeriksa keberadaan string proof
+
+**Temuan:** START/RESUME hanya menolak proof kosong. String sembarang yang tidak kosong berpotensi lolos, padahal verifier signature/challenge APK belum dibuat. Acceptance E65 sudah menyebut verifier sebagai syarat, tetapi implementasi belum memenuhi verifikasi tersebut.
+
+**Perbaikan pengamanan sementara:** Jadwal dengan `exam_browser_required=1` kini fail-closed. Proof kosong ditolak `EXAM_BROWSER_REQUIRED`; proof non-kosong ditolak `EXAM_BROWSER_VERIFIER_UNAVAILABLE` sampai verifier APK/server tersedia. Tidak ada klaim bahwa Exambro sudah tervalidasi. Implementasi verifier dan acceptance E65 positif/negatif tetap menjadi pekerjaan batch APK tersendiri.
+
