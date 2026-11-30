@@ -14,8 +14,11 @@ class PsychologyAnswerService
         $mode = (string) ($meta['response_mode'] ?? '');
         $scoringModel = (string) ($meta['scoring_model'] ?? 'MATRIX');
         if ($payload === null) {
-            return ['ok' => true, 'payload' => null, 'auto_score' => null,
-                'scoring_state' => $mode === 'TEXT' ? 'PENDING_MANUAL' : 'AUTO'];
+            // An unanswered written item is blank and follows the Psychology
+            // AUTO_ZERO rule; it must not enter the manual-scoring queue.
+            return ['ok' => true, 'payload' => null,
+                'auto_score' => $mode === 'TEXT' ? 0.0 : null,
+                'scoring_state' => $mode === 'TEXT' ? 'AUTO_ZERO' : 'AUTO'];
         }
         if (!is_array($payload)) return $this->error('Format respons Psikologi tidak valid.');
 
