@@ -9,13 +9,15 @@ Status: **RUNTIME SOURCE IMPLEMENTED IN PARTS — NOT TESTED**
 ### Instrument and versioning
 - Added immutable `psych_instrument_version` records and version-bound `psych_section`, `psych_version_item`, `psych_version_dimension`, and `psych_version_norm`.
 - Added schedule and prepared-assignment references to the exact instrument version.
-- Manager API supports create instrument, create version, configure sections, dimensions, items/revisions, norms, preflight and publish.
+- Manager API/page supports create instrument, create version, configure sections, dimensions, items/revisions, per-item dimension allocation, norms, preflight and publish.
 - Version fingerprint covers section order, item/revision mappings, dimensions and norms.
 - READY versions are immutable; first Preparation locks the version. Subsequent changes require a new version.
 - The manager instrument page exposes the current authoring workflow. Objective sections support SINGLE_CHOICE/MULTIPLE_CHOICE; written sections support TEXT.
 
 ### Jadwal and Preparation
 - JadwalService supports PSIKOLOGIS schedules bound to a READY/LOCKED version; academic schedules continue to use Bank Soal.
+- SusulanService copies the exact psychology instrument version and accepts eligible participants without applying academic Bank-level matching.
+- Execution Monitoring includes psychology schedules and instrument names.
 - Jadwal list displays the psychology instrument and item count.
 - PreparationController dispatches to PsychologyPreparationService for Psychology schedules.
 - PsychologyPreparationService targets active participants in the Kegiatan (or explicit SUSULAN targets), creates frozen assignments with the exact version ID/fingerprint, orders OBJECTIVE before WRITTEN, and processes up to 100 participants per request.
@@ -46,7 +48,7 @@ Status: **RUNTIME SOURCE IMPLEMENTED IN PARTS — NOT TESTED**
 6. Psychology media can be included in the prepared media manifest when revision-media links exist, but a dedicated media attachment workflow in the Psychology editor is still pending.
 7. Result export, analysis/report templates and psych-specific live scoring are not yet implemented. Psychology must not be silently routed into academic exports/analysis.
 8. Instrument authoring UI currently uses JSON arrays for options and score maps. A richer visual editor and revision management UX remain future hardening.
-9. Migration `CBT-HERO_PHASE_5F_PSYCHOLOGY_VERSIONING_UPGRADE.sql` is mandatory before deploying the new source. Existing legacy instruments are not auto-migrated because section grouping and response modes cannot be inferred safely; they require explicit version setup.
+9. Migration `CBT-HERO_PHASE_5F_PSYCHOLOGY_VERSIONING_UPGRADE.sql` is mandatory before deploying the new source. It now also creates `psych_version_item_dimension` for frozen dimension allocation. Existing legacy instruments are not auto-migrated because section grouping and response modes cannot be inferred safely; they require explicit version setup.
 
 ## Acceptance references
 
