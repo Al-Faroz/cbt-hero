@@ -48,25 +48,36 @@ class AnswerSyncService
                     $itemIds[] = (int) $mutation['item_id'];
             }
             $itemIds = array_values(array_unique(array_filter($itemIds, static fn(int $id): bool => $id > 0)));
-            $itemRows = $itemIds ? $db->table('prepared_assignment_item AS pai')
-                ->select('pai.id AS item_id, sr.id AS soal_revision_id, pai.mapping_json, sr.question_type, sr.max_point, '
-                    . 'COALESCE(btc.scoring_mode, sr.scoring_mode) AS scoring_mode, '
-                    . 'sr.short_answer_mode, sr.expected_numeric, sr.numeric_tolerance', false)
-                ->join('soal AS s', 's.id = pai.soal_id')
-                ->join('soal_revision AS sr', 'sr.soal_id = s.id AND sr.revision_no = s.current_revision_no', 'left', false)
-                ->join(
-                    'bank_type_config AS btc',
-                    'btc.bank_soal_id = s.bank_soal_id AND btc.question_type = sr.question_type',
-                    'left',
-                    false
-                )
-                ->where('pai.prepared_assignment_id', (int) $attempt['prepared_assignment_id'])
-                ->whereIn('pai.id', $itemIds)->get()->getResultArray() : [];
+            if ($attempt['psych_instrument_id'] !== null) {
+                $itemRows = $itemIds ? $db->table('prepared_assignment_item AS pai')
+                    ->select('pai.id AS item_id, pai.psych_item_revision_id, pai.metadata_json, '
+                        . 'pir.item_type, pir.reverse_scoring')
+                    ->join('psych_item_revision AS pir', 'pir.id = pai.psych_item_revision_id')
+                    ->where('pai.prepared_assignment_id', (int) $attempt['prepared_assignment_id'])
+                    ->whereIn('pai.id', $itemIds)->get()->getResultArray() : [];
+                foreach ($itemRows as &$psychItem) {
+                    $meta = json_decode((string) ($psychItem['metadata_json'] ?? ''), true);
+                    $psychItem['question_type'] = is_array($meta) ? (string) ($meta['runtime_question_type'] ?? '') : '';
+                }
+                unset($psychItem);
+                $answerService = new PsychologyAnswerService();
+            } else {
+                $itemRows = $itemIds ? $db->table('prepared_assignment_item AS pai')
+                    ->select('pai.id AS item_id, sr.id AS soal_revision_id, pai.mapping_json, sr.question_type, sr.max_point, '
+                        . 'COALESCE(btc.scoring_mode, sr.scoring_mode) AS scoring_mode, '
+                        . 'sr.short_answer_mode, sr.expected_numeric, sr.numeric_tolerance', false)
+                    ->join('soal AS s', 's.id = pai.soal_id')
+                    ->join('soal_revision AS sr', 'sr.soal_id = s.id AND sr.revision_no = s.current_revision_no', 'left', false)
+                    ->join('bank_type_config AS btc',
+                        'btc.bank_soal_id = s.bank_soal_id AND btc.question_type = sr.question_type', 'left', false)
+                    ->where('pai.prepared_assignment_id', (int) $attempt['prepared_assignment_id'])
+                    ->whereIn('pai.id', $itemIds)->get()->getResultArray() : [];
+                $answerService = new AcademicAnswerService();
+            }
             $items = array_column($itemRows, null, 'item_id');
 
             $serverRevision = (int) $attempt['server_sync_revision'];
             $acks = [];
-            $answerService = new AcademicAnswerService();
 
             foreach ($mutations as $mutation) {
                 $ack = $this->processMutation(
@@ -111,7 +122,7 @@ class AnswerSyncService
         array $attempt,
         array $items,
         mixed $mutation,
-        AcademicAnswerService $answerService,
+        $answerService,
         int $serverRevision,
         int $baseRevision
     ): array
