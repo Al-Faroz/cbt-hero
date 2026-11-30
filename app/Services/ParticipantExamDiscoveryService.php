@@ -81,6 +81,7 @@ class ParticipantExamDiscoveryService
                 'j.durasi_seconds',
                 'j.access_state',
                 'j.results_finalized_at',
+                'root_j.results_finalized_at AS root_results_finalized_at',
                 'k.nama AS nama_kegiatan',
                 'k.jenis AS jenis_kegiatan',
                 'k.status AS kegiatan_status',
@@ -98,6 +99,7 @@ class ParticipantExamDiscoveryService
                 'jpt.target_mode AS own_target_mode',
             ])
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id', 'inner')
+            ->join('jadwal AS root_j', 'root_j.id = COALESCE(j.parent_jadwal_id, j.id)', 'left')
             ->join('peserta_kegiatan AS pk', 'pk.kegiatan_id = k.id', 'inner')
             ->join('ruang AS r', 'r.id = pk.ruang_id', 'left')
             ->join('bank_soal AS bs', 'bs.id = j.bank_soal_id', 'left')
@@ -451,10 +453,10 @@ class ParticipantExamDiscoveryService
             $start = $this->timestamp((string) $row['mulai_at']);
             $latestStart = $this->timestamp((string) $row['batas_mulai_at']);
 
-            if ($row['results_finalized_at'] !== null) {
+            if ($row['results_finalized_at'] !== null || $row['root_results_finalized_at'] !== null) {
                 $uiState = 'DITUTUP';
                 $availability = 'RESULT_FINAL';
-                $reason = 'Hasil Jadwal telah difinalkan; ujian tidak dapat dimulai.';
+                $reason = 'Hasil Jadwal utama telah difinalkan; ujian tidak dapat dimulai.';
             } elseif ($now < $start) {
                 $availability = 'TOO_EARLY';
                 $reason = 'Ujian belum dibuka.';
