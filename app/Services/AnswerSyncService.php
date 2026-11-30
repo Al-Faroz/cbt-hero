@@ -157,9 +157,15 @@ class AnswerSyncService
             $isFlagged
         );
         if ($priorMutation !== null) {
+            // Rows created before the payload-hash upgrade have no trustworthy
+            // fingerprint. Fail closed: do not ACK a replay whose original payload
+            // cannot be verified. New ledger rows always carry a SHA-256 fingerprint.
+            $storedPayloadHash = $priorMutation['payload_hash'] ?? null;
             if ((int) $priorMutation['prepared_assignment_item_id'] !== $itemId
                 || (int) $priorMutation['client_revision'] !== $clientRevision
-                || !hash_equals((string) $priorMutation['payload_hash'], $payloadHash)) {
+                || !is_string($storedPayloadHash)
+                || !preg_match('/^[a-f0-9]{64}$/D', $storedPayloadHash)
+                || !hash_equals($storedPayloadHash, $payloadHash)) {
                 $baseAck['reason'] = 'IDEMPOTENCY_CONFLICT';
                 return $baseAck + ['server_revision_after' => $serverRevision];
             }
