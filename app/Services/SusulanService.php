@@ -178,6 +178,10 @@ class SusulanService
             if ($main === null) {
                 $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Jadwal utama tidak ditemukan.');
             }
+            if ($main['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Susulan baru tidak dapat dibuat setelah hasil Jadwal utama difinalkan.');
+            }
             $this->lockTargetMemberships($db, $data['targets']);
 
             $operation = $db->query('SELECT * FROM jadwal_operations WHERE idempotency_key = ? FOR UPDATE',
@@ -292,6 +296,10 @@ class SusulanService
             $main = $this->main($db, (int) $old['parent_jadwal_id'], true);
             if ($main === null) {
                 $db->transRollback(); return $this->error(409, 'STATE_CONFLICT', 'Jadwal utama Susulan tidak tersedia.');
+            }
+            if ($main['results_finalized_at'] !== null || $old['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Susulan yang berada dalam Jadwal utama FINAL tidak dapat diubah.');
             }
             $this->lockTargetMemberships($db, $data['targets']);
             $validated = $this->validateTargets($db, $main, $data['targets'], $susulanId);
