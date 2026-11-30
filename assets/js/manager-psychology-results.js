@@ -7,6 +7,7 @@
     const jadwalApi = app.dataset.jadwalApi;
     const scoringApi = app.dataset.scoringApi;
     let schedule = null;
+    let hasVersionMismatch = false;
 
     const feedback = (message, error = false) => {
         $('psychResultFeedback').textContent = message || '';
@@ -75,6 +76,7 @@
         if (!id) return;
         const data = await api(base + '/jadwal/' + id + '/results');
         schedule = data.schedule;
+        hasVersionMismatch = Number(data.summary?.version_mismatch_count || 0) > 0;
         renderSummary(data.summary);
         $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at);
         $('psychExportResults').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
@@ -195,7 +197,7 @@
         } catch (error) {
             feedback(error.message, true);
         } finally {
-            $('psychExportResults').disabled = false;
+            $('psychExportResults').disabled = hasVersionMismatch;
         }
     });
     $('psychFinalizeResults').addEventListener('click', async () => {
