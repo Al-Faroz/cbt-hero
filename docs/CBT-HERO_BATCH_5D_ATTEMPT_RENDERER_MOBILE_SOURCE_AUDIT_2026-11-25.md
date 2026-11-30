@@ -365,3 +365,13 @@ Perbaikan: finish_reason pertama disimpan bersama finish_key di IndexedDB dan di
 File: assets/js/exam-submit.js  
 Commit: d63c2ffc7044134f68f0eee182c8f59081e2fd0c.  
 Acceptance E60 ditambahkan; belum diuji dengan response-loss pada submit lalu timeout.
+
+
+### 5D-24 — tab lock tidak memiliki fallback lintas-tab saat BroadcastChannel tidak tersedia
+Pemeriksaan awal localStorage saja tidak atomik. BroadcastChannel menutup race pada browser modern, tetapi browser/WebView yang tidak menyediakan BroadcastChannel masih dapat melewatkan tab kedua yang menulis lock hampir bersamaan.
+
+Perbaikan: tambahkan listener storage event untuk mendeteksi heartbeat/lock dari tab lain sebagai fallback. Jika dua tab benar-benar berlomba, keduanya dapat hard-lock (fail-closed), tetapi tidak dibiarkan aktif bersamaan.
+
+File: assets/js/exam-tab-lock.js  
+Commit: 513f3d592ea09195791d7a44f3a51e41b1721e5d.  
+Acceptance E61 ditambahkan; belum diuji pada browser/WebView tanpa BroadcastChannel dan skenario multi-tab race.
