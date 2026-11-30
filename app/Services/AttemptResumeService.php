@@ -85,8 +85,15 @@ class AttemptResumeService
                 $db->transRollback(); return $this->error(423, 'SCHEDULE_HELD', 'Akses ujian sedang ditahan.');
             }
 
-            if ((int) $attempt['exam_browser_required'] === 1 && $examProof === '') {
-                $db->transRollback(); return $this->error(403, 'EXAM_BROWSER_REQUIRED', 'Ujian ini wajib dibuka melalui Exam Browser.');
+            if ((int) $attempt['exam_browser_required'] === 1) {
+                $db->transRollback();
+                if ($examProof === '') {
+                    return $this->error(403, 'EXAM_BROWSER_REQUIRED', 'Ujian ini wajib dibuka melalui Exam Browser.');
+                }
+                // Presence-only checks are spoofable. Do not resume until the
+                // signed APK proof verifier is available on the server.
+                return $this->error(503, 'EXAM_BROWSER_VERIFIER_UNAVAILABLE',
+                    'Verifikasi Exam Browser belum tersedia. Attempt ini belum dapat dilanjutkan melalui mode wajib Exambro.');
             }
 
             if ($generation !== (int) $attempt['client_generation']) {
