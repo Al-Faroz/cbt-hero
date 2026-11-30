@@ -233,8 +233,16 @@ class PsychologyPreparationService
         $sequence = 0; $revisionIds = [];
         foreach ($rows as $row) {
             $sequence++;
+            $dimensionMap = $db->table('psych_version_item_dimension AS im')
+                ->select('im.psych_dimension_id, im.weight_percent')
+                ->where('im.psych_version_item_id', (int) $row['id'])
+                ->orderBy('im.psych_dimension_id', 'ASC')->get()->getResultArray();
             $metadata = [
                 'domain' => 'PSYCHOLOGY', 'section_id' => (int) $row['psych_section_id'],
+                'dimension_map' => array_map(static fn(array $mapping): array => [
+                    'psych_dimension_id' => (int) $mapping['psych_dimension_id'],
+                    'weight_percent' => (float) $mapping['weight_percent'],
+                ], $dimensionMap),
                 'section_type' => (string) $row['section_type'], 'section_name' => (string) $row['section_name'],
                 'section_key' => (string) $row['section_key'], 'response_mode' => (string) $row['response_mode'],
                 'section_instructions' => (string) ($row['instructions_html'] ?? ''),
