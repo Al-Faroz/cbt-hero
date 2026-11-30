@@ -137,6 +137,24 @@ class AnswerSyncService
         if ($item === null)
             return $baseAck + ['reason' => 'ITEM_NOT_ASSIGNED', 'server_revision_after' => $serverRevision];
 
+        // Durable mutation ledger: replay of any previously ACKed mutation
+        // returns its original ACK, even after later edits or the Attempt deadline.
+        $priorMutation = $db->table('attempt_answer_mutations')
+            ->where('attempt_id', (int) $attempt['id'])
+            ->where('mutation_id', $mutationId)
+            ->get()->getRowArray();
+        if ($priorMutation !== null) {
+            if ((int) $priorMutation['prepared_assignment_item_id'] !== $itemId
+                || (int) $priorMutation['client_revision'] !== $clientRevision) {
+                $baseAck['reason'] = 'IDEMPOTENCY_CONFLICT';
+                return $baseAck + ['server_revision_after' => $serverRevision];
+            }
+            $baseAck['accepted'] = true;
+            $baseAck['server_revision'] = (int) $priorMutation['server_revision'];
+            $baseAck['reason'] = 'DUPLICATE_ACK';
+            return $baseAck + ['server_revision_after' => $serverRevision];
+        }
+
         $existing = $db->table('attempt_response')->where('attempt_id', (int) $attempt['id'])
             ->where('prepared_assignment_item_id', $itemId)->get()->getRowArray();
         if ($existing !== null
@@ -206,6 +224,14 @@ class AnswerSyncService
         } else {
             $db->table('attempt_response')->where('id', (int) $existing['id'])->update($values);
         }
+
+        $db->table('attempt_answer_mutations')->insert([
+            'attempt_id' => (int) $attempt['id'],
+            'mutation_id' => $mutationId,
+            'prepared_assignment_item_id' => $itemId,
+            'client_revision' => $clientRevision,
+            'server_revision' => $serverRevision,
+        ]);
 
         $baseAck['accepted'] = true;
         $baseAck['server_revision'] = $serverRevision;
