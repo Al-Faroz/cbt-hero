@@ -263,7 +263,7 @@
                 section_id: Number($('psychItemSection').value), stable_key: $('psychItemKey').value.trim(),
                 item_type: $('psychItemType').value.trim(), content_html: $('psychItemContent').value,
                 sequence_no: Number($('psychItemOrder').value), max_point: Number($('psychItemMaxPoint').value),
-                options, score_map, reverse_scoring: false,
+                options, score_map, dimension_map: dimensionMap, reverse_scoring: false,
             });
             await selectVersion(versionId);
             $('psychItemKey').value = ''; $('psychItemContent').value = '';
