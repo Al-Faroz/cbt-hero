@@ -60,7 +60,7 @@ class PsychologyResultService
             ->join('attempt AS a', 'a.id = ar.attempt_id')
             ->join('prepared_assignment_item AS pai', 'pai.id = ar.prepared_assignment_item_id')
             ->join('psych_item_revision AS pir', 'pir.id = pai.psych_item_revision_id')
-            ->where('a.jadwal_id', $jadwalId)->where('a.status', 'FINISHED')
+            ->where('a.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')
             ->whereIn('ar.scoring_state', ['PENDING_MANUAL', 'NEEDS_REVIEW'])
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
             ->orderBy('pai.sequence_no', 'ASC')->get()->getResultArray();
