@@ -47,9 +47,10 @@ class PsychologyResultService
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
             ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, pi.nama AS instrument_name, v.version_label')
+            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
-            ->where('j.id', $jadwalId)->get()->getRowArray();
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')->get()->getRowArray();
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
 
         $dimensions = $db->table('psych_version_dimension AS vd')
@@ -110,8 +111,9 @@ class PsychologyResultService
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
             ->select('j.id, j.results_finalized_at, pi.nama AS instrument_name')
+            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
-            ->where('j.id', $jadwalId)->get()->getRowArray();
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')->get()->getRowArray();
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
         if ($schedule['results_finalized_at'] !== null) {
             return ['ok' => true, 'status' => 200, 'data' => [
@@ -156,9 +158,10 @@ class PsychologyResultService
                 . 'a.jadwal_id, a.root_jadwal_id, pi.nama AS instrument_name, v.version_label')
             ->join('attempt AS a', 'a.id = rs.attempt_id')
             ->join('jadwal AS j', 'j.id = a.jadwal_id')
+            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
-            ->where('rs.id', $snapshotId)->where('rs.result_type', 'PSYCHOLOGY')
+            ->where('rs.id', $snapshotId)->where('rs.result_type', 'PSYCHOLOGY')->where('k.jenis', 'PSIKOLOGIS')
             ->get()->getRowArray();
         if ($header === null) return $this->error(404, 'NOT_FOUND', 'Hasil Psikologi tidak ditemukan.');
 
