@@ -58,7 +58,7 @@ Belum ada bukti eksekusi untuk:
 - Browser/mobile regression, ekspor CSV/XLSX/PDF, serta formula injection fixtures.
 - Regression keseluruhan modul Akademik sampai Psikologi.
 
-GitHub PR dalam keadaan Draft dan belum memiliki status checks yang membuktikan test pass. `mergeable=true` hanya berarti GitHub tidak mendeteksi konflik merge saat status terakhir diperiksa; itu bukan tanda bahwa aplikasi lolos pengujian.
+PR berjenjang yang diperiksa: #4 (5D), #5 (5F), dan #6 (5G); ketiganya masih Draft/open dan belum di-merge. Pada commit yang diperiksa, GitHub mengembalikan **0 commit statuses dan 0 workflow runs** untuk ketiga head SHA. `mergeable=true` pada PR #6 hanya berarti GitHub tidak mendeteksi konflik merge saat status terakhir diperiksa; itu bukan tanda bahwa aplikasi lolos pengujian.
 
 ## Keputusan kesiapan
 
