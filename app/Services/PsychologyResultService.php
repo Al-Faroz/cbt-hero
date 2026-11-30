@@ -16,7 +16,8 @@ class PsychologyResultService
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
-            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')->get()->getRowArray();
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
+            ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
 
         $rows = $db->table('official_result_pointer AS op')
@@ -87,7 +88,8 @@ class PsychologyResultService
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
-            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')->get()->getRowArray();
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
+            ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
 
         $dimensions = $db->table('psych_version_dimension AS vd')
@@ -150,7 +152,8 @@ class PsychologyResultService
             ->select('j.id, j.results_finalized_at, pi.nama AS instrument_name')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
-            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')->get()->getRowArray();
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
+            ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
         if ($schedule['results_finalized_at'] !== null) {
             return ['ok' => true, 'status' => 200, 'data' => [
