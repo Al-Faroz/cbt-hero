@@ -69,6 +69,12 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 
 **Perbaikan:** payload null untuk mode TEXT kini menghasilkan `AUTO_ZERO` dengan skor nol. Antrean koreksi juga menyaring respons TEXT kosong/whitespace yang tersimpan dengan status lama `PENDING_MANUAL`, tetapi tetap mempertahankan jawaban tertulis nonkosong dan item `NEEDS_REVIEW`.
 
+### R08 — Perubahan BUKA/TAHAN membuat Prepared Assignment stale
+
+**Temuan:** fingerprint Preparation Akademik dan Psikologi sebelumnya memasukkan `access_state`. Perubahan operasional BUKA/TAHAN dapat membuat assignment READY dianggap stale walaupun isi soal/instrumen dan kontrak assignment tidak berubah.
+
+**Perbaikan:** `access_state` dikeluarkan dari fingerprint Preparation Akademik dan Psikologi. Status BUKA/TAHAN tetap diperiksa pada jalur START; perubahan akses tidak memerlukan rebuild assignment. Acceptance 5G-32 ditambahkan untuk kedua domain.
+
 ## Batasan / tindak lanjut
 
 1. Statistik Psikologi saat ini statistik deskriptif skor mentah, bukan norma, diagnosis, atau interpretasi klinis.
@@ -80,5 +86,6 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 ## Acceptance tambahan
 
 - 5G-24: perubahan revisi soal/bobot Bank setelah assignment dipakai tidak mengubah hasil Rescore atau batas koreksi manual Attempt lama.
+- 5G-32: perubahan operasional BUKA/TAHAN tidak mengubah fingerprint Prepared Assignment Akademik maupun Psikologi; START tetap tunduk pada access state terbaru.
 
 **Jangan merge/deploy sebelum tahap pengujian menyeluruh.**
