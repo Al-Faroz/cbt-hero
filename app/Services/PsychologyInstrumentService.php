@@ -705,7 +705,7 @@ class PsychologyInstrumentService
         }
         $dimensionCount = count($versionDimensionIds);
         if ((string) $version['scoring_model'] === 'MATRIX') {
-            if ($dimensionCount < 1) $errors[] = 'Model scoring MATRIX/HYBRID memerlukan minimal satu dimensi.';
+            if ($dimensionCount < 1) $errors[] = 'Model scoring MATRIX memerlukan minimal satu dimensi.';
             foreach ($items as $item) {
                 if ($item['section_type'] !== 'OBJECTIVE') continue;
                 $optionRows = $db->table('psych_option')->select('id')
@@ -715,13 +715,29 @@ class PsychologyInstrumentService
                     $errors[] = 'Item objektif #' . $item['psych_item_id'] . ' belum memiliki opsi.';
                     continue;
                 }
+                $matrixRows = $db->table('psych_scoring_matrix')
+                    ->select('psych_option_id, points, response_role')
+                    ->where('psych_item_revision_id', (int) $item['psych_item_revision_id'])
+                    ->get()->getResultArray();
+                $optionPoints = [];
+                foreach ($matrixRows as $matrixRow) {
+                    $optionId = (int) $matrixRow['psych_option_id'];
+                    $optionPoints[$optionId] = ($optionPoints[$optionId] ?? 0.0)
+                        + ((string) $matrixRow['response_role'] === 'IGNORE' ? 0.0 : (float) $matrixRow['points']);
+                }
                 foreach ($optionRows as $option) {
-                    $mapped = (int) $db->table('psych_scoring_matrix')
-                        ->where('psych_item_revision_id', (int) $item['psych_item_revision_id'])
-                        ->where('psych_option_id', (int) $option['id'])->countAllResults();
-                    if ($mapped < 1) {
+                    if (!array_key_exists((int) $option['id'], $optionPoints)) {
                         $errors[] = 'Opsi ' . $option['id'] . ' pada item #' . $item['psych_item_id'] . ' belum memiliki aturan skor.';
                     }
+                }
+                $possibleScores = array_values($optionPoints);
+                $responseMode = (string) ($item['response_mode'] ?? '');
+                $maximumPossible = $responseMode === 'SINGLE_CHOICE'
+                    ? max([0.0, ...$possibleScores])
+                    : array_sum(array_map(static fn(float $score): float => max(0.0, $score), $possibleScores));
+                if ($maximumPossible > (float) $item['max_point'] + 0.0001) {
+                    $errors[] = 'Skor maksimum matriks item #' . $item['psych_item_id']
+                        . ' melebihi Max Point yang ditetapkan (' . $item['max_point'] . ').';
                 }
             }
         }
