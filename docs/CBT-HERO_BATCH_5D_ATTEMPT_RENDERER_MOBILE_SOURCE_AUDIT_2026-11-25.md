@@ -375,3 +375,13 @@ Perbaikan: tambahkan listener storage event untuk mendeteksi heartbeat/lock dari
 File: assets/js/exam-tab-lock.js  
 Commit: 513f3d592ea09195791d7a44f3a51e41b1721e5d.  
 Acceptance E61 ditambahkan; belum diuji pada browser/WebView tanpa BroadcastChannel dan skenario multi-tab race.
+
+
+### 5D-25 — sync jawaban tetap menunggu backoff lama setelah server resume
+Ketika Attempt paused, Answer Sync dapat menerima ATTEMPT_PAUSED dan menjadwalkan exponential backoff hingga 30 detik. Setelah status polling memastikan server sudah resume, pemanggilan sync-needed sebelumnya tetap tertahan oleh retryTimer lama sehingga antrean jawaban tidak segera dikirim dan drain/finalisasi dapat menunggu lebih lama.
+
+Perbaikan: event server-resumed membatalkan retry timer lama, mengembalikan backoff ke 1 detik, dan memulai sync ulang. Event ini hanya dipicu setelah state resume dikonfirmasi server.
+
+File: assets/js/exam-sync.js  
+Commit: c8d5f9e09c63c9a4892e823480c8d6f894644e87.  
+Acceptance E62 ditambahkan; belum diuji dengan pause/resume dan queue retry fixture.
