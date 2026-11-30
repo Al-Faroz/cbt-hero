@@ -117,6 +117,7 @@ ini ikut fingerprint Preparation sehingga assignment lama terdeteksi STALE.
 | E56 | Bank Matching memakai left_key/right_key numerik dan peserta menyimpan pasangan. | Sync, storage JSON, scoring, dan bootstrap alias mempertahankan key numerik; pasangan tidak hilang saat PHP mengubah key menjadi integer. |
 | E57 | PG Kompleks menerima payload selected yang berisi tipe non-string atau key melebihi 64 karakter. | Payload ditolak sebagai ANSWER_INVALID; nilai invalid tidak dibuang diam-diam menjadi jawaban parsial. |
 | E58 | IndexedDB menolak penyimpanan Blob gambar critical (quota/write failure). | Gambar tidak dihitung sebagai cached; saat online renderer tetap memakai URL asli, dan offline recovery tidak mengklaim gambar tersedia jika Blob gagal disimpan. |
+| E59 | Fullscreen Pause sudah tercatat sebelum deadline, tetapi response hilang dan retry tiba setelah deadline awal. | Server mengembalikan pause yang sudah tercatat; retry tidak membuat pause baru atau mengubah deadline. Deadline tetap diperiksa untuk pause baru. |
 
 ## Catatan Exam Browser
 
