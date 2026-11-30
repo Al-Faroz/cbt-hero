@@ -224,6 +224,34 @@
         } catch (error) { feedback(error.message, true); }
     });
 
+    $('psychUploadMedia').addEventListener('click', async () => {
+        const file = $('psychItemMedia').files?.[0];
+        if (!file) { $('psychMediaFeedback').textContent = 'Pilih gambar terlebih dahulu.'; return; }
+        const form = new FormData(); form.append('file', file);
+        const headers = {Accept: 'application/json'};
+        headers['X-CSRF-TOKEN'] = document.querySelector('meta[name="csrf-token"]').content;
+        $('psychUploadMedia').disabled = true;
+        try {
+            const response = await fetch(base.replace('/psychology', '/question-media'), {
+                method: 'POST', credentials: 'same-origin', headers, body: form,
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.ok !== true) throw new Error(result?.error?.message || 'Upload gambar gagal.');
+            const token = '[[media:' + result.data.id + ']]';
+            const field = $('psychItemContent');
+            const start = field.selectionStart ?? field.value.length;
+            const end = field.selectionEnd ?? start;
+            field.value = field.value.slice(0, start) + token + field.value.slice(end);
+            field.focus(); field.selectionStart = field.selectionEnd = start + token.length;
+            $('psychMediaFeedback').textContent = 'Gambar #' + result.data.id + ' disisipkan. Simpan item untuk mengikat media ke revisi.';
+            $('psychItemMedia').value = '';
+        } catch (error) {
+            $('psychMediaFeedback').textContent = error.message;
+        } finally {
+            $('psychUploadMedia').disabled = false;
+        }
+    });
+
     $('psychItemForm').addEventListener('submit', async event => {
         event.preventDefault();
         try {
