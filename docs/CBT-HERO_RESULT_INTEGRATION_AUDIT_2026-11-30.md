@@ -93,7 +93,8 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 2. Label dimensi Psikologi sudah dibekukan pada `psych_version_dimension` saat versi instrumen disimpan dan disalin ke `psych_dimension_result` saat snapshot hasil dibuat. Migration Phase 5G melakukan backfill best-effort untuk data lama; untuk hasil lama, label historis sebelum migration tidak dapat dipulihkan bila sebelumnya sudah berubah.
 3. Hasil Psikologi saat ini tidak ditampilkan ke peserta pada halaman selesai; hanya manager yang memiliki permission dapat melihat hasil. Perlakuan ini adalah default privasi saat ini.
 4. Rekap Akademik dan hasil Psikologi memang dua ruang laporan terpisah; belum ada agregasi lintas-domain dan tidak boleh mencampur skor Psikologi ke rata-rata nilai akademik.
-5. Acceptance 5G-25 sampai 5G-31 memverifikasi pemisahan revisi pada analisis item, Live Scoring, dan workspace Penilaian.\n6. Media opsi Psikologi kini dapat diunggah melalui target `option_key`; tampilan token/media di browser dan mobile tetap harus diverifikasi pada tahap pengujian.\n7. Riwayat koreksi kini tersedia per response pada workspace Penilaian melalui endpoint terlindungi; data menampilkan nilai lama/baru, alasan, waktu, dan ID manager. Nama manager belum ditampilkan, hanya ID.\n8. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test. Migration `CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql` serta `CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql` wajib diterapkan sesuai urutan dokumentasi sebelum deployment.
+5. Acceptance 5G-25 sampai 5G-31 memverifikasi pemisahan revisi pada analisis item, Live Scoring, dan workspace Penilaian.
+6. Media opsi Psikologi kini dapat diunggah melalui target `option_key`; tampilan token/media di browser dan mobile tetap harus diverifikasi pada tahap pengujian.\n7. Riwayat koreksi kini tersedia per response pada workspace Penilaian melalui endpoint terlindungi; data menampilkan nilai lama/baru, alasan, waktu, dan ID manager. Nama manager belum ditampilkan, hanya ID.\n8. Belum dijalankan PHP lint, SQL migration, PHPUnit, API integration, concurrency, browser/mobile/offline, fixture export, dan regression test. Migration `CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql` serta `CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql` wajib diterapkan sesuai urutan dokumentasi sebelum deployment.
 
 ## Acceptance tambahan
 
@@ -112,3 +113,20 @@ Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
 
 **Perbaikan:** daftar hasil menandai Attempt dengan versi berbeda dan mengeluarkannya dari statistik; UI memberi peringatan serta menonaktifkan export. Export server menolak seluruh berkas jika ditemukan ketidaksesuaian versi. Detail hanya dibuka bila Attempt dan root memakai versi yang sama. Antrean koreksi dibatasi ke versi root. Rescore dan finalisasi juga memeriksa domain serta versi setiap Attempt sebelum membuat snapshot; operasi dibatalkan jika ada campuran domain/versi. Pemeriksaan ini bersifat fail-closed, bukan auto-migrasi data.
 
+
+
+### R12 — Nilai snapshot yang versi instrumennya menyimpang masih terlihat pada tabel hasil
+
+**Temuan:** setelah deteksi mismatch versi ditambahkan, baris masih menampilkan skor snapshot lama walaupun statistik dan detail sudah diblokir. Ini berisiko dibaca sebagai nilai resmi Jadwal utama.
+
+**Perbaikan:** untuk Attempt mismatch, daftar hasil kini mengosongkan skor dan mengganti status menjadi `VERSION_MISMATCH`. Baris tetap terlihat agar operator dapat mengidentifikasi data yang perlu ditelusuri, tetapi tidak menampilkan angka sebagai hasil resmi. Acceptance 5G-37 ditambahkan.
+
+### R13 — Pengamanan cache dan audit akses antrean koreksi Psikologi
+
+**Temuan:** endpoint API sudah mengirim `Cache-Control: no-store, private`, tetapi halaman shell manager belum menetapkan kebijakan cache. Cabang antrean koreksi yang sudah FINAL juga kembali lebih awal sebelum mencatat akses.
+
+**Perbaikan:** halaman Hasil Psikologi manager kini menetapkan `no-store, private`. Akses antrean koreksi tetap dicatat di audit log meskipun Jadwal sudah FINAL dan antrean kosong. Acceptance 5G-38 ditambahkan.
+
+### Hak akses hasil Psikologi — keputusan kebijakan masih diperlukan
+
+Seluruh halaman dan API Hasil Psikologi saat ini dilindungi permission `master.exam.manage`, sama dengan modul ujian lain. Ini mencegah akses publik/tanpa otorisasi, tetapi belum memisahkan hak melihat hasil Psikologi dari hak mengelola ujian. Karena hasil Psikologi bersifat sensitif, granular role (misalnya petugas Psikologi khusus) tidak akan saya ciptakan sepihak. Sebelum produksi, pemilik sistem perlu menetapkan siapa yang boleh melihat, mengoreksi, dan mengekspor hasil. Sampai ada keputusan, akses tetap mengikuti permission manager yang sudah ada dan harus dianggap sebagai batasan kebijakan yang belum diselesaikan.
