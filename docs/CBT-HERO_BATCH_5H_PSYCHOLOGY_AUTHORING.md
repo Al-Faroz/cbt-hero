@@ -40,7 +40,7 @@ Status: **AUTHORING HARDENING IMPLEMENTED IN SOURCE — NOT TESTED — NOT READY
 
 ## 5H-05 — Psychology sensitive-result permissions
 - Adds dedicated permissions: `psychology.results.view`, `psychology.responses.view`, `psychology.scoring.manage`, `psychology.results.export`, `psychology.results.finalize`, and `psychology.audit.view`.
-- ADMIN retains wildcard access. OPERATOR does not receive these Psychology-sensitive permissions by default; the normal academic/exam permissions remain unchanged.
+- ADMIN retains wildcard access. OPERATOR receives only `psychology.results.view` for the result list and descriptive aggregates; item-level responses, scoring, export, finalization, and audit history remain ADMIN-only by default. Existing Academic/exam permissions remain unchanged.
 - Result list and descriptive aggregates require `psychology.results.view`.
 - Individual result detail, item-level responses, and interpretations require `psychology.responses.view`.
 - Pending manual scoring and Psychology manual-score mutations require `psychology.scoring.manage`. The service enforces this domain check even if a caller reaches the shared generic scoring endpoint.
