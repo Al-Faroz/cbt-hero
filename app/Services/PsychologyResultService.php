@@ -95,7 +95,19 @@ class PsychologyResultService
             'VIEW_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT', 'Melihat daftar hasil psikologi Jadwal #' . $jadwalId,
             (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
             'jadwal', $jadwalId, null, ['result_count' => count($rows)]);
-        return ['ok' => true, 'status' => 200, 'data' => ['schedule' => $schedule, 'items' => $rows, 'summary' => $summary]];
+
+        // Summary permission must not disclose identifiable participant scores.
+        // Keep aggregates calculated above, but only response-level permission
+        // may receive the per-participant result rows and snapshot identifiers.
+        $canViewIndividual = (new PermissionService())->hasPermission(
+            (string) ($actor['role'] ?? ''), PermissionService::PSYCHOLOGY_RESPONSES_VIEW
+        );
+        return ['ok' => true, 'status' => 200, 'data' => [
+            'schedule' => $schedule,
+            'items' => $canViewIndividual ? $rows : [],
+            'items_restricted' => !$canViewIndividual,
+            'summary' => $summary,
+        ]];
     }
 
     public function exportCsv(int $jadwalId, array $actor): array
