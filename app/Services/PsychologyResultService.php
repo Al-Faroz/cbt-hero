@@ -24,9 +24,9 @@ class PsychologyResultService
             ->select('op.result_snapshot_id, op.attempt_id, a.nomor_peserta_snapshot, a.nama_snapshot, '
                 . 'a.rombel_snapshot, attempt_j.psych_instrument_version_id AS attempt_version_id, '
                 . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at')
-            ->join('attempt AS a', 'a.id = op.attempt_id')
+            ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id')
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
-            ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id')
+            ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
             ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
             ->get()->getResultArray();
@@ -131,9 +131,9 @@ class PsychologyResultService
             ->select('op.result_snapshot_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
                 . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
                 . 'rs.final_score, rs.scoring_status, rs.is_final, rs.payload_json')
-            ->join('attempt AS a', 'a.id = op.attempt_id')
+            ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id')
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
-            ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id')
+            ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
             ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
             ->get()->getResultArray();
@@ -274,6 +274,7 @@ class PsychologyResultService
             ->join('attempt AS a', 'a.id = rs.attempt_id')
             ->join('jadwal AS j', 'j.id = a.jadwal_id')
             ->join('jadwal AS root_j', 'root_j.id = a.root_jadwal_id')
+            ->join('official_result_pointer AS op', 'op.root_jadwal_id = a.root_jadwal_id AND op.attempt_id = a.id AND op.result_snapshot_id = rs.id')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
