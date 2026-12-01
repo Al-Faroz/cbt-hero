@@ -16,6 +16,7 @@ class PermissionService
     public const PSYCHOLOGY_RESPONSES_VIEW = 'psychology.responses.view';
     public const PSYCHOLOGY_SCORING = 'psychology.scoring.manage';
     public const PSYCHOLOGY_EXPORT = 'psychology.results.export';
+    public const PSYCHOLOGY_FINALIZE = 'psychology.results.finalize';
 
     public const USERS_MANAGE = 'system.users.manage';
     public const SETTINGS_MANAGE = 'system.settings.manage';
@@ -86,6 +87,7 @@ class PermissionService
                 self::PSYCHOLOGY_RESPONSES_VIEW,
                 self::PSYCHOLOGY_SCORING,
                 self::PSYCHOLOGY_EXPORT,
+                self::PSYCHOLOGY_FINALIZE,
             ];
         }
 
