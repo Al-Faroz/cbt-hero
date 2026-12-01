@@ -92,7 +92,7 @@ class PsychologyScoringService
                     $hasReverseRole = (bool) array_filter($matrixRoles,
                         static fn(array $entry): bool => (string) $entry['response_role'] === 'REVERSE');
                     if ((int) ($row['reverse_scoring'] ?? 0) === 1 || $hasReverseRole) {
-                        throw new \\RuntimeException(
+                        throw new \RuntimeException(
                             'Unsupported reverse-scoring configuration on Psychology item #' . (int) $row['item_id']
                         );
                     }
