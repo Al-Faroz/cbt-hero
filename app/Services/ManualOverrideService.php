@@ -87,6 +87,7 @@ class ManualOverrideService
             $row = $db->query(
                 "SELECT ar.*, a.jadwal_id, a.root_jadwal_id, a.peserta_kegiatan_id, a.prepared_assignment_id, "
                 . "a.status AS attempt_status, COALESCE(root_j.results_finalized_at, j.results_finalized_at) AS results_finalized_at, j.psych_instrument_id, "
+                . "pai.metadata_json AS prepared_item_metadata, piv.scoring_model AS psych_scoring_model, "
                 . "s.status AS question_status, COALESCE(sr.max_point, JSON_UNQUOTE(JSON_EXTRACT(pai.metadata_json, '$.max_point'))) AS max_point, "
                 . "sr.change_kind "
                 . "FROM attempt_response ar "
@@ -94,6 +95,8 @@ class ManualOverrideService
                 . "JOIN jadwal j ON j.id = a.jadwal_id "
                 . "JOIN jadwal root_j ON root_j.id = a.root_jadwal_id "
                 . "JOIN prepared_assignment_item pai ON pai.id = ar.prepared_assignment_item_id "
+                . "LEFT JOIN prepared_assignment pa ON pa.id = pai.prepared_assignment_id "
+                . "LEFT JOIN psych_instrument_version piv ON piv.id = pa.psych_instrument_version_id "
                 . "LEFT JOIN soal s ON s.id = pai.soal_id "
                 . "LEFT JOIN soal_revision sr ON sr.id = pai.soal_revision_id "
                 . "WHERE ar.id = ? FOR UPDATE",
@@ -116,6 +119,28 @@ class ManualOverrideService
                 || (string) ($row['change_kind'] ?? '') === 'VOID') {
                 $db->transRollback();
                 return $this->error(423, 'QUESTION_VOID', 'Soal VOID dikeluarkan dari scoring dan tidak dapat diberi nilai manual.');
+            }
+
+            // Psychology manual scoring is valid only for written responses or
+            // instruments explicitly configured with the MANUAL scoring model.
+            // MATRIX items are authoritative from their option/dimension matrix;
+            // accepting an override there would log success while snapshot scoring
+            // silently recomputes and ignores effective_score.
+            if ($row['psych_instrument_id'] !== null) {
+                $meta = json_decode((string) ($row['prepared_item_metadata'] ?? ''), true);
+                $meta = is_array($meta) ? $meta : [];
+                $mode = (string) ($meta['response_mode'] ?? '');
+                $model = (string) ($row['psych_scoring_model'] ?? '');
+                $answer = json_decode((string) ($row['answer_payload'] ?? ''), true);
+                $hasResponse = $mode === 'TEXT'
+                    ? (is_array($answer) && trim((string) ($answer['text'] ?? '')) !== '')
+                    : (is_array($answer) && !empty($answer['selected']));
+                $manualAllowed = $mode === 'TEXT' || $model === 'MANUAL';
+                if (!$manualAllowed || !$hasResponse) {
+                    $db->transRollback();
+                    return $this->error(422, 'MANUAL_SCORING_NOT_APPLICABLE',
+                        'Koreksi manual hanya berlaku untuk respons tertulis yang terisi atau instrumen dengan model scoring MANUAL.');
+                }
             }
 
             $max = max(0.0, (float) $row['max_point']);
