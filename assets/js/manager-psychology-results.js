@@ -112,7 +112,9 @@
         }
         if (canScore) await loadPending();
         if (canAudit) await loadAuditHistory();
-        feedback((data.items || []).length + ' hasil tersedia · ' + (schedule.instrument_name || 'Instrumen Psikologi'));
+        feedback(data.items_restricted
+            ? 'Ringkasan tersedia · daftar skor individual dibatasi · ' + (schedule.instrument_name || 'Instrumen Psikologi')
+            : (data.items || []).length + ' hasil tersedia · ' + (schedule.instrument_name || 'Instrumen Psikologi'));
     };
     const loadPending = async () => {
         const id = Number($('psychResultSchedule').value || 0);
