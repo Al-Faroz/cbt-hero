@@ -118,7 +118,7 @@ class PsychologyResultService
         $results = $db->table('official_result_pointer AS op')
             ->select('op.result_snapshot_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
                 . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
-                . 'rs.final_score, rs.scoring_status, rs.is_final')
+                . 'rs.final_score, rs.scoring_status, rs.is_final, rs.payload_json')
             ->join('attempt AS a', 'a.id = op.attempt_id')
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id')
@@ -142,23 +142,37 @@ class PsychologyResultService
             $dimensionRows = $db->table('psych_dimension_result')
                 ->whereIn('result_snapshot_id', $snapshotIds)->get()->getResultArray();
             foreach ($dimensionRows as $dimensionRow) {
-                $dimensionScoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']]
-                    = $dimensionRow['raw_score'];
+                $dimensionScoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']] = [
+                    'raw_score' => $dimensionRow['raw_score'],
+                    'category' => $dimensionRow['category'],
+                    'interpretation' => $dimensionRow['interpretation'],
+                ];
             }
         }
 
         $stream = fopen('php://temp', 'r+');
-        $header = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah', 'Status Scoring', 'Final'];
-        foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name']);
+        $header = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah', 'Status Scoring', 'Final',
+            'Kunci Populasi', 'Kategori Norma Total', 'Interpretasi Norma Total'];
+        foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Skor Mentah)');
+        foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Kategori)');
+        foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Interpretasi)');
         fputcsv($stream, $header);
         foreach ($results as $result) {
             $scores = $dimensionScoreMap[(int) $result['result_snapshot_id']] ?? [];
+            $payload = $result['payload_json'] ? json_decode((string) $result['payload_json'], true) : [];
+            $payload = is_array($payload) ? $payload : [];
+            $totalNorm = is_array($payload['total_norm'] ?? null) ? $payload['total_norm'] : [];
             $row = [
                 $this->csvSafe($result['nomor_peserta_snapshot']), $this->csvSafe($result['nama_snapshot']), $this->csvSafe($result['rombel_snapshot']),
                 $this->csvSafe($schedule['instrument_name']), $this->csvSafe($schedule['version_label']), $result['final_score'],
                 $result['scoring_status'], (int) $result['is_final'] === 1 ? 'FINAL' : 'PROVISIONAL',
+                $this->csvSafe($payload['population_key_snapshot'] ?? ''),
+                $this->csvSafe($totalNorm['category'] ?? ''),
+                $this->csvSafe($totalNorm['interpretation'] ?? ''),
             ];
-            foreach ($dimensions as $dimension) $row[] = $scores[(int) $dimension['id']] ?? '';
+            foreach ($dimensions as $dimension) $row[] = $scores[(int) $dimension['id']]['raw_score'] ?? '';
+            foreach ($dimensions as $dimension) $row[] = $this->csvSafe($scores[(int) $dimension['id']]['category'] ?? '');
+            foreach ($dimensions as $dimension) $row[] = $this->csvSafe($scores[(int) $dimension['id']]['interpretation'] ?? '');
             fputcsv($stream, $row);
         }
         rewind($stream);
