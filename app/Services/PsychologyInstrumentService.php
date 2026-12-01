@@ -748,7 +748,7 @@ class PsychologyInstrumentService
                     continue;
                 }
                 $matrixRows = $db->table('psych_scoring_matrix')
-                    ->select('psych_option_id, points, response_role')
+                    ->select('psych_option_id, psych_dimension_id, points, response_role')
                     ->where('psych_item_revision_id', (int) $item['psych_item_revision_id'])
                     ->get()->getResultArray();
                 $revision = $db->table('psych_item_revision')->select('reverse_scoring')
