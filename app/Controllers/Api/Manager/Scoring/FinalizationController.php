@@ -23,6 +23,7 @@ class FinalizationController extends BaseController
     {
         return [
             'user_id' => (int) (session()->get('manager_auth')['user_id'] ?? 0),
+            'role' => (string) (session()->get('manager_auth')['role'] ?? ''),
             'ip' => $this->request->getIPAddress(),
             'agent' => (string) $this->request->getUserAgent(),
         ];
