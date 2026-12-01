@@ -14,7 +14,8 @@
     data-can-view-responses="<?= $canViewPsychologyResponses ? '1' : '0' ?>"
     data-can-score="<?= $canScorePsychology ? '1' : '0' ?>"
     data-can-export="<?= $canExportPsychology ? '1' : '0' ?>"
-    data-can-finalize="<?= $canFinalizePsychology ? '1' : '0' ?>">
+    data-can-finalize="<?= $canFinalizePsychology ? '1' : '0' ?>"
+    data-can-audit="<?= $canViewPsychologyAudit ? '1' : '0' ?>">
     <section class="manager-section-card mb-3">
         <div class="card-body">
             <label class="cbt-form-label" for="psychResultSchedule">Jadwal Psikologis</label>
@@ -33,6 +34,16 @@
         <div class="card-body">
             <h2 class="fs-6 mb-2">Ringkasan Deskriptif</h2>
             <div id="psychResultSummary" class="small text-secondary">Pilih Jadwal untuk melihat ringkasan.</div>
+        </div>
+    </section>
+    <section class="manager-section-card mb-3">
+        <div class="card-body">
+            <h2 class="fs-6 mb-2">Riwayat Audit Psikologi</h2>
+            <?php if ($canViewPsychologyAudit): ?>
+                <div id="psychAuditHistory" class="small text-secondary">Pilih Jadwal untuk melihat riwayat audit.</div>
+            <?php else: ?>
+                <div class="small text-secondary">Riwayat audit hanya dapat dibuka oleh petugas dengan izin audit Psikologi.</div>
+            <?php endif; ?>
         </div>
     </section>
     <div class="row g-3">
