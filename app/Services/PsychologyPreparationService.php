@@ -25,7 +25,8 @@ class PsychologyPreparationService
             if ($assignment['status'] === 'FAILED') { $failed++; continue; }
             if ($assignment['status'] !== 'READY'
                 || (int) ($assignment['psych_instrument_version_id'] ?? 0) !== (int) $context['psych_instrument_version_id']
-                || !hash_equals((string) ($assignment['fingerprint'] ?? ''), $this->participantFingerprint($fingerprint, $target))) {
+                || ($assignment['used_at'] === null
+                    && !hash_equals((string) ($assignment['fingerprint'] ?? ''), $this->participantFingerprint($fingerprint, $target)))) {
                 $stale++; continue;
             }
             $ready++;
