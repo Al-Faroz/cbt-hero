@@ -32,7 +32,7 @@ Ini adalah audit source statis. Bukan pengganti lint PHP, eksekusi SQL, uji tran
 
 **Dampak:** instrumen yang disetel menggunakan reverse scoring dapat menghasilkan skor yang salah tanpa error atau warning. Ini blocker untuk menyatakan scoring Psikologi aman.
 
-**Penanganan:** jangan menebak rumus. Ada dua konsep yang harus diselaraskan secara eksplisit: flag reverse pada level item dan role REVERSE pada sel opsi-dimensi. Rumus harus menentukan basis pembalikan (mis. maksimum item/dimensi atau rentang skala), serta perilaku MULTIPLE_CHOICE. Sampai aturan tersebut dipastikan, item/versi yang menggunakan reverse harus dianggap belum aman untuk publish/finalisasi.
+**Penanganan pada branch:** rumus tidak ditebak. Preflight publikasi sekarang menolak versi yang berisi flag item `reverse_scoring` atau sel matriks `response_role=REVERSE`. Scoring snapshot juga fail-closed dengan exception jika konfigurasi reverse ditemukan pada versi yang sudah terlanjur READY/legacy, sehingga tidak dapat menghasilkan nilai normal yang keliru. Ini mitigasi keselamatan, bukan implementasi reverse scoring. Rumus tetap harus ditetapkan (basis pembalikan, batas skor, perilaku MULTIPLE_CHOICE) sebelum fitur reverse dapat diaktifkan.
 
 ### P1 — Permission `psychology.results.view` masih mengirim data per peserta
 
@@ -49,7 +49,8 @@ Ini adalah audit source statis. Bukan pengganti lint PHP, eksekusi SQL, uji tran
 
 - [x] Batasi hasil individual di endpoint ringkasan untuk role tanpa `psychology.responses.view`; agregat tetap dihitung dan dikirim.
 - [x] UI menampilkan keterangan pembatasan, bukan pesan “belum ada hasil”.
-- [ ] Reverse scoring: belum diubah karena aturan matematis dua flag (level item dan level opsi-dimensi) belum dapat dipastikan dari kontrak source. Tetap blocker.
+- [x] Reverse scoring: konfigurasi yang belum memiliki rumus eksplisit diblokir saat preflight publish dan ditolak oleh scoring snapshot (fail-closed).
+- [ ] Reverse scoring positif: belum diimplementasikan; menunggu definisi rumus matematis dan kebijakan MULTIPLE_CHOICE. Fitur tersebut tetap tidak boleh dipakai.
 
 ## Bagian yang konsisten secara struktur pada source review
 
@@ -77,4 +78,4 @@ Ini adalah audit source statis. Bukan pengganti lint PHP, eksekusi SQL, uji tran
 
 ## Status
 
-PR #7 tetap **Draft**. Temuan data minimization sudah ditangani pada source; reverse scoring tetap blocker sampai rumusnya dipastikan. Belum ada perubahan pada aturan bisnis atau rumus scoring dalam audit ini. Pengujian menyeluruh tetap ditunda sampai seluruh implementasi selesai sesuai keputusan proyek.
+PR #7 tetap **Draft**. Temuan data minimization sudah ditangani pada source. Reverse scoring sudah dimitigasi fail-closed; fitur reverse belum aktif dan tetap membutuhkan definisi rumus. Belum ada perubahan pada aturan bisnis atau rumus scoring dalam audit ini. Pengujian menyeluruh tetap ditunda sampai seluruh implementasi selesai sesuai keputusan proyek.
