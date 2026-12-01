@@ -808,6 +808,7 @@ class PsychologyInstrumentService
         $data = ['version_id' => $versionId, 'version_status' => $version['status'],
             'section_count' => count($sections), 'item_count' => count($items),
             'dimension_count' => $dimensionCount, 'errors' => array_values(array_unique($errors)),
+            'warnings' => array_values(array_unique($warnings)),
             'pass' => $errors === []];
         return ['ok' => true, 'status' => 200, 'data' => $data];
     }
