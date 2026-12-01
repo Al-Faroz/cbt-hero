@@ -13,7 +13,8 @@
     data-scoring-api="<?= esc(base_url('manager/api/psychology/responses'), 'attr') ?>"
     data-can-view-responses="<?= $canViewPsychologyResponses ? '1' : '0' ?>"
     data-can-score="<?= $canScorePsychology ? '1' : '0' ?>"
-    data-can-export="<?= $canExportPsychology ? '1' : '0' ?>">
+    data-can-export="<?= $canExportPsychology ? '1' : '0' ?>"
+    data-can-finalize="<?= $canFinalizePsychology ? '1' : '0' ?>">
     <section class="manager-section-card mb-3">
         <div class="card-body">
             <label class="cbt-form-label" for="psychResultSchedule">Jadwal Psikologis</label>
@@ -23,7 +24,7 @@
                     <select class="form-select" id="psychResultSchedule"><option value="">Pilih Jadwal Psikologis</option></select>
                 </div>
                 <?php if ($canExportPsychology): ?><button class="btn btn-outline-secondary" type="button" id="psychExportResults" disabled>Export CSV</button><?php endif; ?>
-                <button class="btn btn-cbt-primary" type="button" id="psychFinalizeResults" disabled>Finalisasi Hasil</button>
+                <?php if ($canFinalizePsychology): ?><button class="btn btn-cbt-primary" type="button" id="psychFinalizeResults" disabled>Finalisasi Hasil</button><?php endif; ?>
             </div>
             <div class="cbt-inline-feedback mt-2" id="psychResultFeedback" role="status" aria-live="polite"></div>
         </div>
