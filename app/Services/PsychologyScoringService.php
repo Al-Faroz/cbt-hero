@@ -81,6 +81,22 @@ class PsychologyScoringService
                     }
                 }
             } else {
+                // Reverse-scoring semantics are not yet defined consistently for
+                // item-level flags and option/dimension roles. Never silently score
+                // such an item as an ordinary positive matrix item.
+                if ((string) $version['scoring_model'] === 'MATRIX') {
+                    $matrixRoles = $db->table('psych_scoring_matrix')
+                        ->select('response_role')
+                        ->where('psych_item_revision_id', (int) $row['psych_item_revision_id'])
+                        ->get()->getResultArray();
+                    $hasReverseRole = (bool) array_filter($matrixRoles,
+                        static fn(array $entry): bool => (string) $entry['response_role'] === 'REVERSE');
+                    if ((int) ($row['reverse_scoring'] ?? 0) === 1 || $hasReverseRole) {
+                        throw new \\RuntimeException(
+                            'Unsupported reverse-scoring configuration on Psychology item #' . (int) $row['item_id']
+                        );
+                    }
+                }
                 $selected = [];
                 if (is_array($answer)) {
                     $value = $answer['selected'] ?? null;
