@@ -11,6 +11,7 @@
     const canViewResponses = app.dataset.canViewResponses === '1';
     const canScore = app.dataset.canScore === '1';
     const canExport = app.dataset.canExport === '1';
+    const canFinalize = app.dataset.canFinalize === '1';
 
     const feedback = (message, error = false) => {
         $('psychResultFeedback').textContent = message || '';
@@ -81,9 +82,9 @@
         schedule = data.schedule;
         hasVersionMismatch = Number(data.summary?.version_mismatch_count || 0) > 0;
         renderSummary(data.summary);
-        $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at) || hasVersionMismatch;
+        if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at) || hasVersionMismatch;
         if (canExport && $('psychExportResults')) $('psychExportResults').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
-        $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : (hasVersionMismatch ? 'Versi Instrumen Bermasalah' : 'Finalisasi Hasil');
+        if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : (hasVersionMismatch ? 'Versi Instrumen Bermasalah' : 'Finalisasi Hasil');
         const body = $('psychResultRows'); body.replaceChildren();
         for (const item of data.items || []) {
             const tr = document.createElement('tr');
@@ -230,7 +231,7 @@
             if ($('psychExportResults')) $('psychExportResults').disabled = hasVersionMismatch;
         }
     });
-    $('psychFinalizeResults').addEventListener('click', async () => {
+    if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').addEventListener('click', async () => {
         const id = Number($('psychResultSchedule').value || 0);
         if (!id || !schedule || schedule.results_finalized_at) return;
         if (!window.confirm('Finalisasi hasil Psikologi? Setelah FINAL, koreksi dan perubahan hasil tidak dapat dilakukan.')) return;
@@ -243,7 +244,7 @@
             feedback('Hasil Psikologi berhasil difinalisasi.');
         } catch (error) {
             feedback(error.message, true);
-            $('psychFinalizeResults').disabled = false;
+            if ($('psychFinalizeResults')) $('psychFinalizeResults').disabled = false;
         }
     });
     $('psychResultSchedule').addEventListener('change', () => loadResults().catch(error => feedback(error.message, true)));
