@@ -783,7 +783,7 @@ class PsychologyInstrumentService
                     $optionPoints[$optionId] = ($optionPoints[$optionId] ?? 0.0)
                         + ($role === 'IGNORE' ? 0.0 : (float) $matrixRow['points']);
                 }
-                if ($item['dimension_map'] ?? false) {
+                if ($mapRows !== []) {
                     // Matrix scoring derives dimensions from psych_scoring_matrix;
                     // the separate item allocation map is only used by MANUAL/WRITTEN scoring.
                     $warnings[] = 'Pemetaan dimensi item #' . $item['psych_item_id']
