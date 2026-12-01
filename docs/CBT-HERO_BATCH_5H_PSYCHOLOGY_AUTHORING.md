@@ -26,10 +26,18 @@ Status: **AUTHORING HARDENING IMPLEMENTED IN SOURCE — NOT TESTED — NOT READY
 - Interpretation text is trimmed and length-validated.
 - Norm rows remain version-bound and part of the instrument fingerprint.
 
-## Norm application boundary — intentionally fail closed
-Norm application is NOT enabled in this batch. The current data contract has no authoritative, frozen participant population classification (e.g. age band, grade/cohort, or other approved grouping) attached to the Psychology prepared assignment/result snapshot, and no approved priority/fallback policy when both a group-specific and general norm exist. Guessing from mutable student master data or silently falling back to a general norm could produce misleading interpretations. Therefore scoring continues to emit `norm_status=NOT_APPLIED`, with normalized score/category/interpretation unset. Before activation, the product must define one canonical population key source, snapshot it at Preparation, define whether general norms are fallback or separate-only, and freeze the selected norm key into the result snapshot.
+## 5H-04B — Preparation population snapshot and exact norm resolution
+- The canonical population source is `peserta_kegiatan.rombel_snapshot` (the class/cohort value already frozen for that Kegiatan), not mutable `peserta` master data.
+- Preparation stores its normalized value in `prepared_assignment.psych_population_key_snapshot`: uppercase; runs of characters outside A-Z, 0-9, dot, underscore and hyphen become underscore; leading/trailing punctuation is removed. Empty or over-64-character results remain NULL.
+- The population key participates in the participant assignment fingerprint. A class/cohort snapshot change therefore makes an unused assignment stale and requires Preparation rebuild; a used assignment/result retains its original key.
+- Psychology scoring resolves only rows whose `psych_version_norm.norm_group` exactly equals the frozen key and whose dimension scope (total or exact dimension) and inclusive score range match.
+- A blank/general norm is NOT a fallback for a populated participant key. This avoids silently applying a norm from a different population. If the key is absent, no norm is applied.
+- The matched category and interpretation are frozen into each dimension result and the Psychology result payload. Total-score category/interpretation are frozen in `payload.total_norm`.
+- `normalized_score` remains NULL: current norm rows are score-band/category tables, not a numeric conversion formula. No normalized value is invented.
+- Payload status is one of `APPLIED`, `PARTIAL`, `NO_MATCH`, `POPULATION_KEY_MISSING`, or `PENDING_SCORING`; the policy marker is `EXACT_POPULATION_KEY_ONLY`.
+- Migration: apply `CBT-HERO_PHASE_5H_PSYCHOLOGY_POPULATION_NORM_UPGRADE.sql` after Phase 5F and 5G. Existing assignments have no population snapshot and will be regenerated as stale through the changed fingerprint.
 
 ## Verification boundary
-- JavaScript syntax parse with `new Function()`: PASS after 5H-04A.
+- JavaScript syntax parse with `new Function()`: PASS after 5H-04A; 5H-04B changes are PHP/SQL only.
 - NOT TESTED: PHP lint, clean database migration, database constraints, upload/browser rendering, API/service tests, scoring/norm resolution, and full Psychology regression.
-- Phase 5F and 5G SQL upgrades remain prerequisites on existing installations. Do not merge/deploy this Draft PR until the agreed comprehensive test phase.
+- Phase 5F, 5G, and 5H population SQL upgrades are prerequisites on existing installations. Keep this Draft PR; do not merge/deploy before the agreed comprehensive test phase.
