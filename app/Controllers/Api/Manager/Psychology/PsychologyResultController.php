@@ -29,6 +29,12 @@ class PsychologyResultController extends BaseController
             ->setBody($result['data']['csv']);
     }
 
+    public function auditHistory(string $jadwalId)
+    {
+        $this->response->setHeader('Cache-Control', 'no-store, private');
+        return $this->respond((new PsychologyResultService())->auditHistory((int) $jadwalId, $this->actor()));
+    }
+
     public function pendingScoring(string $jadwalId)
     {
         $this->response->setHeader('Cache-Control', 'no-store, private');
