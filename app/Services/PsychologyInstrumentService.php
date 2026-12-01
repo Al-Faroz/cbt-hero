@@ -751,6 +751,13 @@ class PsychologyInstrumentService
                     ->select('psych_option_id, points, response_role')
                     ->where('psych_item_revision_id', (int) $item['psych_item_revision_id'])
                     ->get()->getResultArray();
+                $revision = $db->table('psych_item_revision')->select('reverse_scoring')
+                    ->where('id', (int) $item['psych_item_revision_id'])->get()->getRowArray();
+                if ((int) ($revision['reverse_scoring'] ?? 0) === 1
+                    || array_filter($matrixRows, static fn(array $row): bool => (string) $row['response_role'] === 'REVERSE')) {
+                    $errors[] = 'Item #' . $item['psych_item_id']
+                        . ' menggunakan reverse scoring yang rumusnya belum ditetapkan; versi tidak dapat dipublikasikan.';
+                }
                 $optionPoints = [];
                 foreach ($matrixRows as $matrixRow) {
                     $optionId = (int) $matrixRow['psych_option_id'];
