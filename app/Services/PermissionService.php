@@ -41,6 +41,7 @@ class PermissionService
         self::LIVE_SCORING,
         self::BACKUP_CREATE,
         self::LOG_VIEW,
+        self::PSYCHOLOGY_RESULTS_VIEW,
     ];
 
     public function hasPermission(string $role, string $permission): bool
