@@ -6,6 +6,10 @@
 -- underscore; leading/trailing punctuation is removed. Empty/overlong values stay NULL.
 -- Existing assignments are intentionally left NULL and become stale on next Preparation.
 
+UPDATE psych_version_norm
+SET norm_group = UPPER(TRIM(norm_group))
+WHERE norm_group IS NOT NULL;
+
 ALTER TABLE prepared_assignment
   ADD COLUMN psych_population_key_snapshot VARCHAR(64) NULL
     AFTER psych_instrument_version_id,
