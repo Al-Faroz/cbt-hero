@@ -162,11 +162,11 @@ class PsychologyPreparationService
         $target = ['peserta_kegiatan_id' => $pesertaKegiatanId, 'target_mode' => 'MAIN',
             'supersede_attempt_id' => null, 'rombel_snapshot' => $participant['rombel_snapshot'] ?? null];
         if ($context['jenis_jadwal'] === 'SUSULAN') {
-            $targetRow = $db->table('jadwal_peserta_target')
+            $targetRow = $db->table('jadwal_peserta_target AS t')
                 ->select('t.peserta_kegiatan_id, t.target_mode, t.supersede_attempt_id, pk.rombel_snapshot')
                 ->join('peserta_kegiatan AS pk', 'pk.id = t.peserta_kegiatan_id')
-                ->where('jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $pesertaKegiatanId)
-                ->where('status', 'TARGETED')->get()->getRowArray();
+                ->where('t.jadwal_id', $jadwalId)->where('t.peserta_kegiatan_id', $pesertaKegiatanId)
+                ->where('t.status', 'TARGETED')->get()->getRowArray();
             if ($targetRow === null) return null;
             $target = $targetRow;
         }
