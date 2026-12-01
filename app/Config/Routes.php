@@ -309,10 +309,12 @@ $routes->group(
         $psychResponsesFilter = ['filter' => 'manager-role:psychology.responses.view,api'];
         $psychScoringFilter = ['filter' => 'manager-role:psychology.scoring.manage,api'];
         $psychExportFilter = ['filter' => 'manager-role:psychology.results.export,api'];
+        $psychAuditFilter = ['filter' => 'manager-role:psychology.audit.view,api'];
         $routes->get('psychology/jadwal/(:num)/results', 'Api\\Manager\\Psychology\\PsychologyResultController::index/$1', $psychResultsFilter);
         $routes->get('psychology/jadwal/(:num)/pending-scoring', 'Api\\Manager\\Psychology\\PsychologyResultController::pendingScoring/$1', $psychScoringFilter);
         $routes->get('psychology/jadwal/(:num)/export', 'Api\\Manager\\Psychology\\PsychologyResultController::export/$1', $psychExportFilter);
         $routes->get('psychology/results/(:num)', 'Api\\Manager\\Psychology\\PsychologyResultController::detail/$1', $psychResponsesFilter);
+        $routes->get('psychology/jadwal/(:num)/audit-history', 'Api\\Manager\\Psychology\\PsychologyResultController::auditHistory/$1', $psychAuditFilter);
         $routes->post('psychology/responses/(:num)/manual-score', 'Api\\Manager\\Scoring\\CorrectionController::manualScore/$1', $psychScoringFilter);
 
         $kegiatan = 'Api\\Manager\\Exam\\KegiatanController::';
