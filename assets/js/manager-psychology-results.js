@@ -104,7 +104,11 @@
             tr.append(action); body.append(tr);
         }
         if (!data.items?.length) {
-            const tr = document.createElement('tr'); const td = cell('Belum ada hasil yang tersedia.'); td.colSpan = 4; tr.append(td); body.append(tr);
+            const tr = document.createElement('tr');
+            const message = data.items_restricted
+                ? 'Daftar skor individual dibatasi. Ringkasan agregat tetap tersedia di atas.'
+                : 'Belum ada hasil yang tersedia.';
+            const td = cell(message); td.colSpan = 4; tr.append(td); body.append(tr);
         }
         if (canScore) await loadPending();
         if (canAudit) await loadAuditHistory();
