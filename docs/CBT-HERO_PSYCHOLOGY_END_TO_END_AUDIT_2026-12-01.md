@@ -43,7 +43,13 @@ Ini adalah audit source statis. Bukan pengganti lint PHP, eksekusi SQL, uji tran
 
 **Dampak:** batas “ringkasan/daftar” belum sepenuhnya terwujud sebagai data minimization. Endpoint daftar tetap mengungkap skor psikologi individual yang teridentifikasi kepada role OPERATOR.
 
-**Penanganan:** sebelum role OPERATOR diberi akses operasional, response list perlu dibatasi ke statistik agregat/status jumlah saja, atau permission list harus dinaikkan ke hak akses hasil individual yang disetujui. Jangan mengandalkan penyembunyian tombol di UI.
+**Penanganan pada branch:** response list kini menghitung statistik dari seluruh hasil di server, tetapi mengembalikan `items: []` dan `items_restricted: true` untuk role yang tidak memiliki `psychology.responses.view`. Controller meneruskan role session ke service; UI menampilkan pesan bahwa daftar skor individual dibatasi. Permission route tetap menjadi gerbang utama. Ini membatasi paparan API tanpa mengubah agregat.
+
+## Perbaikan yang diterapkan selama audit
+
+- [x] Batasi hasil individual di endpoint ringkasan untuk role tanpa `psychology.responses.view`; agregat tetap dihitung dan dikirim.
+- [x] UI menampilkan keterangan pembatasan, bukan pesan “belum ada hasil”.
+- [ ] Reverse scoring: belum diubah karena aturan matematis dua flag (level item dan level opsi-dimensi) belum dapat dipastikan dari kontrak source. Tetap blocker.
 
 ## Bagian yang konsisten secara struktur pada source review
 
@@ -69,4 +75,4 @@ Ini adalah audit source statis. Bukan pengganti lint PHP, eksekusi SQL, uji tran
 
 ## Status
 
-PR #7 tetap **Draft**. Belum ada perubahan pada aturan bisnis atau rumus scoring dalam audit ini. Dua temuan P1 di atas harus ditutup sebelum audit dapat diberi status PASS. Pengujian menyeluruh tetap ditunda sampai seluruh implementasi selesai sesuai keputusan proyek.
+PR #7 tetap **Draft**. Temuan data minimization sudah ditangani pada source; reverse scoring tetap blocker sampai rumusnya dipastikan. Belum ada perubahan pada aturan bisnis atau rumus scoring dalam audit ini. Pengujian menyeluruh tetap ditunda sampai seluruh implementasi selesai sesuai keputusan proyek.
