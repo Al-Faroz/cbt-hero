@@ -52,7 +52,7 @@ class AnalisisSoalService
         }
 
         $items = $builder
-            ->groupBy("s.id, s.stable_key, COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_revision_id')), ''), pai.soal_revision_id)", false)
+            ->groupBy('s.id, s.stable_key, COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, \'$.scoring_revision_id\')), \'\'), pai.soal_revision_id)', false)
             ->orderBy('s.id', 'ASC')
             ->get()->getResultArray();
 
