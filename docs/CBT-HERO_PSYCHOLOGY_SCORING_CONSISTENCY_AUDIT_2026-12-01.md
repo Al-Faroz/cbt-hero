@@ -53,6 +53,17 @@ Pemetaan item-level `psych_version_item_dimension` tidak dipakai untuk item OBJE
 
 **Diperbaiki**: preflight mengembalikan `warnings` yang sebelumnya telah dibentuk tetapi tidak disertakan dalam response. UI authoring sudah memiliki renderer untuk daftar warning.
 
+### PSY-SC-04 — Detail snapshot lama masih dapat dibuka setelah digantikan
+
+Daftar hasil dan ekspor sudah memakai `official_result_pointer`, tetapi endpoint detail sebelumnya hanya memvalidasi bahwa snapshot berasal dari Attempt Psikologi di grup root yang sama. Snapshot lama dari Attempt yang sudah digantikan Susulan, atau snapshot sebelum koreksi terakhir pada Attempt yang sama, masih dapat dibuka jika ID-nya diketahui.
+
+**Diperbaiki** di `app/Services/PsychologyResultService.php`:
+- Endpoint detail kini mensyaratkan pasangan root + Attempt + snapshot yang tepat sama dengan `official_result_pointer`. Snapshot yang sudah tidak menjadi hasil resmi ditolak sebagai tidak ditemukan.
+- Daftar dan ekspor kini memastikan Attempt memang berada di root yang ditunjuk pointer.
+- Daftar dan ekspor memastikan snapshot yang ditunjuk benar-benar milik Attempt pada pointer tersebut; pointer yang tidak konsisten tidak akan menggabungkan identitas peserta dengan snapshot milik Attempt lain.
+
+Dampak yang diharapkan: satu peserta hanya memiliki satu hasil resmi pada satu grup Jadwal; setelah Attempt Susulan atau koreksi menghasilkan snapshot terbaru, detail hasil lama tidak lagi dapat diperlakukan sebagai hasil resmi. Riwayat audit tetap menyimpan jejak perubahan.
+
 ## Catatan yang sengaja dipertahankan
 
 - Negative points pada matriks tidak di-clamp; kontrak saat ini membolehkan nilai tersebut.
