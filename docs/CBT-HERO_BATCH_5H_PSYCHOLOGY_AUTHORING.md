@@ -24,7 +24,7 @@ Status: **AUTHORING HARDENING IMPLEMENTED IN SOURCE — NOT TESTED — NOT READY
 - The authoring UI labels the field as a population key and displays the saved norm table with group, total/dimension scope, score interval, category, and interpretation.
 - Existing overlap rejection remains scoped to the same instrument version, dimension, and exact population key.
 - Interpretation text is trimmed and length-validated.
-- Norm rows remain version-bound and part of the instrument fingerprint.
+- Norm rows remain version-bound and part of the instrument fingerprint. Existing legacy norm-group labels are not mass-normalized by SQL because case/format collisions could merge distinct ranges; they must match the normalized participant key exactly or remain unapplied.
 
 ## 5H-04B — Preparation population snapshot and exact norm resolution
 - The canonical population source is `peserta_kegiatan.rombel_snapshot` (the class/cohort value already frozen for that Kegiatan), not mutable `peserta` master data.
