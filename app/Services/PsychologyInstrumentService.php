@@ -759,10 +759,35 @@ class PsychologyInstrumentService
                         . ' menggunakan reverse scoring yang rumusnya belum ditetapkan; versi tidak dapat dipublikasikan.';
                 }
                 $optionPoints = [];
+                $seenMatrixTuples = [];
+                $validOptionIds = array_fill_keys(array_map(
+                    static fn(array $option): int => (int) $option['id'], $optionRows
+                ), true);
                 foreach ($matrixRows as $matrixRow) {
                     $optionId = (int) $matrixRow['psych_option_id'];
+                    $dimensionId = (int) ($matrixRow['psych_dimension_id'] ?? 0);
+                    $role = (string) $matrixRow['response_role'];
+                    if (!isset($validOptionIds[$optionId])) {
+                        $errors[] = 'Matriks item #' . $item['psych_item_id']
+                            . ' menunjuk opsi yang bukan bagian dari revisi item.';
+                    }
+                    if (!in_array($role, ['SELECT', 'IGNORE', 'REVERSE'], true)) {
+                        $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki response role tidak dikenal.';
+                    }
+                    $tuple = $optionId . ':' . $dimensionId;
+                    if (isset($seenMatrixTuples[$tuple])) {
+                        $errors[] = 'Matriks item #' . $item['psych_item_id']
+                            . ' memiliki aturan ganda untuk opsi dan dimensi yang sama.';
+                    }
+                    $seenMatrixTuples[$tuple] = true;
                     $optionPoints[$optionId] = ($optionPoints[$optionId] ?? 0.0)
-                        + ((string) $matrixRow['response_role'] === 'IGNORE' ? 0.0 : (float) $matrixRow['points']);
+                        + ($role === 'IGNORE' ? 0.0 : (float) $matrixRow['points']);
+                }
+                if ($item['dimension_map'] ?? false) {
+                    // Matrix scoring derives dimensions from psych_scoring_matrix;
+                    // the separate item allocation map is only used by MANUAL/WRITTEN scoring.
+                    $warnings[] = 'Pemetaan dimensi item #' . $item['psych_item_id']
+                        . ' tidak digunakan pada model MATRIX; atur dimensi melalui matriks opsi.';
                 }
                 foreach ($optionRows as $option) {
                     if (!array_key_exists((int) $option['id'], $optionPoints)) {
