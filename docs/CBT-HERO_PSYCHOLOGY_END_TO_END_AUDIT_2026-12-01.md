@@ -56,6 +56,8 @@ Ini adalah audit source statis. Bukan pengganti lint PHP, eksekusi SQL, uji tran
 - Versi instrumen dipublikasikan dengan fingerprint dan dikunci saat Preparation.
 - Preparation Psikologi membekukan `psych_instrument_version_id`, fingerprint assignment, dan population key dari `peserta_kegiatan.rombel_snapshot`; perubahan snapshot membuat assignment belum terpakai menjadi stale.
 - Scoring membaca item dari `prepared_assignment_item` dan revisi yang dibekukan, bukan item DRAFT terbaru.
+- Answer Sync memilih item berdasarkan `prepared_assignment_id` milik Attempt; ID item di luar assignment ditolak sebagai `ITEM_NOT_ASSIGNED`. Payload Psychology divalidasi terhadap response mode dan opsi milik revisi yang dibekukan.
+- Answer Sync menggunakan mutation ledger, payload hash, client revision, server revision, dan deadline server untuk replay/ACK; replay terverifikasi dapat menerima ACK lama tanpa menerapkan perubahan baru setelah deadline.
 - Norma dicari menggunakan exact population key, exact total/dimension scope, dan rentang skor inklusif; tidak ada fallback diam-diam ke norma umum.
 - Snapshot hasil disimpan sebagai record baru; koreksi manual menghasilkan snapshot versi baru dan memperbarui official pointer sesuai aturan Attempt terbaru.
 - Finalisasi mengunci root schedule, memeriksa Attempt aktif, domain dan versi Psychology pada Attempt root/Susulan, serta menolak finalisasi bila scoring belum COMPLETE.
@@ -66,7 +68,7 @@ Ini adalah audit source statis. Bukan pengganti lint PHP, eksekusi SQL, uji tran
 ## Pemeriksaan lanjutan yang masih wajib
 
 - Telusuri seluruh Answer Sync dan Attempt runtime untuk memastikan jawaban Psychology hanya dapat masuk ke item/revisi milik Prepared Assignment yang tepat.
-- Periksa konsistensi kontrak `attempt_response` untuk SINGLE_CHOICE, MULTIPLE_CHOICE, dan TEXT, termasuk jawaban kosong, duplikasi sync, retry, dan ACK.
+- Periksa konsistensi kontrak `attempt_response` untuk SINGLE_CHOICE, MULTIPLE_CHOICE, dan TEXT, termasuk jawaban kosong, duplikasi sync, retry, dan ACK. Source statis sudah ditelusuri; runtime database/retry tetap perlu diuji.
 - Verifikasi seluruh media manifest Psychology: item, opsi, akses peserta, dan keterikatan media terhadap revisi.
 - Periksa preflight terhadap aturan scoring per opsi-dimensi, batas skor, item wajib, dan respons MULTIPLE_CHOICE.
 - Uji SQL audit history dan permission matrix pada database aktual.
