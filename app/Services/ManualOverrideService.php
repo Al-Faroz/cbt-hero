@@ -54,6 +54,14 @@ class ManualOverrideService
                 $db->transRollback();
                 return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal sudah FINAL dan tidak dapat dikoreksi.');
             }
+            if ($rootSchedule['psych_instrument_id'] !== null
+                && !(new PermissionService())->hasPermission(
+                    (string) ($actor['role'] ?? ''),
+                    PermissionService::PSYCHOLOGY_SCORING
+                )) {
+                $db->transRollback();
+                return $this->error(403, 'FORBIDDEN', 'Anda tidak memiliki izin koreksi hasil Psikologi.');
+            }
             if ((int) $link['jadwal_id'] !== (int) $link['root_jadwal_id']) {
                 $childSchedule = $db->query(
                     'SELECT id, results_finalized_at, psych_instrument_id, psych_instrument_version_id FROM jadwal WHERE id = ? FOR UPDATE',
