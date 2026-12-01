@@ -38,7 +38,19 @@ Status: **AUTHORING HARDENING IMPLEMENTED IN SOURCE — NOT TESTED — NOT READY
 - Payload status is one of `APPLIED`, `PARTIAL`, `NO_MATCH`, `POPULATION_KEY_MISSING`, or `PENDING_SCORING`; the policy marker is `EXACT_POPULATION_KEY_ONLY`. Status is evaluated only across total/dimension scopes that actually have norm rows for that exact key, so instruments configured with total-only norms are not incorrectly marked partial.
 - Migration: apply `CBT-HERO_PHASE_5H_PSYCHOLOGY_POPULATION_NORM_UPGRADE.sql` after Phase 5F and 5G. Existing assignments have no population snapshot and will be regenerated as stale through the changed fingerprint.
 
+## 5H-05 — Psychology sensitive-result permissions
+- Adds dedicated permissions: `psychology.results.view`, `psychology.responses.view`, `psychology.scoring.manage`, `psychology.results.export`, `psychology.results.finalize`, and `psychology.audit.view`.
+- ADMIN retains wildcard access. OPERATOR does not receive these Psychology-sensitive permissions by default; the normal academic/exam permissions remain unchanged.
+- Result list and descriptive aggregates require `psychology.results.view`.
+- Individual result detail, item-level responses, and interpretations require `psychology.responses.view`.
+- Pending manual scoring and Psychology manual-score mutations require `psychology.scoring.manage`. The service enforces this domain check even if a caller reaches the shared generic scoring endpoint.
+- CSV export requires `psychology.results.export`.
+- Psychology finalization requires `psychology.results.finalize`. The shared finalization service enforces this only for Psychology schedules; Academic finalization behavior remains on its existing permission.
+- Audit history requires `psychology.audit.view`. The scoped history includes result views/details, manual score changes, exports, and finalization events for the selected root schedule; only event metadata is exposed, not before/after JSON payloads. Viewing the history itself is audited.
+- UI controls are hidden when the current role lacks the corresponding permission. Server-side route filters and service-level guards remain authoritative; hiding controls is not treated as security.
+- No new database migration is needed for these permission constants because the current permission model is code-defined by role.
+
 ## Verification boundary
-- JavaScript syntax parse with `new Function()`: PASS after 5H-04A; 5H-04B changes are PHP/SQL only.
-- NOT TESTED: PHP lint, clean database migration, database constraints, upload/browser rendering, API/service tests, scoring/norm resolution, and full Psychology regression.
+- JavaScript syntax parse with `new Function()`: PASS for instrument authoring and result UI after 5H-05.
+- NOT TESTED: PHP lint, clean database migration, database constraints, upload/browser rendering, permission matrix/API denial tests, audit SQL execution, scoring/norm resolution, and full Psychology regression.
 - Phase 5F, 5G, and 5H population SQL upgrades are prerequisites on existing installations. Keep this Draft PR; do not merge/deploy before the agreed comprehensive test phase.
