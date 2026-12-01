@@ -21,6 +21,7 @@ class ResultController extends BaseController
             'canScorePsychology' => $permissions->hasPermission($role, PermissionService::PSYCHOLOGY_SCORING),
             'canExportPsychology' => $permissions->hasPermission($role, PermissionService::PSYCHOLOGY_EXPORT),
             'canFinalizePsychology' => $permissions->hasPermission($role, PermissionService::PSYCHOLOGY_FINALIZE),
+            'canViewPsychologyAudit' => $permissions->hasPermission($role, PermissionService::PSYCHOLOGY_AUDIT_VIEW),
         ]);
     }
 }
