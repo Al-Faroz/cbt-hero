@@ -152,6 +152,21 @@
             const score = document.createElement('div'); score.className = 'fs-5 fw-semibold mb-3';
             score.textContent = 'Skor mentah: ' + (data.result.final_score ?? 'Belum lengkap');
             root.append(score);
+            const population = document.createElement('div'); population.className = 'small text-secondary mb-2';
+            population.textContent = 'Kunci populasi: ' + (data.payload?.population_key_snapshot || 'tidak tersedia');
+            root.append(population);
+            if (data.payload?.total_norm) {
+                const totalNorm = document.createElement('div'); totalNorm.className = 'mb-3';
+                const totalTitle = document.createElement('div'); totalTitle.className = 'fw-semibold';
+                totalTitle.textContent = 'Norma Total: ' + data.payload.total_norm.category;
+                totalNorm.append(totalTitle);
+                if (data.payload.total_norm.interpretation) {
+                    const interpretation = document.createElement('div');
+                    interpretation.textContent = data.payload.total_norm.interpretation;
+                    totalNorm.append(interpretation);
+                }
+                root.append(totalNorm);
+            }
             const dimensions = document.createElement('div'); dimensions.className = 'mb-3';
             const dimTitle = document.createElement('div'); dimTitle.className = 'fw-semibold'; dimTitle.textContent = 'Dimensi';
             dimensions.append(dimTitle);
@@ -160,10 +175,17 @@
                 line.textContent = dimension.code + ' · ' + dimension.name + ': ' + dimension.raw_score
                     + (dimension.category ? ' · ' + dimension.category : '');
                 dimensions.append(line);
+                if (dimension.interpretation) {
+                    const interpretation = document.createElement('div');
+                    interpretation.className = 'small text-secondary mb-2';
+                    interpretation.textContent = dimension.interpretation;
+                    dimensions.append(interpretation);
+                }
             }
             root.append(dimensions);
             const note = document.createElement('div'); note.className = 'small text-secondary mb-3';
             note.textContent = 'Norma: ' + (data.payload?.norm_status || 'belum diterapkan')
+                + ' · kebijakan ' + (data.payload?.norm_policy || 'tidak tersedia')
                 + '. Skor mentah bukan diagnosis atau interpretasi klinis.';
             root.append(note);
             const list = document.createElement('ol'); list.className = 'small ps-3';
