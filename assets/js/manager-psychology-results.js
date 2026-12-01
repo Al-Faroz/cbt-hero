@@ -12,6 +12,7 @@
     const canScore = app.dataset.canScore === '1';
     const canExport = app.dataset.canExport === '1';
     const canFinalize = app.dataset.canFinalize === '1';
+    const canAudit = app.dataset.canAudit === '1';
 
     const feedback = (message, error = false) => {
         $('psychResultFeedback').textContent = message || '';
@@ -106,6 +107,7 @@
             const tr = document.createElement('tr'); const td = cell('Belum ada hasil yang tersedia.'); td.colSpan = 4; tr.append(td); body.append(tr);
         }
         if (canScore) await loadPending();
+        if (canAudit) await loadAuditHistory();
         feedback((data.items || []).length + ' hasil tersedia · ' + (schedule.instrument_name || 'Instrumen Psikologi'));
     };
     const loadPending = async () => {
@@ -148,6 +150,38 @@
                 } catch (error) { feedback(error.message, true); submit.disabled = false; }
             });
             card.append(title, question, answer, form); root.append(card);
+        }
+    };
+    const loadAuditHistory = async () => {
+        const root = $('psychAuditHistory');
+        const id = Number($('psychResultSchedule').value || 0);
+        if (!canAudit || !root || !id) return;
+        const data = await api(base + '/jadwal/' + id + '/audit-history');
+        root.replaceChildren();
+        if (!data.items?.length) {
+            root.textContent = 'Belum ada catatan audit untuk Jadwal ini.';
+            return;
+        }
+        const list = document.createElement('ol');
+        list.className = 'list-group list-group-flush';
+        for (const item of data.items) {
+            const row = document.createElement('li');
+            row.className = 'list-group-item px-0';
+            const heading = document.createElement('div');
+            heading.className = 'fw-semibold';
+            heading.textContent = item.action + ' · ' + item.actor_realm + ' #' + (item.actor_id ?? '-');
+            const detail = document.createElement('div');
+            detail.className = 'text-secondary';
+            detail.textContent = (item.created_at || '') + ' · ' + (item.description || item.entity_type + ' #' + item.entity_id);
+            row.append(heading, detail);
+            list.append(row);
+        }
+        root.append(list);
+        if (data.items.length >= Number(data.limit || 200)) {
+            const note = document.createElement('div');
+            note.className = 'text-secondary mt-2';
+            note.textContent = 'Menampilkan maksimal ' + data.limit + ' catatan terbaru.';
+            root.append(note);
         }
     };
     const loadDetail = async snapshotId => {
