@@ -155,10 +155,16 @@ class PsychologyPreparationService
         $db = Database::connect();
         $context = $this->context($db, $jadwalId);
         if ($context === null || !in_array($context['version_status'], ['READY', 'LOCKED'], true)) return null;
-        $target = ['peserta_kegiatan_id' => $pesertaKegiatanId, 'target_mode' => 'MAIN', 'supersede_attempt_id' => null];
+        $participant = $db->table('peserta_kegiatan')->select('rombel_snapshot')
+            ->where('id', $pesertaKegiatanId)->where('kegiatan_id', (int) $context['kegiatan_id'])
+            ->get()->getRowArray();
+        if ($participant === null) return null;
+        $target = ['peserta_kegiatan_id' => $pesertaKegiatanId, 'target_mode' => 'MAIN',
+            'supersede_attempt_id' => null, 'rombel_snapshot' => $participant['rombel_snapshot'] ?? null];
         if ($context['jenis_jadwal'] === 'SUSULAN') {
             $targetRow = $db->table('jadwal_peserta_target')
-                ->select('peserta_kegiatan_id, target_mode, supersede_attempt_id')
+                ->select('t.peserta_kegiatan_id, t.target_mode, t.supersede_attempt_id, pk.rombel_snapshot')
+                ->join('peserta_kegiatan AS pk', 'pk.id = t.peserta_kegiatan_id')
                 ->where('jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $pesertaKegiatanId)
                 ->where('status', 'TARGETED')->get()->getRowArray();
             if ($targetRow === null) return null;
@@ -217,6 +223,7 @@ class PsychologyPreparationService
         $db->table('prepared_assignment')->insert([
             'generated_for_jadwal_id' => (int) $context['id'],
             'psych_instrument_version_id' => (int) $version['id'],
+            'psych_population_key_snapshot' => $this->populationKey($target['rombel_snapshot'] ?? null),
             'peserta_kegiatan_id' => $pkId, 'assignment_seq' => $seq,
             'source_version' => 'psych:' . (int) $version['version_no'] . ':' . substr((string) $version['fingerprint'], 0, 48),
             'fingerprint' => $fingerprint, 'status' => 'READY',
@@ -309,7 +316,7 @@ class PsychologyPreparationService
     {
         if ($context['jenis_jadwal'] === 'SUSULAN') {
             $rows = $db->table('jadwal_peserta_target AS t')
-                ->select('t.peserta_kegiatan_id, t.target_mode, t.supersede_attempt_id, pk.peserta_id')
+                ->select('t.peserta_kegiatan_id, t.target_mode, t.supersede_attempt_id, pk.peserta_id, pk.rombel_snapshot')
                 ->join('peserta_kegiatan AS pk', 'pk.id = t.peserta_kegiatan_id')
                 ->join('peserta AS p', 'p.id = pk.peserta_id')
                 ->where('t.jadwal_id', (int) $context['id'])->where('pk.kegiatan_id', (int) $context['kegiatan_id'])
@@ -317,7 +324,7 @@ class PsychologyPreparationService
                 ->get()->getResultArray();
         } else {
             $rows = $db->table('peserta_kegiatan AS pk')
-                ->select('pk.id AS peserta_kegiatan_id, pk.peserta_id')
+                ->select('pk.id AS peserta_kegiatan_id, pk.peserta_id, pk.rombel_snapshot')
                 ->join('peserta AS p', 'p.id = pk.peserta_id')
                 ->where('pk.kegiatan_id', (int) $context['kegiatan_id'])
                 ->where('pk.status', 'ACTIVE')->where('p.status', 'ACTIVE')
@@ -359,12 +366,22 @@ class PsychologyPreparationService
     private function participantFingerprint(string $fingerprint, array $target): string
     {
         return hash('sha256', implode('|', [$fingerprint, (int) $target['peserta_kegiatan_id'],
-            (string) ($target['target_mode'] ?? 'MAIN'), (string) ($target['supersede_attempt_id'] ?? '')]));
+            (string) ($target['target_mode'] ?? 'MAIN'), (string) ($target['supersede_attempt_id'] ?? ''),
+            $this->populationKey($target['rombel_snapshot'] ?? null) ?? '']));
     }
 
     private function rootId(array $context): int
     {
         return $context['parent_jadwal_id'] === null ? (int) $context['id'] : (int) $context['parent_jadwal_id'];
+    }
+
+    private function populationKey(mixed $rombel): ?string
+    {
+        $value = strtoupper(trim(is_scalar($rombel) ? (string) $rombel : ''));
+        if ($value === '') return null;
+        $value = preg_replace('/[^A-Z0-9._-]+/', '_', $value) ?? '';
+        $value = trim($value, '._-');
+        return $value !== '' && strlen($value) <= 64 ? $value : null;
     }
 
     private function scalar(mixed $value): string { return is_scalar($value) ? (string) $value : ''; }
