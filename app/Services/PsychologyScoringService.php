@@ -137,11 +137,16 @@ class PsychologyScoringService
         $populationKey = trim((string) ($assignment['psych_population_key_snapshot'] ?? ''));
         $totalNorm = null;
         $normMatches = 0;
-        $normExpected = 1 + count($dimensionScores);
+        $normExpected = 0;
         if ($complete && $populationKey !== '') {
-            $totalNorm = $this->findNorm($db, $versionId, null, $populationKey, $total);
-            if ($totalNorm !== null) $normMatches++;
+            if ($this->hasNormScope($db, $versionId, null, $populationKey)) {
+                $normExpected++;
+                $totalNorm = $this->findNorm($db, $versionId, null, $populationKey, $total);
+                if ($totalNorm !== null) $normMatches++;
+            }
             foreach ($dimensionScores as $dimensionId => &$dimension) {
+                if (!$this->hasNormScope($db, $versionId, (int) $dimensionId, $populationKey)) continue;
+                $normExpected++;
                 $matchedNorm = $this->findNorm(
                     $db, $versionId, (int) $dimensionId, $populationKey, (float) $dimension['raw_score']
                 );
@@ -159,7 +164,7 @@ class PsychologyScoringService
         $dimensionResults = array_values($dimensionScores);
         if (!$complete) $normStatus = 'PENDING_SCORING';
         elseif ($populationKey === '') $normStatus = 'POPULATION_KEY_MISSING';
-        elseif ($normMatches === 0) $normStatus = 'NO_MATCH';
+        elseif ($normExpected === 0 || $normMatches === 0) $normStatus = 'NO_MATCH';
         elseif ($normMatches < $normExpected) $normStatus = 'PARTIAL';
         else $normStatus = 'APPLIED';
 
@@ -194,6 +199,16 @@ class PsychologyScoringService
             'items' => $items,
             'dimensions' => $dimensionResults,
         ];
+    }
+
+    private function hasNormScope($db, int $versionId, ?int $dimensionId, string $populationKey): bool
+    {
+        $query = $db->table('psych_version_norm')
+            ->where('psych_instrument_version_id', $versionId)
+            ->where('norm_group', $populationKey);
+        if ($dimensionId === null) $query->where('psych_dimension_id', null);
+        else $query->where('psych_dimension_id', $dimensionId);
+        return $query->countAllResults() > 0;
     }
 
     private function findNorm($db, int $versionId, ?int $dimensionId, string $populationKey, float $rawScore): ?array
