@@ -309,6 +309,49 @@ class PsychologyResultService
         ]];
     }
 
+    public function auditHistory(int $jadwalId, array $actor): array
+    {
+        if ($jadwalId < 1) return $this->error(422, 'JADWAL_REQUIRED', 'Pilih Jadwal Psikologi.');
+        $db = Database::connect();
+        $schedule = $db->table('jadwal AS j')
+            ->select('j.id')
+            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
+            ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)
+            ->get()->getRowArray();
+        if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+
+        $rows = $db->query(
+            "SELECT al.id, al.actor_realm, al.actor_id, al.action, al.description, "
+            . "al.entity_type, al.entity_id, al.created_at "
+            . "FROM audit_logs al WHERE "
+            . "(al.module = 'PSYCHOLOGY_RESULT' AND ("
+            . "(al.entity_type = 'jadwal' AND al.entity_id = ?) OR "
+            . "(al.entity_type = 'result_snapshot' AND al.entity_id IN ("
+            . "SELECT rs.id FROM result_snapshot rs JOIN attempt a ON a.id = rs.attempt_id "
+            . "WHERE a.root_jadwal_id = ? AND rs.result_type = 'PSYCHOLOGY')))) "
+            . "OR (al.module = 'SCORING' AND ("
+            . "(al.action = 'FINALIZE_RESULTS' AND al.entity_type = 'jadwal' AND al.entity_id = ?) OR "
+            . "(al.action = 'MANUAL_SCORE' AND al.entity_type = 'attempt_response' AND al.entity_id IN ("
+            . "SELECT ar.id FROM attempt_response ar JOIN attempt a ON a.id = ar.attempt_id "
+            . "WHERE a.root_jadwal_id = ?)))) "
+            . "ORDER BY al.id DESC LIMIT 200",
+            [$jadwalId, $jadwalId, $jadwalId, $jadwalId]
+        )->getResultArray();
+
+        (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+            'VIEW_PSYCHOLOGY_AUDIT_HISTORY', 'PSYCHOLOGY_RESULT',
+            'Melihat riwayat audit Psikologi Jadwal #' . $jadwalId,
+            (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+            'jadwal', $jadwalId, null, ['record_count' => count($rows)]);
+
+        return ['ok' => true, 'status' => 200, 'data' => [
+            'schedule_id' => $jadwalId,
+            'limit' => 200,
+            'items' => $rows,
+        ]];
+    }
+
     private function descriptiveStatistics(array $values): array
     {
         $values = array_values(array_map('floatval', $values));
