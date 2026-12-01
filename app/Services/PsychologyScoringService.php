@@ -134,18 +134,54 @@ class PsychologyScoringService
             ];
         }
 
+        $populationKey = trim((string) ($assignment['psych_population_key_snapshot'] ?? ''));
+        $totalNorm = null;
+        $normMatches = 0;
+        $normExpected = 1 + count($dimensionScores);
+        if ($complete && $populationKey !== '') {
+            $totalNorm = $this->findNorm($db, $versionId, null, $populationKey, $total);
+            if ($totalNorm !== null) $normMatches++;
+            foreach ($dimensionScores as $dimensionId => &$dimension) {
+                $matchedNorm = $this->findNorm(
+                    $db, $versionId, (int) $dimensionId, $populationKey, (float) $dimension['raw_score']
+                );
+                if ($matchedNorm !== null) {
+                    $dimension['category'] = (string) $matchedNorm['category'];
+                    $dimension['interpretation'] = (string) ($matchedNorm['interpretation'] ?? '');
+                    $dimension['norm_id'] = (int) $matchedNorm['id'];
+                    $normMatches++;
+                }
+                // Norm rows define score bands and categories, not a numeric
+                // conversion table. normalized_score intentionally stays NULL.
+            }
+            unset($dimension);
+        }
         $dimensionResults = array_values($dimensionScores);
+        if (!$complete) $normStatus = 'PENDING_SCORING';
+        elseif ($populationKey === '') $normStatus = 'POPULATION_KEY_MISSING';
+        elseif ($normMatches === 0) $normStatus = 'NO_MATCH';
+        elseif ($normMatches < $normExpected) $normStatus = 'PARTIAL';
+        else $normStatus = 'APPLIED';
+
         $payload = [
             'domain' => 'PSYCHOLOGY',
             'instrument_name' => (string) $version['instrument_name'],
             'instrument_version_id' => $versionId,
             'instrument_version' => (string) $version['version_label'],
             'instrument_fingerprint' => (string) $version['fingerprint'],
+            'population_key_snapshot' => $populationKey !== '' ? $populationKey : null,
             'total_raw_score' => $complete ? $total : null,
+            'total_norm' => $totalNorm === null ? null : [
+                'norm_id' => (int) $totalNorm['id'],
+                'population_key' => $populationKey,
+                'category' => (string) $totalNorm['category'],
+                'interpretation' => (string) ($totalNorm['interpretation'] ?? ''),
+            ],
             'written_item_count' => $writtenCount,
             'written_pending_count' => $writtenPending,
             'manual_pending_count' => $manualPending,
-            'norm_status' => 'NOT_APPLIED',
+            'norm_status' => $normStatus,
+            'norm_policy' => 'EXACT_POPULATION_KEY_ONLY',
             'dimensions' => $dimensionResults,
         ];
 
@@ -158,5 +194,17 @@ class PsychologyScoringService
             'items' => $items,
             'dimensions' => $dimensionResults,
         ];
+    }
+
+    private function findNorm($db, int $versionId, ?int $dimensionId, string $populationKey, float $rawScore): ?array
+    {
+        $query = $db->table('psych_version_norm')
+            ->where('psych_instrument_version_id', $versionId)
+            ->where('norm_group', $populationKey);
+        if ($dimensionId === null) $query->where('psych_dimension_id', null);
+        else $query->where('psych_dimension_id', $dimensionId);
+        $query->groupStart()->where('min_score', null)->orWhere('min_score <=', $rawScore)->groupEnd();
+        $query->groupStart()->where('max_score', null)->orWhere('max_score >=', $rawScore)->groupEnd();
+        return $query->orderBy('sort_order', 'ASC')->get()->getRowArray() ?: null;
     }
 }
