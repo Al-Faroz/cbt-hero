@@ -145,27 +145,51 @@
                                 </div>
                                 <label class="cbt-form-label mt-2" for="psychItemContent">Konten Item (HTML)</label>
                                 <textarea class="form-control mb-2" id="psychItemContent" rows="3" required></textarea>
+                                <div class="small text-secondary mb-2">Pratinjau media pada konten soal</div>
+                                <div id="psychQuestionMediaPreview" class="d-flex flex-wrap gap-2 mb-2" aria-live="polite"><span class="small text-secondary">Belum ada gambar pada konten soal.</span></div>
                                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                                     <input class="form-control form-control-sm" type="file" id="psychItemMedia" accept="image/jpeg,image/png,image/webp" style="max-width:260px">
                                     <input class="form-control form-control-sm" id="psychMediaOptionKey" placeholder="Kode opsi (kosong = konten item)" style="max-width:190px">
                                     <button class="btn btn-outline-secondary btn-sm" type="button" id="psychUploadMedia">Unggah & Sisipkan Gambar</button>
                                     <span class="small text-secondary" id="psychMediaFeedback">Isi kode opsi sesuai option_key untuk menyisipkan gambar ke opsi. JPG/PNG/WebP maks. 10 MB.</span>
                                 </div>
-                                <div class="row g-2">
-                                    <div class="col-lg-6">
-                                        <label class="cbt-form-label" for="psychItemOptions">Opsi Respons (JSON array)</label>
-                                        <textarea class="form-control font-monospace" id="psychItemOptions" rows="5">[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]</textarea>
+                                <div class="border rounded p-3 mt-3">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                        <div>
+                                            <div class="fw-semibold">Editor Opsi Respons</div>
+                                            <div class="small text-secondary">Tambahkan opsi dan isi kontennya tanpa menulis JSON.</div>
+                                        </div>
+                                        <button class="btn btn-outline-primary btn-sm" type="button" id="psychAddOption">Tambah Opsi</button>
                                     </div>
-                                    <div class="col-lg-6">
-                                        <label class="cbt-form-label" for="psychItemScoreMap">Matriks Skor (JSON array)</label>
-                                        <textarea class="form-control font-monospace" id="psychItemScoreMap" rows="5">[]</textarea>
+                                    <div id="psychOptionEditor" class="d-grid gap-2"></div>
+                                </div>
+                                <div class="border rounded p-3 mt-3">
+                                    <div class="fw-semibold mb-1">Editor Matriks Skor</div>
+                                    <div class="small text-secondary mb-2">Atur poin dan peran setiap opsi pada dimensi yang tersedia. Baris akan mengikuti opsi dan dimensi versi terpilih.</div>
+                                    <div id="psychScoreEditor" class="d-grid gap-2"></div>
+                                </div>
+                                <div class="border rounded p-3 mt-3">
+                                    <div class="fw-semibold mb-1">Alokasi Dimensi Item</div>
+                                    <div class="small text-secondary mb-2">Opsional untuk pembagian skor item manual. Total bobot harus 100%.</div>
+                                    <div id="psychDimensionMapEditor" class="row g-2"></div>
+                                </div>
+                                <textarea class="d-none" id="psychItemOptions">[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]</textarea>
+                                <textarea class="d-none" id="psychItemScoreMap">[]</textarea>
+                                <textarea class="d-none" id="psychItemDimensionMap">[]</textarea>
+                                <div class="row g-2 mt-2">
+                                    <div class="col-md-4">
+                                        <label class="cbt-form-label" for="psychItemReverseScoring">Reverse Scoring</label>
+                                        <select class="form-select" id="psychItemReverseScoring">
+                                            <option value="0">Tidak</option>
+                                            <option value="1">Ya</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-8">
+                                        <label class="cbt-form-label" for="psychRevisionNote">Catatan Revisi (opsional)</label>
+                                        <input class="form-control" id="psychRevisionNote" maxlength="500" placeholder="Alasan perubahan item">
                                     </div>
                                 </div>
-                                <div class="mt-2">
-                                    <label class="cbt-form-label" for="psychItemDimensionMap">Alokasi Dimensi Item (JSON array, opsional)</label>
-                                    <textarea class="form-control font-monospace" id="psychItemDimensionMap" rows="2">[]</textarea>
-                                </div>
-                                <div class="form-text mt-2">Untuk item tertulis gunakan opsi dan matriks kosong: []. Alokasi dimensi manual harus berjumlah bobot 100%. ID dimensi ditampilkan pada daftar Struktur Versi. Matriks harus memuat aturan untuk setiap opsi pada model MATRIX. Untuk model MANUAL, gunakan alokasi dimensi agar skor item masuk ke dimensi yang benar.</div>
+                                <div class="form-text mt-2">Untuk section tertulis, editor opsi dan matriks dikosongkan otomatis. Revisi item disimpan sebagai revisi baru; revisi lama tetap dipertahankan.</div>
                                 <button class="btn btn-cbt-primary mt-3" type="submit">Simpan Item ke Versi</button>
                             </form>
                         </div>
@@ -175,9 +199,10 @@
                     <section class="manager-section-card">
                         <div class="card-body">
                             <h2 class="fs-6 mb-3">Norma Versi</h2>
+                            <p class="small text-secondary">Gunakan kunci populasi yang konsisten (huruf/angka/titik/garis bawah). Kosong berarti norma umum. Norma hanya dicatat pada versi; penerapan ke hasil tetap nonaktif sampai populasi peserta dapat dipastikan cocok.</p>
                             <form id="psychNormForm" class="row g-2">
                                 <div class="col-md-2"><label class="cbt-form-label" for="psychNormDimension">Dimensi</label><select class="form-select" id="psychNormDimension"><option value="">Total</option></select></div>
-                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormGroup">Kelompok Norma</label><input class="form-control" id="psychNormGroup"></div>
+                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormGroup">Kunci Populasi</label><input class="form-control" id="psychNormGroup" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" placeholder="MISAL: KELAS_7"></div>
                                 <div class="col-md-2"><label class="cbt-form-label" for="psychNormMin">Skor Minimum</label><input class="form-control" id="psychNormMin" type="number" step="0.01"></div>
                                 <div class="col-md-2"><label class="cbt-form-label" for="psychNormMax">Skor Maksimum</label><input class="form-control" id="psychNormMax" type="number" step="0.01"></div>
                                 <div class="col-md-2"><label class="cbt-form-label" for="psychNormCategory">Kategori</label><input class="form-control" id="psychNormCategory" required></div>

@@ -205,6 +205,13 @@ class PsychologyInstrumentService
                     ->join('psych_dimension AS d', 'd.id = im.psych_dimension_id')
                     ->where('im.psych_version_item_id', (int) $versionItem['id'])
                     ->get()->getResultArray();
+                $versionItem['revision_history'] = $db->table('psych_item_revision')
+                    ->select('id, revision_no, change_kind, change_note, created_at, created_by')
+                    ->where('psych_item_id', (int) $versionItem['psych_item_id'])
+                    ->orderBy('revision_no', 'DESC')->get()->getResultArray();
+                $versionItem['current_revision_no'] = (int) $db->table('psych_item_revision')
+                    ->select('revision_no')->where('id', (int) $versionItem['psych_item_revision_id'])
+                    ->get()->getRowArray()['revision_no'];
                 $versionItem['scoring_matrix'] = $db->table('psych_scoring_matrix AS sm')
                     ->select('sm.psych_option_id, o.option_key, sm.psych_dimension_id, d.code AS dimension_code, sm.response_role, sm.points')
                     ->join('psych_option AS o', 'o.id = sm.psych_option_id')
@@ -521,6 +528,13 @@ class PsychologyInstrumentService
             ]);
             $db->table('psych_version_item_dimension')->where('psych_version_item_id', (int) $mapping['id'])->delete();
             $this->saveItemDimensionMap($db, (int) $mapping['id'], $versionId, $dimensionMap);
+            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+                'REVISE_PSYCHOLOGY_ITEM', 'MASTER_UJIAN',
+                'Membuat revisi item psikologi ' . $item['stable_key'] . ' dari revisi #' . (int) $mapping['psych_item_revision_id'] . ' ke #' . $revisionNo,
+                (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+                'psych_item_revision', $revisionId,
+                ['version_id' => $versionId, 'item_id' => $itemId, 'previous_revision_id' => (int) $mapping['psych_item_revision_id']],
+                ['revision_no' => $revisionNo, 'change_note' => trim($this->scalar($payload['change_note'] ?? ''))]);
             $this->refreshDraftFingerprint($db, $versionId);
             if ($db->transStatus() === false || $db->transCommit() === false)
                 throw new RuntimeException('Commit psychology item revision failed.');
@@ -578,12 +592,16 @@ class PsychologyInstrumentService
     public function saveNorm(int $versionId, array $payload): array
     {
         $dimensionId = $this->positive($payload['dimension_id'] ?? null);
-        $group = trim($this->scalar($payload['norm_group'] ?? ''));
+        // norm_group is an explicit population key, not a free-form fallback label.
+        $group = strtoupper(trim($this->scalar($payload['norm_group'] ?? '')));
         $category = trim($this->scalar($payload['category'] ?? ''));
+        $interpretation = trim($this->scalar($payload['interpretation'] ?? ''));
         $min = $payload['min_score'] ?? null;
         $max = $payload['max_score'] ?? null;
         $order = filter_var($payload['sort_order'] ?? 0, FILTER_VALIDATE_INT);
-        if ($category === '' || mb_strlen($category) > 100 || !is_int($order) || $order < 0
+        if (($group !== '' && (!preg_match('/^[A-Z0-9][A-Z0-9._-]{0,63}$/D', $group)))
+            || $category === '' || mb_strlen($category) > 100 || mb_strlen($interpretation) > 2000
+            || !is_int($order) || $order < 0
             || ($min !== null && !is_numeric($min)) || ($max !== null && !is_numeric($max))
             || ($min !== null && $max !== null && (float) $min > (float) $max)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Rentang norma belum valid.');
@@ -625,7 +643,7 @@ class PsychologyInstrumentService
                 'min_score' => $min === null ? null : (float) $min,
                 'max_score' => $max === null ? null : (float) $max,
                 'category' => $category,
-                'interpretation' => $this->scalar($payload['interpretation'] ?? ''),
+                'interpretation' => $interpretation,
                 'sort_order' => $order,
             ]);
             $normId = (int) $db->insertID();
@@ -730,14 +748,48 @@ class PsychologyInstrumentService
                     continue;
                 }
                 $matrixRows = $db->table('psych_scoring_matrix')
-                    ->select('psych_option_id, points, response_role')
+                    ->select('psych_option_id, psych_dimension_id, points, response_role')
                     ->where('psych_item_revision_id', (int) $item['psych_item_revision_id'])
                     ->get()->getResultArray();
+                $revision = $db->table('psych_item_revision')->select('reverse_scoring')
+                    ->where('id', (int) $item['psych_item_revision_id'])->get()->getRowArray();
+                if ((int) ($revision['reverse_scoring'] ?? 0) === 1
+                    || array_filter($matrixRows, static fn(array $row): bool => (string) $row['response_role'] === 'REVERSE')) {
+                    $errors[] = 'Item #' . $item['psych_item_id']
+                        . ' menggunakan reverse scoring yang rumusnya belum ditetapkan; versi tidak dapat dipublikasikan.';
+                }
                 $optionPoints = [];
+                $seenMatrixTuples = [];
+                $validOptionIds = array_fill_keys(array_map(
+                    static fn(array $option): int => (int) $option['id'], $optionRows
+                ), true);
                 foreach ($matrixRows as $matrixRow) {
                     $optionId = (int) $matrixRow['psych_option_id'];
+                    $dimensionId = (int) ($matrixRow['psych_dimension_id'] ?? 0);
+                    $role = (string) $matrixRow['response_role'];
+                    if (!isset($validOptionIds[$optionId])) {
+                        $errors[] = 'Matriks item #' . $item['psych_item_id']
+                            . ' menunjuk opsi yang bukan bagian dari revisi item.';
+                    }
+                    if (!in_array($role, ['SELECT', 'IGNORE', 'REVERSE'], true)) {
+                        $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki response role tidak dikenal.';
+                    }
+                    $tuple = $optionId . ':' . $dimensionId;
+                    if (isset($seenMatrixTuples[$tuple])) {
+                        $errors[] = 'Matriks item #' . $item['psych_item_id']
+                            . ' memiliki aturan ganda untuk opsi dan dimensi yang sama.';
+                    }
+                    $seenMatrixTuples[$tuple] = true;
                     $optionPoints[$optionId] = ($optionPoints[$optionId] ?? 0.0)
-                        + ((string) $matrixRow['response_role'] === 'IGNORE' ? 0.0 : (float) $matrixRow['points']);
+                        + ($role === 'IGNORE' ? 0.0 : (float) $matrixRow['points']);
+                }
+                $itemMapCount = $db->table('psych_version_item_dimension')
+                    ->where('psych_version_item_id', (int) $item['id'])->countAllResults();
+                if ($itemMapCount > 0) {
+                    // Matrix scoring derives dimensions from psych_scoring_matrix;
+                    // the separate item allocation map is only used by MANUAL/WRITTEN scoring.
+                    $warnings[] = 'Pemetaan dimensi item #' . $item['psych_item_id']
+                        . ' tidak digunakan pada model MATRIX; atur dimensi melalui matriks opsi.';
                 }
                 foreach ($optionRows as $option) {
                     if (!array_key_exists((int) $option['id'], $optionPoints)) {
@@ -758,6 +810,7 @@ class PsychologyInstrumentService
         $data = ['version_id' => $versionId, 'version_status' => $version['status'],
             'section_count' => count($sections), 'item_count' => count($items),
             'dimension_count' => $dimensionCount, 'errors' => array_values(array_unique($errors)),
+            'warnings' => array_values(array_unique($warnings)),
             'pass' => $errors === []];
         return ['ok' => true, 'status' => 200, 'data' => $data];
     }

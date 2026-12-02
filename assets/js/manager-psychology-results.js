@@ -8,6 +8,11 @@
     const scoringApi = app.dataset.scoringApi;
     let schedule = null;
     let hasVersionMismatch = false;
+    const canViewResponses = app.dataset.canViewResponses === '1';
+    const canScore = app.dataset.canScore === '1';
+    const canExport = app.dataset.canExport === '1';
+    const canFinalize = app.dataset.canFinalize === '1';
+    const canAudit = app.dataset.canAudit === '1';
 
     const feedback = (message, error = false) => {
         $('psychResultFeedback').textContent = message || '';
@@ -78,9 +83,9 @@
         schedule = data.schedule;
         hasVersionMismatch = Number(data.summary?.version_mismatch_count || 0) > 0;
         renderSummary(data.summary);
-        $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at) || hasVersionMismatch;
-        $('psychExportResults').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
-        $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : (hasVersionMismatch ? 'Versi Instrumen Bermasalah' : 'Finalisasi Hasil');
+        if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at) || hasVersionMismatch;
+        if (canExport && $('psychExportResults')) $('psychExportResults').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
+        if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : (hasVersionMismatch ? 'Versi Instrumen Bermasalah' : 'Finalisasi Hasil');
         const body = $('psychResultRows'); body.replaceChildren();
         for (const item of data.items || []) {
             const tr = document.createElement('tr');
@@ -88,21 +93,32 @@
             tr.append(cell(item.final_score));
             tr.append(cell(!item.version_consistent ? 'VERSI TIDAK COCOK' : (item.is_final ? 'FINAL' : item.scoring_status)));
             const action = document.createElement('td');
-            const button = document.createElement('button');
-            button.type = 'button'; button.className = 'btn btn-sm btn-outline-primary';
-            button.textContent = 'Detail';
-            button.disabled = item.version_consistent === false;
-            if (!button.disabled) button.addEventListener('click', () => loadDetail(item.result_snapshot_id));
-            action.append(button); tr.append(action); body.append(tr);
+            if (canViewResponses) {
+                const button = document.createElement('button');
+                button.type = 'button'; button.className = 'btn btn-sm btn-outline-primary';
+                button.textContent = 'Detail';
+                button.disabled = item.version_consistent === false;
+                if (!button.disabled) button.addEventListener('click', () => loadDetail(item.result_snapshot_id));
+                action.append(button);
+            } else action.textContent = 'Detail terbatas';
+            tr.append(action); body.append(tr);
         }
         if (!data.items?.length) {
-            const tr = document.createElement('tr'); const td = cell('Belum ada hasil yang tersedia.'); td.colSpan = 4; tr.append(td); body.append(tr);
+            const tr = document.createElement('tr');
+            const message = data.items_restricted
+                ? 'Daftar skor individual dibatasi. Ringkasan agregat tetap tersedia di atas.'
+                : 'Belum ada hasil yang tersedia.';
+            const td = cell(message); td.colSpan = 4; tr.append(td); body.append(tr);
         }
-        await loadPending();
-        feedback((data.items || []).length + ' hasil tersedia · ' + (schedule.instrument_name || 'Instrumen Psikologi'));
+        if (canScore) await loadPending();
+        if (canAudit) await loadAuditHistory();
+        feedback(data.items_restricted
+            ? 'Ringkasan tersedia · daftar skor individual dibatasi · ' + (schedule.instrument_name || 'Instrumen Psikologi')
+            : (data.items || []).length + ' hasil tersedia · ' + (schedule.instrument_name || 'Instrumen Psikologi'));
     };
     const loadPending = async () => {
         const id = Number($('psychResultSchedule').value || 0);
+        if (!canScore || !$('psychPendingRows')) return;
         const data = await api(base + '/jadwal/' + id + '/pending-scoring');
         const root = $('psychPendingRows'); root.replaceChildren();
         if (!data.items?.length) {
@@ -132,7 +148,7 @@
             form.addEventListener('submit', async event => {
                 event.preventDefault(); submit.disabled = true;
                 try {
-                    await api(scoringApi + '/responses/' + item.response_id + '/manual-score', 'POST', {
+                    await api(scoringApi + '/' + item.response_id + '/manual-score', 'POST', {
                         score: Number(score.value), reason: reason.value.trim(),
                     });
                     await loadResults();
@@ -142,7 +158,40 @@
             card.append(title, question, answer, form); root.append(card);
         }
     };
+    const loadAuditHistory = async () => {
+        const root = $('psychAuditHistory');
+        const id = Number($('psychResultSchedule').value || 0);
+        if (!canAudit || !root || !id) return;
+        const data = await api(base + '/jadwal/' + id + '/audit-history');
+        root.replaceChildren();
+        if (!data.items?.length) {
+            root.textContent = 'Belum ada catatan audit untuk Jadwal ini.';
+            return;
+        }
+        const list = document.createElement('ol');
+        list.className = 'list-group list-group-flush';
+        for (const item of data.items) {
+            const row = document.createElement('li');
+            row.className = 'list-group-item px-0';
+            const heading = document.createElement('div');
+            heading.className = 'fw-semibold';
+            heading.textContent = item.action + ' · ' + item.actor_realm + ' #' + (item.actor_id ?? '-');
+            const detail = document.createElement('div');
+            detail.className = 'text-secondary';
+            detail.textContent = (item.created_at || '') + ' · ' + (item.description || item.entity_type + ' #' + item.entity_id);
+            row.append(heading, detail);
+            list.append(row);
+        }
+        root.append(list);
+        if (data.items.length >= Number(data.limit || 200)) {
+            const note = document.createElement('div');
+            note.className = 'text-secondary mt-2';
+            note.textContent = 'Menampilkan maksimal ' + data.limit + ' catatan terbaru.';
+            root.append(note);
+        }
+    };
     const loadDetail = async snapshotId => {
+        if (!canViewResponses || !$('psychResultDetail')) return;
         try {
             const data = await api(base + '/results/' + snapshotId);
             const root = $('psychResultDetail'); root.replaceChildren();
@@ -152,6 +201,21 @@
             const score = document.createElement('div'); score.className = 'fs-5 fw-semibold mb-3';
             score.textContent = 'Skor mentah: ' + (data.result.final_score ?? 'Belum lengkap');
             root.append(score);
+            const population = document.createElement('div'); population.className = 'small text-secondary mb-2';
+            population.textContent = 'Kunci populasi: ' + (data.payload?.population_key_snapshot || 'tidak tersedia');
+            root.append(population);
+            if (data.payload?.total_norm) {
+                const totalNorm = document.createElement('div'); totalNorm.className = 'mb-3';
+                const totalTitle = document.createElement('div'); totalTitle.className = 'fw-semibold';
+                totalTitle.textContent = 'Norma Total: ' + data.payload.total_norm.category;
+                totalNorm.append(totalTitle);
+                if (data.payload.total_norm.interpretation) {
+                    const interpretation = document.createElement('div');
+                    interpretation.textContent = data.payload.total_norm.interpretation;
+                    totalNorm.append(interpretation);
+                }
+                root.append(totalNorm);
+            }
             const dimensions = document.createElement('div'); dimensions.className = 'mb-3';
             const dimTitle = document.createElement('div'); dimTitle.className = 'fw-semibold'; dimTitle.textContent = 'Dimensi';
             dimensions.append(dimTitle);
@@ -160,10 +224,17 @@
                 line.textContent = dimension.code + ' · ' + dimension.name + ': ' + dimension.raw_score
                     + (dimension.category ? ' · ' + dimension.category : '');
                 dimensions.append(line);
+                if (dimension.interpretation) {
+                    const interpretation = document.createElement('div');
+                    interpretation.className = 'small text-secondary mb-2';
+                    interpretation.textContent = dimension.interpretation;
+                    dimensions.append(interpretation);
+                }
             }
             root.append(dimensions);
             const note = document.createElement('div'); note.className = 'small text-secondary mb-3';
             note.textContent = 'Norma: ' + (data.payload?.norm_status || 'belum diterapkan')
+                + ' · kebijakan ' + (data.payload?.norm_policy || 'tidak tersedia')
                 + '. Skor mentah bukan diagnosis atau interpretasi klinis.';
             root.append(note);
             const list = document.createElement('ol'); list.className = 'small ps-3';
@@ -175,7 +246,7 @@
             root.append(list);
         } catch (error) { feedback(error.message, true); }
     };
-    $('psychExportResults').addEventListener('click', async () => {
+    if (canExport && $('psychExportResults')) $('psychExportResults').addEventListener('click', async () => {
         const id = Number($('psychResultSchedule').value || 0);
         if (!id) return;
         $('psychExportResults').disabled = true;
@@ -197,10 +268,10 @@
         } catch (error) {
             feedback(error.message, true);
         } finally {
-            $('psychExportResults').disabled = hasVersionMismatch;
+            if ($('psychExportResults')) $('psychExportResults').disabled = hasVersionMismatch;
         }
     });
-    $('psychFinalizeResults').addEventListener('click', async () => {
+    if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').addEventListener('click', async () => {
         const id = Number($('psychResultSchedule').value || 0);
         if (!id || !schedule || schedule.results_finalized_at) return;
         if (!window.confirm('Finalisasi hasil Psikologi? Setelah FINAL, koreksi dan perubahan hasil tidak dapat dilakukan.')) return;
@@ -213,7 +284,7 @@
             feedback('Hasil Psikologi berhasil difinalisasi.');
         } catch (error) {
             feedback(error.message, true);
-            $('psychFinalizeResults').disabled = false;
+            if ($('psychFinalizeResults')) $('psychFinalizeResults').disabled = false;
         }
     });
     $('psychResultSchedule').addEventListener('change', () => loadResults().catch(error => feedback(error.message, true)));

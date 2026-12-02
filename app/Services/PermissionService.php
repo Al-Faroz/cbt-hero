@@ -12,6 +12,12 @@ class PermissionService
     public const LIVE_SCORING = 'live-scoring.manage';
     public const BACKUP_CREATE = 'system.backup.create';
     public const LOG_VIEW = 'system.logs.view';
+    public const PSYCHOLOGY_RESULTS_VIEW = 'psychology.results.view';
+    public const PSYCHOLOGY_RESPONSES_VIEW = 'psychology.responses.view';
+    public const PSYCHOLOGY_SCORING = 'psychology.scoring.manage';
+    public const PSYCHOLOGY_EXPORT = 'psychology.results.export';
+    public const PSYCHOLOGY_FINALIZE = 'psychology.results.finalize';
+    public const PSYCHOLOGY_AUDIT_VIEW = 'psychology.audit.view';
 
     public const USERS_MANAGE = 'system.users.manage';
     public const SETTINGS_MANAGE = 'system.settings.manage';
@@ -35,6 +41,7 @@ class PermissionService
         self::LIVE_SCORING,
         self::BACKUP_CREATE,
         self::LOG_VIEW,
+        self::PSYCHOLOGY_RESULTS_VIEW,
     ];
 
     public function hasPermission(string $role, string $permission): bool
@@ -78,6 +85,12 @@ class PermissionService
                 self::CLEAR_DATA,
                 self::LOG_MANAGE,
                 self::SECRET_MANAGE,
+                self::PSYCHOLOGY_RESULTS_VIEW,
+                self::PSYCHOLOGY_RESPONSES_VIEW,
+                self::PSYCHOLOGY_SCORING,
+                self::PSYCHOLOGY_EXPORT,
+                self::PSYCHOLOGY_FINALIZE,
+                self::PSYCHOLOGY_AUDIT_VIEW,
             ];
         }
 
