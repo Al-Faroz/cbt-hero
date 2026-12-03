@@ -1,0 +1,74 @@
+# CBT-HERO — Batch 5J Psychology Scoring Completion
+
+Status: **SCORING CONTRACT AUDIT COMPLETE — IMPLEMENTATION IN PROGRESS — NOT TESTED**
+
+Base: `feat/batch-5i-psychology-import` (commit `8f3ff1b33686fa814593aacc3a47472e4c2a9c66`).
+
+## Fixed V1 scope
+
+This batch remains inside the five approved Psychology V1 instrument categories:
+- Personality
+- Interest
+- Attitude
+- Motivation
+- Workstyle
+
+A single instrument version may contain mixed supported item response types. Item-level scoring must preserve each response contract; a section's response mode is not a global scoring mode.
+
+## Source audit findings
+
+1. `PsychologyScoringService::snapshot()` currently calculates MATRIX totals by summing selected matrix points and MANUAL totals from effective response scores.
+2. Item-level `reverse_scoring` and matrix `response_role=REVERSE` are explicitly rejected at scoring time. This is a deliberate safety block, not a completed scoring feature.
+3. `psych_version_norm` stores raw-score bands, category, and interpretation. It does not define a numeric raw-to-normalized conversion. Current `normalized_score` values correctly remain NULL.
+4. The current result snapshot already freezes the instrument version fingerprint, population key, total raw score, norm category/interpretation, and dimension result rows. Result snapshots are append-only by the existing snapshot service; the official pointer selects the current result.
+5. Dimension raw scores for MATRIX scoring are currently accumulated from selected matrix rows; MANUAL/WRITTEN dimensions use item dimension allocation weights.
+6. Instrument `config_json` exists on the immutable instrument-version row and participates in the version fingerprint, so scoring policy can be version-bound without adding mutable global settings.
+
+## Scoring rules to implement in this batch
+
+### A. Matrix scoring and response modes
+- Resolve selected option keys only against the exact item revision attached to the prepared assignment.
+- Reject unknown, duplicate, or response-mode-incompatible selected keys rather than silently ignoring malformed payload data.
+- SINGLE_CHOICE accepts at most one selected option.
+- MULTIPLE_CHOICE scores each selected option once.
+- IGNORE contributes zero to all scores.
+- SELECT contributes its configured points to its configured dimension.
+- REVERSE is a reverse-keyed option role and must be resolved using the item's theoretical dimension maximum; it must never be treated as SELECT.
+
+### B. Item-level reverse scoring
+- Apply the item revision's reverse-scoring flag to the dimension contribution, not by mutating the participant's stored answer.
+- Derive each dimension's theoretical maximum from the immutable item scoring map and response mode.
+- Reject configurations where a safe theoretical maximum cannot be derived.
+- Keep raw answers and item revisions immutable; only derived score values change.
+
+### C. Normalized score
+- Do not infer a norm conversion from category bands.
+- Add an explicit version-bound normalization policy in `psych_instrument_version.config_json`.
+- Initial supported formula: percentage of theoretical maximum (0–100), only when the theoretical maximum is positive and fully derivable.
+- Store normalized values separately from raw scores. Missing/invalid formula or denominator must produce NULL plus an explicit status/reason, never a fabricated value.
+- Total and dimension normalization must use their own theoretical maxima.
+
+### D. Norms and interpretations
+- Continue exact population-key matching from Preparation snapshot; no general-norm fallback.
+- Apply score bands to the score scale declared by each norm scope. Do not compare normalized scores to raw-score bands or vice versa.
+- Freeze matched norm IDs, categories, and interpretation text in the result snapshot.
+- Report norm coverage explicitly (APPLIED / PARTIAL / NO_MATCH / POPULATION_KEY_MISSING / PENDING_SCORING).
+
+### E. Mixed item-type consistency
+- One instrument may mix Likert, Forced Choice, SELECT_ONE, and MOST_LEAST item types.
+- Scoring remains per item/revision and per selected option; no assumption that all items in an instrument share one response type.
+- Forced Choice and MOST_LEAST must validate their answer cardinality/shape before scoring. A selected pair must not be double-counted accidentally.
+
+### F. Finalization and reporting
+- Final snapshots require complete scoring and preserve the exact version fingerprint and scoring policy.
+- Corrections create a new snapshot; previous snapshots remain unchanged.
+- Individual and aggregate reporting must distinguish raw and normalized scores and state the norm/normalization coverage.
+- Aggregates remain descriptive statistics only; no diagnosis, unsupported clinical inference, or public ranking.
+
+## Migration policy
+
+No SQL migration is introduced by this audit. The existing version-bound `config_json` is the intended location for the initial scoring policy. A schema change will be added only if source implementation demonstrates that the existing snapshot schema cannot safely preserve the required immutable fields.
+
+## Verification boundary
+
+Not yet tested: PHP lint, DB-backed scoring fixtures for all four item types, reverse-keyed items, incomplete answers, invalid option payloads, normalization boundaries, norm exact-match behavior, correction/finalization immutability, and mixed-item instruments. This batch must remain Draft and must not be merged/deployed before the agreed full test phase.
