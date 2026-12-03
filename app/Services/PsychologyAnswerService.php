@@ -176,7 +176,9 @@ class PsychologyAnswerService
             if (isset($seen[$key])) return false;
             $seen[$key] = true;
         }
-        if ($hasReverse && ((string) ($item['response_mode'] ?? '') !== 'SINGLE_CHOICE'
+        $meta = json_decode((string) ($item['metadata_json'] ?? ''), true);
+        $responseMode = is_array($meta) ? (string) ($meta['response_mode'] ?? '') : '';
+        if ($hasReverse && ($responseMode !== 'SINGLE_CHOICE'
             || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
         return true;
     }
