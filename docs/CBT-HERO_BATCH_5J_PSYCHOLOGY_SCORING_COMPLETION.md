@@ -149,3 +149,15 @@ Source edits have been committed, but **PHP lint and DB/browser tests have not y
 - An option whose rows are all IGNORE is retained as a valid zero-score option; it is not accidentally omitted from single-choice maximum checks.
 - FORCED_CHOICE remains explicitly limited to one SINGLE_CHOICE selection in this source implementation.
 - These are source-review corrections, not runtime test results. PHP/JS lint, MariaDB fixtures, browser persistence, and finalization checks are still pending.
+
+
+## Result/report and finalization consistency review (2026-12-03)
+
+- Psychology result list and CSV export read from `official_result_pointer`, then verify the Attempt's immutable instrument version against the root Jadwal version. Mismatched versions are excluded from aggregate statistics and block CSV export.
+- Provisional snapshots are visibly distinguished from FINAL snapshots in the manager result list and CSV. Aggregate statistics include only scoring-complete, version-consistent rows; they are descriptive statistics, not norms or diagnoses.
+- Aggregate result access, individual response/detail access, scoring queue, export, and audit history use separate manager permissions. Individual rows are omitted from the aggregate endpoint when the actor lacks response-view permission.
+- Detail result includes the instrument/version, total raw and normalized scores, normalization/norm status, dimension raw/normalized scores, category and interpretation, and item scoring states. Participant responses are not exposed to the participant-facing result surface.
+- CSV carries total raw/normalized score, normalization status, population key, total norm category/interpretation, and per-dimension raw/normalized score/category/interpretation.
+- Finalization recomputes each finished Attempt using `PsychologyScoringService`, rejects incomplete scoring and version mismatches, then writes FINAL snapshots and locks the root and child schedules. Manual corrections and rescore are blocked after finalization.
+- Manager result UI now displays normalization status counts in the aggregate summary and distinguishes an unavailable normalized value from a numeric normalized score in the detail view.
+- Static source review only; no live MariaDB fixture, browser, export-open-in-Excel, or full finalization test has been run in the local XAMPP environment.
