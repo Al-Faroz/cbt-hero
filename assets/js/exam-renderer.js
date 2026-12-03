@@ -155,9 +155,7 @@
             select.className = 'form-select';
             select.append(new Option('Pilih pernyataan', ''));
             for (const option of item.options || []) {
-                const optionLabel = document.createElement('span');
-                optionLabel.textContent = option.option_key + '. ';
-                const optionNode = new Option(option.option_key + '. ' + String(option.content_text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), option.option_key);
+                const optionNode = new Option(option.option_key + '. ' + plainText(option.content_text || ''), option.option_key);
                 select.append(optionNode);
             }
             select.value = current[role];
