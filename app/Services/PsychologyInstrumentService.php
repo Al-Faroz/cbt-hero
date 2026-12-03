@@ -897,6 +897,14 @@ class PsychologyInstrumentService
                         $errors[] = 'Opsi ' . $optionId . ' pada item #' . $item['psych_item_id'] . ' belum memiliki aturan skor.';
                         continue;
                     }
+                    if (strtoupper((string) $item['item_type']) === 'MOST_LEAST') {
+                        foreach ($versionDimensionIds as $requiredDimensionId) {
+                            if (!isset($optionDimensionRows[$optionId][$requiredDimensionId])) {
+                                $errors[] = 'MOST_LEAST #' . $item['psych_item_id']
+                                    . ' harus memiliki matriks untuk setiap kombinasi opsi dan dimensi.';
+                            }
+                        }
+                    }
                     foreach ($optionDimensionRows[$optionId] as $dimensionId => $scoreRule) {
                         if ($scoreRule['role'] === 'IGNORE') continue;
                         $points = (float) $scoreRule['points'];
