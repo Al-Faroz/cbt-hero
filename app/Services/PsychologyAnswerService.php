@@ -16,7 +16,7 @@ class PsychologyAnswerService
         if ($scoringModel === 'MATRIX'
             && in_array($mode, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)
             && !$this->matrixContractIsScorable($db, $item)) {
-            return $this->error('Konfigurasi scoring matriks item belum valid atau menggunakan reverse scoring yang belum didukung.');
+            return $this->error('Konfigurasi scoring matriks item belum valid atau tidak sesuai dengan response mode.');
         }
         if ($payload === null) {
             // An unanswered written item is blank and follows the Psychology
