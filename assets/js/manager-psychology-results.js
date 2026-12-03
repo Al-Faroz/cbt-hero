@@ -59,9 +59,13 @@
         const raw = document.createElement('div');
         raw.textContent = 'Total skor mentah: ' + format(summary.raw_score);
         root.append(raw);
+        const normalized = document.createElement('div');
+        normalized.textContent = 'Total skor normalisasi (0–100): ' + format(summary.normalized_score);
+        root.append(normalized);
         for (const dimension of summary.dimensions || []) {
             const line = document.createElement('div');
-            line.textContent = dimension.code + ' · ' + dimension.name + ': ' + format(dimension.statistics);
+            line.textContent = dimension.code + ' · ' + dimension.name + ' · mentah: ' + format(dimension.raw_score || dimension.statistics)
+                + ' · normalisasi: ' + format(dimension.normalized_score);
             root.append(line);
         }
         if (Number(summary.version_mismatch_count || 0) > 0) {
@@ -199,7 +203,8 @@
             heading.textContent = data.result.nama_snapshot + ' · ' + data.result.nomor_peserta_snapshot;
             root.append(heading);
             const score = document.createElement('div'); score.className = 'fs-5 fw-semibold mb-3';
-            score.textContent = 'Skor mentah: ' + (data.result.final_score ?? 'Belum lengkap');
+            score.textContent = 'Skor mentah: ' + (data.result.final_score ?? 'Belum lengkap')
+                + ' · normalisasi: ' + (data.payload?.total_normalized_score ?? 'tidak dikonfigurasi');
             root.append(score);
             const population = document.createElement('div'); population.className = 'small text-secondary mb-2';
             population.textContent = 'Kunci populasi: ' + (data.payload?.population_key_snapshot || 'tidak tersedia');
@@ -222,6 +227,7 @@
             for (const dimension of data.dimensions || []) {
                 const line = document.createElement('div');
                 line.textContent = dimension.code + ' · ' + dimension.name + ': ' + dimension.raw_score
+                    + ' · normalisasi: ' + (dimension.normalized_score ?? '—')
                     + (dimension.category ? ' · ' + dimension.category : '');
                 dimensions.append(line);
                 if (dimension.interpretation) {
@@ -235,6 +241,7 @@
             const note = document.createElement('div'); note.className = 'small text-secondary mb-3';
             note.textContent = 'Norma: ' + (data.payload?.norm_status || 'belum diterapkan')
                 + ' · kebijakan ' + (data.payload?.norm_policy || 'tidak tersedia')
+                + ' · normalisasi: ' + (data.payload?.normalization_status || 'NOT_CONFIGURED')
                 + '. Skor mentah bukan diagnosis atau interpretasi klinis.';
             root.append(note);
             const list = document.createElement('ol'); list.className = 'small ps-3';
