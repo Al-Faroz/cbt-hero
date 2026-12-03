@@ -168,24 +168,26 @@ class PsychologyImportService
                             foreach ($options as $option) {
                                 $key = is_array($option) ? trim((string) ($option['option_key'] ?? '')) : '';
                                 $text = is_array($option) ? trim((string) ($option['content_html'] ?? '')) : '';
-                                if ($key === '' || $text === '' || isset($optionKeys[$key])) $errors[] = 'Opsi harus memiliki key unik dan konten.';
-                                $optionKeys[$key] = true;
+                                $keyNormalized = mb_strtolower($key, 'UTF-8');
+                                if ($key === '' || $text === '' || isset($optionKeys[$keyNormalized])) $errors[] = 'Opsi harus memiliki key unik dan konten.';
+                                $optionKeys[$keyNormalized] = true;
                             }
                             if ((string) $version['scoring_model'] === 'MATRIX') {
                                 if (!$scoreMap || !$dimensions) $errors[] = 'Model MATRIX memerlukan matriks skor dan dimensi.';
                                 $matrixTuples = []; $optionTotals = [];
                                 foreach ($scoreMap as $score) {
-                                    if (!is_array($score) || !isset($optionKeys[(string) ($score['option_key'] ?? '')])
+                                    $scoreKey = is_array($score) ? mb_strtolower((string) ($score['option_key'] ?? ''), 'UTF-8') : '';
+                                    if (!is_array($score) || !isset($optionKeys[$scoreKey])
                                         || !in_array((int) ($score['dimension_id'] ?? 0), $dimensions, true)
                                         || !is_numeric($score['points'] ?? null) || (float) $score['points'] < 0
                                         || !in_array(strtoupper((string) ($score['response_role'] ?? 'SELECT')), ['SELECT', 'IGNORE'], true)) {
                                         $errors[] = 'Baris scoring matrix tidak valid atau dimensinya di luar versi.';
                                         break;
                                     }
-                                    $tuple = (string) $score['option_key'] . ':' . (int) $score['dimension_id'];
+                                    $tuple = $scoreKey . ':' . (int) $score['dimension_id'];
                                     if (isset($matrixTuples[$tuple])) $errors[] = 'Matriks memiliki pasangan opsi/dimensi duplikat.';
                                     $matrixTuples[$tuple] = true;
-                                    $key = (string) $score['option_key'];
+                                    $key = $scoreKey;
                                     $optionTotals[$key] = ($optionTotals[$key] ?? 0.0)
                                         + (strtoupper((string) ($score['response_role'] ?? 'SELECT')) === 'IGNORE' ? 0.0 : (float) $score['points']);
                                 }
