@@ -90,6 +90,7 @@ class PsychologyResultService
             foreach ($byDimension as $dimension) {
                 $summaryDimensions[] = [
                     'code' => $dimension['code'], 'name' => $dimension['name'],
+                    'statistics' => $this->descriptiveStatistics($dimension['scores']),
                     'raw_score' => $this->descriptiveStatistics($dimension['scores']),
                     'normalized_score' => $this->descriptiveStatistics($dimension['normalized_scores'] ?? []),
                 ];
