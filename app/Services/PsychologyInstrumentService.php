@@ -889,7 +889,7 @@ class PsychologyInstrumentService
                     $optionDimensionRows[$optionId][$dimensionId] = [
                         'points' => (float) $matrixRow['points'], 'role' => $role,
                     ];
-                    if ($role !== 'IGNORE') {
+                    if ($role === 'SELECT') {
                         $dimensionScaleMaxima[$dimensionId] = max(
                             (float) ($dimensionScaleMaxima[$dimensionId] ?? 0),
                             (float) $matrixRow['points']
@@ -947,9 +947,9 @@ class PsychologyInstrumentService
                         ? max([0.0, ...$possibleScores])
                         : array_sum(array_map(static fn(float $score): float => max(0.0, $score), $possibleScores));
                 }
-                if ($maximumPossible > (float) $item['max_point'] + 0.0001) {
-                    $errors[] = 'Skor maksimum matriks item #' . $item['psych_item_id']
-                        . ' melebihi Max Point yang ditetapkan (' . $item['max_point'] . ').';
+                if (abs($maximumPossible - (float) $item['max_point']) > 0.0001) {
+                    $errors[] = 'Max Point item #' . $item['psych_item_id']
+                        . ' harus sama dengan skor maksimum teoretis matriks (' . $maximumPossible . ').';
                 }
             }
         }
