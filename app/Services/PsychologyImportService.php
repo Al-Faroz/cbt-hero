@@ -150,7 +150,7 @@ class PsychologyImportService
                     if (!is_numeric($payload['max_point'] ?? null) || (float) $payload['max_point'] < 0)
                         $errors[] = 'Max point harus angka non-negatif.';
                     if (trim((string) ($payload['content_html'] ?? '')) === '') $errors[] = 'Konten item wajib diisi.';
-                    if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TEXT'], true))
+                    if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TEXT', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST'], true))
                         $errors[] = 'Item type tidak didukung.';
                     $options = $payload['options'] ?? [];
                     $scoreMap = $payload['score_map'] ?? [];
@@ -159,9 +159,21 @@ class PsychologyImportService
                         $errors[] = 'Options, score map, dan dimension map harus berupa array.';
                     if ($section !== null) {
                         if ($section['section_type'] === 'OBJECTIVE') {
-                            if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)
-                                || $itemType !== (string) $section['response_mode'])
-                                $errors[] = 'Item type harus sama dengan response mode section OBJECTIVE.';
+                            if (!in_array((string) $section['response_mode'], ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)) {
+                                $errors[] = 'Response mode section OBJECTIVE tidak valid.';
+                            }
+                            if ((string) $section['response_mode'] === 'MULTIPLE_CHOICE'
+                                && $itemType !== 'MULTIPLE_CHOICE') {
+                                $errors[] = 'Section MULTIPLE_CHOICE hanya menerima item MULTIPLE_CHOICE.';
+                            }
+                            if ((string) $section['response_mode'] === 'SINGLE_CHOICE'
+                                && !in_array($itemType, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST'], true)) {
+                                $errors[] = 'Item pada section SINGLE_CHOICE harus bertipe pilihan tunggal yang didukung.';
+                            }
+                            if (in_array($itemType, ['LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST'], true)
+                                && (string) $section['response_mode'] !== 'SINGLE_CHOICE') {
+                                $errors[] = 'Item ' . $itemType . ' harus menggunakan response mode SINGLE_CHOICE.';
+                            }
                             if (!$options) $errors[] = 'Section OBJECTIVE memerlukan opsi.';
                             if ($itemType === 'TEXT') $errors[] = 'Item TEXT tidak sesuai untuk section OBJECTIVE.';
                             $optionKeys = [];
@@ -180,7 +192,8 @@ class PsychologyImportService
                                     if (!is_array($score) || !isset($optionKeys[$scoreKey])
                                         || !in_array((int) ($score['dimension_id'] ?? 0), $dimensions, true)
                                         || !is_numeric($score['points'] ?? null) || (float) $score['points'] < 0
-                                        || !in_array(strtoupper((string) ($score['response_role'] ?? 'SELECT')), ['SELECT', 'IGNORE'], true)) {
+                                        || !in_array(strtoupper((string) ($score['response_role'] ?? 'SELECT')), ['SELECT', 'IGNORE', 'REVERSE'], true)
+                                     || ($itemType === 'MOST_LEAST' && !in_array(strtoupper((string) ($score['response_role'] ?? 'SELECT')), ['SELECT', 'IGNORE'], true))) {
                                         $errors[] = 'Baris scoring matrix tidak valid atau dimensinya di luar versi.';
                                         break;
                                     }
