@@ -308,11 +308,12 @@ class PsychologyImportService
                     'score_map' => $payload['score_map'] ?? [],
                     'dimension_map' => $payload['dimension_map'] ?? [],
                 ];
-                $result = (new PsychologyInstrumentService())->createItem($versionId, $itemPayload, $actor);
+                $result = (new PsychologyInstrumentService())->createItem($versionId, $itemPayload, $actor, false);
                 if (!($result['ok'] ?? false)) throw new RuntimeException((string) ($result['message'] ?? 'Item tidak dapat dibuat.'));
                 $db->table('psych_import_staging_items')->where('id', (int) $row['id'])
                     ->update(['committed_item_id' => (int) ($result['data']['psych_item_id'] ?? 0)]);
             }
+            $db->table('psych_instrument_version')->where('id', $versionId)->update(['fingerprint' => null]);
             $db->table('psych_import_jobs')->where('id', $jobId)->update([
                 'status' => 'COMMITTED', 'committed_at' => date('Y-m-d H:i:s'),
             ]);
