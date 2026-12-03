@@ -114,10 +114,23 @@ To disable normalization, send an empty `formula` string. The policy is stored i
 
 ### Important implementation boundary
 
-The scoring service now supports mixed MATRIX items with the currently modeled objective response modes. However, the end-to-end participant UX/answer contract for distinct MOST_LEAST pairs and richer FORCED_CHOICE semantics is not yet verified or completed. The existing renderer maps response modes to generic single/multiple-choice controls; it does not yet expose distinct “most” and “least” controls. Do not represent all four item types as production-ready until that client/runtime contract is completed and tested.
+The scoring service supports the configured MATRIX contracts. MOST_LEAST participant/runtime support is now implemented in this branch as a distinct {most, least} payload and separate participant controls; it remains unverified until PHP lint and DB/browser tests are run. FORCED_CHOICE richer semantics beyond its current SINGLE_CHOICE response contract remain unverified. Do not represent all four item types as production-ready until the full test phase passes.
 
 No SQL migration has been added. Existing `config_json`, result payload JSON, and `psych_dimension_result.normalized_score` are used.
 
 ## Current verification
 
 Source edits have been committed, but **PHP lint and DB/browser tests have not yet been run against the user's local XAMPP environment**. The next checkpoint must cover Answer Sync ACK equality vs final snapshot, single-choice normal/reverse fixtures, multi-choice fixtures, MANUAL/WRITTEN denominator behavior, normalization boundaries, norm matching, finalization immutability, CSV output, and mixed item types. Keep this PR Draft.
+
+
+## MOST_LEAST contract implemented (2026-12-03)
+
+- Participant payload is exactly `{most: option_key, least: option_key}`; empty/unanswered is represented by null values or null payload.
+- Most and Least must both be selected and must be different options. A partial pair is rejected by Answer Sync.
+- The item must be in an OBJECTIVE section using SINGLE_CHOICE, on MATRIX scoring, with complete option × instrument-dimension matrix coverage.
+- MOST_LEAST matrices use SELECT and IGNORE only. Item-level reverse scoring and matrix response_role=REVERSE are prohibited because the Least side is already reversed by the pair formula.
+- For each dimension, Most contributes its configured points. Least contributes `max(0, dimension_maximum - configured_points)`. The dimension maximum is derived from the highest SELECT point among options for that dimension.
+- Item raw score is the sum of both sides across dimensions. The theoretical dimension maximum for normalization is twice the per-side maximum.
+- Answer Sync ACK scoring and final immutable snapshot use the same formula. The import validator enforces the same response-mode, role, matrix coverage, and maximum-point rules.
+- Participant renderer exposes separate Most and Least selectors and prevents the same option being selected in both.
+- This implementation is source-complete only; PHP lint, JS syntax check, real Answer Sync ACK-vs-snapshot fixtures, offline replay, and browser tests remain outstanding.
