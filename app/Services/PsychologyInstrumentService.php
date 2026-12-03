@@ -658,7 +658,7 @@ class PsychologyInstrumentService
         }
     }
 
-    public function saveScoringConfig(int $versionId, array $payload): array
+    public function saveScoringConfig(int $versionId, array $payload, array $actor = []): array
     {
         $scoring = $payload['scoring'] ?? null;
         if (!is_array($scoring)) {
@@ -698,6 +698,13 @@ class PsychologyInstrumentService
                 'config_json' => $config ? json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
                 'fingerprint' => null,
             ]);
+            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+                'UPDATE_PSYCHOLOGY_SCORING_CONFIG', 'MASTER_UJIAN',
+                'Mengubah konfigurasi scoring versi psikologi #' . $versionId,
+                (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+                'psych_instrument_version', $versionId,
+                ['config_json' => $version['config_json'] ?? null],
+                ['config_json' => $config]);
             if ($db->transStatus() === false || $db->transCommit() === false) {
                 throw new RuntimeException('Commit scoring configuration failed.');
             }
