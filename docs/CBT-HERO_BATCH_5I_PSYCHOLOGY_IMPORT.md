@@ -1,6 +1,6 @@
 # CBT-HERO — Batch 5I Psychology Instrument Import
 
-Status: **IMPLEMENTATION IN PROGRESS — NOT TESTED**
+Status: **SOURCE IMPLEMENTED — NOT TESTED**
 Branch: `feat/batch-5i-psychology-import`
 Base: `feat/batch-5h-psychology-authoring` at `150cb29`
 
