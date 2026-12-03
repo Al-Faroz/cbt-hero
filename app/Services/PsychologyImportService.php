@@ -495,7 +495,12 @@ class PsychologyImportService
                 if (!preg_match('/^([A-Z]+)[0-9]+$/D', $ref, $match)) continue;
                 if ($xp->query('./*[local-name()="f"]', $cell)->length) throw new RuntimeException('Formula Excel tidak boleh digunakan.');
                 $col = $this->columnIndex($match[1]) - 1;
-                if ($col < 0 || $col >= count(self::HEADERS)) continue;
+                if ($col < 0) continue;
+                if ($col >= count(self::HEADERS)) {
+                    $extraValue = (string) ($xp->query('./*[local-name()="v"]', $cell)->item(0)?->textContent ?? '');
+                    if (trim($extraValue) !== '') throw new RuntimeException('Kolom di luar header template tidak boleh berisi data.');
+                    continue;
+                }
                 $type = $cell->getAttribute('t');
                 $value = '';
                 if ($type === 's') {
@@ -514,10 +519,14 @@ class PsychologyImportService
 
     private function rowsToPayload(array $rows): array
     {
-        if (!$rows || array_map('strtolower', array_slice($rows[0], 0, count(self::HEADERS))) !== self::HEADERS)
-            throw new RuntimeException('Header tabel tidak sesuai kontrak template Psikologi Batch 5I.');
+        if (!$rows || count($rows[0]) !== count(self::HEADERS)
+            || array_map('strtolower', $rows[0]) !== self::HEADERS)
+            throw new RuntimeException('Header tabel harus sama persis dengan kontrak template Psikologi Batch 5I.');
         $result = [];
         foreach (array_slice($rows, 1) as $index => $values) {
+            if (count($values) > count(self::HEADERS)
+                && array_filter(array_slice($values, count(self::HEADERS)), static fn($value) => trim((string) $value) !== ''))
+                throw new RuntimeException('Kolom tambahan pada tabel tidak didukung (baris ' . ($index + 2) . ').');
             $values = array_pad(array_slice($values, 0, count(self::HEADERS)), count(self::HEADERS), '');
             if (!array_filter($values, static fn($value) => trim((string) $value) !== '')) continue;
             $data = array_combine(self::HEADERS, $values);
