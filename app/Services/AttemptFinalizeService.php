@@ -79,13 +79,18 @@ class AttemptFinalizeService
                 return $this->error(409, 'SYNC_REVISION_AHEAD', 'Revisi sync client lebih baru daripada server.');
             }
 
-            $nowTs = time();
-            $deadlineTs = strtotime((string) $attempt['deadline_at']);
-            if ($reason === 'TIMEOUT' && $deadlineTs !== false && $nowTs + 2 < $deadlineTs) {
+            $now = $ownership->now();
+            $deadline = new \\DateTimeImmutable(
+                (string) $attempt['deadline_at'],
+                $ownership->timezone()
+            );
+            // STRICT: TIMEOUT is accepted only at or after the authoritative
+            // server deadline. Do not introduce a client/network grace window.
+            if ($reason === 'TIMEOUT' && $now < $deadline) {
                 $db->transRollback();
                 return $this->error(409, 'TIMEOUT_TOO_EARLY', 'Waktu ujian belum habis.');
             }
-            if ($deadlineTs !== false && $nowTs > $deadlineTs) $reason = 'TIMEOUT';
+            if ($now > $deadline) $reason = 'TIMEOUT';
 
             $snapshot = $attempt['psych_instrument_id'] !== null
                 ? (new PsychologyScoringService())->snapshot($db, $attempt, true)
