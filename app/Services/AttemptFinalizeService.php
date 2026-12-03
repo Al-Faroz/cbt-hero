@@ -209,7 +209,8 @@ class AttemptFinalizeService
             'click_score' => $show && $snapshot !== null ? $snapshot['click_score'] : null,
             'typed_score' => $show && $snapshot !== null ? $snapshot['typed_score'] : null,
             'final_score' => $show && $snapshot !== null ? $snapshot['final_score'] : null,
-            'typed_score_state' => $typedState,
+            // Psychological scoring progress is manager-only; do not expose it through participant finalization.
+            'typed_score_state' => $show ? $typedState : 'NOT_APPLICABLE',
             'redirect' => base_url('attempt/' . (int) $attempt['id'] . '/selesai'),
         ]];
     }
