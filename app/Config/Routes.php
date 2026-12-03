@@ -305,6 +305,14 @@ $routes->group(
         $routes->post('psychology/versions/(:num)/norms', $psychology . 'saveNorm/$1', $examFilter);
         $routes->get('psychology/versions/(:num)/preflight', $psychology . 'preflight/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/publish', $psychology . 'publish/$1', $examFilter);
+        $psychImport = 'Api\\Manager\\Psychology\\PsychologyImportController::';
+        $routes->get('psychology/versions/(:num)/imports', $psychImport . 'index/$1', $examFilter);
+        $routes->post('psychology/versions/(:num)/imports', $psychImport . 'upload/$1', $examFilter);
+        $routes->get('psychology/versions/(:num)/imports/(:num)', $psychImport . 'show/$1/$2', $examFilter);
+        $routes->post('psychology/versions/(:num)/imports/(:num)/validate', $psychImport . 'validateJob/$1/$2', $examFilter);
+        $routes->post('psychology/versions/(:num)/imports/(:num)/items/(:num)/exclude', $psychImport . 'exclude/$1/$2/$3', $examFilter);
+        $routes->post('psychology/versions/(:num)/imports/(:num)/items/(:num)/include', $psychImport . 'includeItem/$1/$2/$3', $examFilter);
+        $routes->post('psychology/versions/(:num)/imports/(:num)/commit', $psychImport . 'commit/$1/$2', $examFilter);
         $psychResultsFilter = ['filter' => 'manager-role:psychology.results.view,api'];
         $psychResponsesFilter = ['filter' => 'manager-role:psychology.responses.view,api'];
         $psychScoringFilter = ['filter' => 'manager-role:psychology.scoring.manage,api'];
