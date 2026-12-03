@@ -29,17 +29,27 @@ class PsychologyAnswerService
             }
             $most = $payload['most'] ?? null;
             $least = $payload['least'] ?? null;
-            if (!is_string($most) || !is_string($least) || $most === '' || $least === '') {
-                if (($most === null || $most === '') && ($least === null || $least === '')) {
-                    return ['ok' => true, 'payload' => null,
-                        'auto_score' => 0.0, 'scoring_state' => 'AUTO_ZERO'];
-                }
-                return $this->error('Most dan Least harus diisi sebagai satu pasangan.');
+            $most = ($most === '' ? null : $most);
+            $least = ($least === '' ? null : $least);
+            if (($most !== null && !is_string($most)) || ($least !== null && !is_string($least))) {
+                return $this->error('Key opsi Most/Least tidak valid.');
+            }
+            if ($most === null && $least === null) {
+                return ['ok' => true, 'payload' => null,
+                    'auto_score' => 0.0, 'scoring_state' => 'AUTO_ZERO'];
+            }
+            if ($most !== null && $least !== null && $most === $least) {
+                return $this->error('Pilihan Most dan Least harus berbeda.');
             }
             $options = $this->options($db, (int) $item['psych_item_revision_id']);
-            if ($most === $least) return $this->error('Pilihan Most dan Least harus berbeda.');
-            if (!isset($options[$most], $options[$least])) {
-                return $this->error('Opsi Most atau Least tidak tersedia pada versi instrumen.');
+            foreach ([$most, $least] as $key) {
+                if ($key !== null && !isset($options[$key])) {
+                    return $this->error('Opsi Most atau Least tidak tersedia pada versi instrumen.');
+                }
+            }
+            if ($most === null || $least === null) {
+                return ['ok' => true, 'payload' => ['most' => $most, 'least' => $least],
+                    'auto_score' => 0.0, 'scoring_state' => 'AUTO'];
             }
             return ['ok' => true, 'payload' => ['most' => $most, 'least' => $least],
                 'auto_score' => $this->scoreMostLeast($db, $item, $most, $least),
