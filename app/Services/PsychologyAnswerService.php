@@ -178,6 +178,7 @@ class PsychologyAnswerService
         }
         $meta = json_decode((string) ($item['metadata_json'] ?? ''), true);
         $responseMode = is_array($meta) ? (string) ($meta['response_mode'] ?? '') : '';
+        if ((int) ($item['reverse_scoring'] ?? 0) === 1 && $responseMode !== 'SINGLE_CHOICE') return false;
         if ($hasReverse && ($responseMode !== 'SINGLE_CHOICE'
             || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
         return true;
