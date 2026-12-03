@@ -15,7 +15,7 @@ class PsychologyAnswerService
         $scoringModel = (string) ($meta['scoring_model'] ?? 'MATRIX');
         $itemType = strtoupper((string) ($meta['item_type'] ?? $item['item_type'] ?? ''));
         if ($itemType === 'MOST_LEAST') {
-            if ($mode !== 'SINGLE_CHOICE' || $scoringModel !== 'MATRIX') {
+            if (($meta['section_type'] ?? '') !== 'OBJECTIVE' || $mode !== 'SINGLE_CHOICE' || $scoringModel !== 'MATRIX') {
                 return $this->error('MOST_LEAST memerlukan SINGLE_CHOICE dan model scoring MATRIX.');
             }
             if (!$this->matrixContractIsScorable($db, $item)) {
