@@ -221,3 +221,11 @@ Service hasil juga membatasi daftar peserta: role yang hanya memiliki permission
 - Root finalization continues to include only `FINISHED` Attempts and excludes `SUPERSEDED` history. A new replacement cannot start after root finalization.
 - Static source review only; DB transaction, pointer uniqueness, and full replacement lifecycle still require runtime verification.
 
+### Replacement history and rescore boundary confirmation
+
+- `RescoreService` selects only Attempts with status `FINISHED`; a `SUPERSEDED` Attempt cannot be rescored and therefore cannot recreate an official pointer after the replacement transition removes it.
+- Result finalization uses the same `FINISHED` filter and rejects finalization while any Attempt in the root group remains `ACTIVE`.
+- `ResultSnapshotService` pointer upsert is monotonic by Attempt ID: a rescore of an older still-FINISHED Attempt cannot move the pointer backwards when a newer Attempt already owns it.
+- Combined with the replacement-start pointer deletion, the official result remains absent during an unfinished replacement and moves to the replacement only when its result snapshot is written.
+- Static source review only; concurrent manager rescore/replacement and finalization transaction behavior still require database runtime tests.
+
