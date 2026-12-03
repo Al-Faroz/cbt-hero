@@ -67,7 +67,7 @@ class PsychologyInstrumentController extends BaseController
 
     public function saveScoringConfig(string $versionId)
     {
-        return $this->respondData((new PsychologyInstrumentService())->saveScoringConfig((int) $versionId, $this->payload()));
+        return $this->respondData((new PsychologyInstrumentService())->saveScoringConfig((int) $versionId, $this->payload(), $this->actor()));
     }
 
     public function preflight(string $versionId)
