@@ -125,6 +125,11 @@ class PsychologyImportService
         $db->transBegin();
         try {
             foreach ($rows as $row) {
+                if ($row['excluded_at'] !== null) {
+                    $db->table('psych_import_staging_items')->where('id', (int) $row['id'])
+                        ->update(['validation_status' => 'EXCLUDED', 'errors_json' => null]);
+                    continue;
+                }
                 $payload = json_decode((string) $row['payload_json'], true);
                 $errors = [];
                 if (!is_array($payload)) $errors[] = 'Payload baris bukan object yang valid.';
@@ -167,7 +172,7 @@ class PsychologyImportService
                                 if (!is_array($score) || !isset($optionKeys[(string) ($score['option_key'] ?? '')])
                                     || !in_array((int) ($score['dimension_id'] ?? 0), $dimensions, true)
                                     || !is_numeric($score['points'] ?? null)
-                                    || !in_array(strtoupper((string) ($score['response_role'] ?? 'SELECT')), ['SELECT', 'REVERSE', 'IGNORE'], true)) {
+                                    || !in_array(strtoupper((string) ($score['response_role'] ?? 'SELECT')), ['SELECT', 'IGNORE'], true)) {
                                     $errors[] = 'Baris scoring matrix tidak valid atau dimensinya di luar versi.';
                                     break;
                                 }
