@@ -184,6 +184,9 @@ class PsychologyImportService
                                 if ($key === '' || $text === '' || isset($optionKeys[$keyNormalized])) $errors[] = 'Opsi harus memiliki key unik dan konten.';
                                 $optionKeys[$keyNormalized] = true;
                             }
+                            if ($itemType === 'MOST_LEAST' && (string) $version['scoring_model'] !== 'MATRIX') {
+                                $errors[] = 'MOST_LEAST hanya didukung pada model scoring MATRIX.';
+                            }
                             if ((string) $version['scoring_model'] === 'MATRIX') {
                                 if (!$scoreMap || !$dimensions) $errors[] = 'Model MATRIX memerlukan matriks skor dan dimensi.';
                                 $matrixTuples = []; $optionTotals = [];
