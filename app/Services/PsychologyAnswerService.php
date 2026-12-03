@@ -31,7 +31,7 @@ class PsychologyAnswerService
             $least = $payload['least'] ?? null;
             if (!is_string($most) || !is_string($least) || $most === '' || $least === '') {
                 if (($most === null || $most === '') && ($least === null || $least === '')) {
-                    return ['ok' => true, 'payload' => ['most' => null, 'least' => null],
+                    return ['ok' => true, 'payload' => null,
                         'auto_score' => 0.0, 'scoring_state' => 'AUTO_ZERO'];
                 }
                 return $this->error('Most dan Least harus diisi sebagai satu pasangan.');
