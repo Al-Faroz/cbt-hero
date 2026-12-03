@@ -434,7 +434,7 @@
         const norms = detail.norms || [];
         const normLine = document.createElement('div');
         normLine.className = 'small text-secondary mt-3 fw-semibold';
-        normLine.textContent = 'Tabel norma versi (' + norms.length + ' baris) · belum diterapkan ke hasil';
+        normLine.textContent = 'Tabel norma versi (' + norms.length + ' baris) · exact population-key matching';
         wrapper.append(normLine);
         const normList = document.createElement('div');
         normList.className = 'table-responsive mt-1';
