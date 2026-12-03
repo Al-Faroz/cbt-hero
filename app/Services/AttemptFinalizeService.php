@@ -80,7 +80,7 @@ class AttemptFinalizeService
             }
 
             $now = $ownership->now();
-            $deadline = new \\DateTimeImmutable(
+            $deadline = new \DateTimeImmutable(
                 (string) $attempt['deadline_at'],
                 $ownership->timezone()
             );
