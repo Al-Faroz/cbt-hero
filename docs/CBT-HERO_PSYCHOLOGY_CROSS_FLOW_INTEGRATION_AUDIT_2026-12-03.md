@@ -87,3 +87,47 @@ Ini penting karena OPERATOR memiliki `master.exam.manage`, tetapi tidak memiliki
 Source review menemukan dan memperbaiki tiga jalur otorisasi yang sebelumnya melewati batas permission khusus Psikologi melalui endpoint scoring generik. Setelah perbaikan, akses detail Attempt dan riwayat respons Psikologi memerlukan permission melihat respons, sedangkan rescore Psikologi memerlukan permission pengelolaan scoring.
 
 Alur lintas layanan konsisten secara statis terhadap pemisahan domain dan version-bound assignment. Audit belum dinyatakan PASS operasional sebelum uji runtime dan uji role dijalankan.
+
+
+## Lanjutan audit — versi Prepared Assignment, SUSULAN, dan replacement Attempt
+
+Pemeriksaan lanjutan dilakukan setelah commit `6957120` ditarik dan lolos lint lokal.
+
+### Versi instrumen dan assignment
+- `JadwalService::save()` memuat versi instrumen dengan row lock, memastikan versi berasal dari Kegiatan yang dipilih, berstatus READY/LOCKED, dan memiliki fingerprint.
+- `psych_instrument_id` pada Jadwal diturunkan dari versi yang dipilih; pasangan ID instrumen/versi tidak diambil sebagai dua input bebas.
+- `PsychologyPreparationService::buildAssignment()` menyimpan versi instrumen, source version, fingerprint, population key, item revision, section metadata, dan dimension map ke assignment.
+- `readyAssignmentForStart()` mencari assignment berdasarkan Jadwal, peserta, versi instrumen, fingerprint peserta, dan status READY. Untuk SUSULAN, fingerprint juga mengikat target mode dan Attempt yang akan diganti.
+- START memeriksa domain Jadwal dan status versi, lalu menggunakan assignment READY tersebut. Dengan demikian Attempt tidak mengambil ulang item dari versi instrumen terbaru setelah Preparation.
+
+### SUSULAN dan replacement
+- `SusulanService` mewarisi `psych_instrument_id` dan `psych_instrument_version_id` persis dari Jadwal utama.
+- Target SUSULAN hanya menerima `FIRST_ATTEMPT` untuk peserta yang belum memiliki Attempt, atau `REPLACEMENT` yang menunjuk Attempt FINISHED terbaru.
+- `PsychologyPreparationService::targets()` mengambil target aktif SUSULAN; assignment mengikat target mode dan `supersede_attempt_id`.
+- START mengulang validasi: FIRST_ATTEMPT ditolak jika riwayat sudah ada; REPLACEMENT ditolak jika Attempt yang ditunjuk bukan riwayat FINISHED terbaru, bukan milik peserta tersebut, atau bukan bagian root Jadwal yang sama.
+- Pembuatan Attempt baru, penandaan assignment sebagai used, dan perubahan Attempt lama menjadi SUPERSEDED berada dalam transaksi START.
+- Finalisasi root mengunci Jadwal anak, menolak jika masih ada Attempt ACTIVE, memeriksa kesamaan domain dan versi semua Attempt FINISHED, dan hanya menyusun snapshot untuk Attempt yang masih FINISHED. Attempt lama berstatus SUPERSEDED tidak masuk sebagai hasil aktif final.
+
+### Konsistensi Answer Sync dan snapshot MOST_LEAST
+- Answer Sync menerima payload Most/Least, memvalidasi key opsi dan larangan memilih opsi sama.
+- Respons kosong dinormalisasi menjadi unanswered; respons parsial disimpan sebagai draft dengan skor nol.
+- Final snapshot memvalidasi ulang bentuk payload, key opsi, dan perbedaan Most/Least. Skor pasangan parsial tetap nol, sedangkan maksimum dimensi teoretis tetap masuk denominator normalisasi.
+- Untuk pasangan lengkap, kedua jalur menggunakan rumus sama: Most mendapat skor SELECT normal; Least mendapat komplemen terhadap skor SELECT maksimum dimensi; IGNORE memberi nol.
+
+### Hasil lanjutan
+- Tidak ditemukan mismatch source yang memerlukan perubahan kode pada pemeriksaan versi Jadwal/Prepared Assignment, target SUSULAN, replacement, atau formula MOST_LEAST.
+- Ini adalah hasil review statis. Race condition, transaksi MariaDB, foreign key, dan perilaku browser tetap perlu dibuktikan dengan fixture runtime.
+- Pemeriksaan source ini tidak mengubah status audit menjadi PASS operasional.
+
+### Checklist lanjutan
+- [x] Versi instrumen Jadwal diturunkan dari versi yang dipilih.
+- [x] Prepared Assignment mengikat versi, fingerprint, dan item revision.
+- [x] Assignment START terikat pada versi/fingerprint dan target peserta.
+- [x] SUSULAN mewarisi versi instrumen dari Jadwal utama.
+- [x] FIRST_ATTEMPT dan REPLACEMENT divalidasi ulang pada START.
+- [x] Replacement menandai Attempt sebelumnya SUPERSEDED secara transaksional.
+- [x] Finalisasi mengunci root/child dan menolak Attempt ACTIVE.
+- [x] Finalisasi memeriksa domain dan versi Attempt terhadap Jadwal utama.
+- [x] ACK dan snapshot menggunakan rumus MOST_LEAST yang sama.
+- [ ] Uji integrasi MariaDB untuk START bersamaan, SUSULAN, replacement, dan finalisasi.
+- [ ] Uji perbandingan nilai ACK versus snapshot dengan fixture semua tipe item.
