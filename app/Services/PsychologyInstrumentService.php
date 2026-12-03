@@ -658,6 +658,60 @@ class PsychologyInstrumentService
         }
     }
 
+    public function saveScoringConfig(int $versionId, array $payload): array
+    {
+        $scoring = $payload['scoring'] ?? null;
+        if (!is_array($scoring)) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Konfigurasi scoring harus berupa objek scoring.');
+        }
+        $normalization = $scoring['normalization'] ?? [];
+        if (!is_array($normalization)) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Konfigurasi normalisasi tidak valid.');
+        }
+        $formula = strtoupper(trim($this->scalar($normalization['formula'] ?? '')));
+        if (!in_array($formula, ['', 'PERCENT_OF_MAX'], true)) {
+            return $this->error(422, 'UNSUPPORTED_NORMALIZATION', 'Formula normalisasi yang didukung saat ini hanya PERCENT_OF_MAX.');
+        }
+
+        $db = Database::connect();
+        $db->transBegin();
+        try {
+            $version = $this->versionForUpdate($db, $versionId);
+            if ($version === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
+            }
+            if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'VERSION_LOCKED', 'Konfigurasi scoring hanya dapat diubah pada versi DRAFT yang belum terkunci.');
+            }
+            $config = json_decode((string) ($version['config_json'] ?? ''), true);
+            $config = is_array($config) ? $config : [];
+            if ($formula === '') {
+                unset($config['scoring']['normalization']);
+                if (isset($config['scoring']) && $config['scoring'] === []) unset($config['scoring']);
+            } else {
+                $config['scoring'] = is_array($config['scoring'] ?? null) ? $config['scoring'] : [];
+                $config['scoring']['normalization'] = ['formula' => $formula, 'scale_min' => 0, 'scale_max' => 100];
+            }
+            $db->table('psych_instrument_version')->where('id', $versionId)->update([
+                'config_json' => $config ? json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
+                'fingerprint' => null,
+            ]);
+            if ($db->transStatus() === false || $db->transCommit() === false) {
+                throw new RuntimeException('Commit scoring configuration failed.');
+            }
+            return ['ok' => true, 'status' => 200, 'data' => [
+                'version_id' => $versionId,
+                'normalization' => $formula === '' ? null : $config['scoring']['normalization'],
+            ]];
+        } catch (Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Save Psychology scoring config failed: {message}', ['message' => $e->getMessage()]);
+            return $this->error(409, 'SCORING_CONFIG_FAILED', 'Konfigurasi scoring tidak dapat disimpan.');
+        }
+    }
+
     public function preflight(int $versionId): array
     {
         $db = Database::connect();
