@@ -826,6 +826,10 @@ class PsychologyInstrumentService
                 if ($hasReverseRole && (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
                     $errors[] = 'Response role REVERSE hanya didukung pada item SINGLE_CHOICE (#' . $item['psych_item_id'] . ').';
                 }
+                if ((int) ($revision['reverse_scoring'] ?? 0) === 1
+                    && (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
+                    $errors[] = 'Reverse scoring item hanya didukung pada item SINGLE_CHOICE (#' . $item['psych_item_id'] . ').';
+                }
                 $optionPoints = [];
                 $seenMatrixTuples = [];
                 $validOptionIds = array_fill_keys(array_map(
