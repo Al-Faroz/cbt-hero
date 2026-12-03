@@ -13,6 +13,13 @@ class PsychologyAnswerService
         $meta = is_array($meta) ? $meta : [];
         $mode = (string) ($meta['response_mode'] ?? '');
         $scoringModel = (string) ($meta['scoring_model'] ?? 'MATRIX');
+        $itemType = strtoupper((string) ($meta['item_type'] ?? $item['item_type'] ?? ''));
+        if ($itemType === 'MOST_LEAST') {
+            return $this->error('Item MOST_LEAST belum didukung sampai kontrak jawaban most/least tersedia.');
+        }
+        if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE'], true) && $mode !== 'SINGLE_CHOICE') {
+            return $this->error('Item ' . $itemType . ' harus menggunakan response mode SINGLE_CHOICE.');
+        }
         if ($scoringModel === 'MATRIX'
             && in_array($mode, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)
             && !$this->matrixContractIsScorable($db, $item)) {
