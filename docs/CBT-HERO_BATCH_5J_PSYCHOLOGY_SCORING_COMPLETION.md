@@ -72,3 +72,50 @@ No SQL migration is introduced by this audit. The existing version-bound `config
 ## Verification boundary
 
 Not yet tested: PHP lint, DB-backed scoring fixtures for all four item types, reverse-keyed items, incomplete answers, invalid option payloads, normalization boundaries, norm exact-match behavior, correction/finalization immutability, and mixed-item instruments. This batch must remain Draft and must not be merged/deployed before the agreed full test phase.
+
+
+## Source implementation added (2026-12-03)
+
+The following implementation slice is now committed to this Draft PR:
+
+- `PsychologyScoringService`
+  - Strictly validates selected option keys, duplicate selections, SINGLE_CHOICE cardinality, and matrix rows against the exact item revision.
+  - Implements item-level reverse scoring for SINGLE_CHOICE by reflecting each dimension contribution against its derived dimension maximum.
+  - Implements option-level `response_role=REVERSE` for SINGLE_CHOICE, and rejects combining it with item-level reverse scoring.
+  - Derives dimension maximums for MATRIX and MANUAL/WRITTEN scoring; unanswered manual items still contribute to the dimension denominator.
+  - Supports version-configured `PERCENT_OF_MAX` normalization (0–100) and stores total/dimension normalized values separately from raw scores. No formula remains NOT_CONFIGURED; unsupported formulas or invalid maxima do not fabricate a score.
+  - Preserves exact population-key raw-score norm matching and captures scoring config in the result payload.
+- `PsychologyAnswerService`
+  - Accepts valid reverse-scoring contracts at Answer Sync, uses the same reverse formula for acknowledgement score, and rejects duplicate selections instead of silently de-duplicating them.
+- `PsychologyInstrumentService`
+  - Adds a DRAFT-only scoring configuration writer and preflight checks for reverse-scoring response-mode compatibility and supported normalization formulas.
+- `PsychologyInstrumentController` and `Routes.php`
+  - Adds protected `PUT manager/api/psychology/versions/{id}/scoring-config`.
+- `PsychologyResultService`
+  - Adds normalized score descriptive statistics and includes total/dimension normalized scores plus normalization status in CSV export.
+
+### Configure normalization
+
+The protected endpoint accepts:
+
+```json
+{
+  "scoring": {
+    "normalization": {
+      "formula": "PERCENT_OF_MAX"
+    }
+  }
+}
+```
+
+To disable normalization, send an empty `formula` string. The policy is stored in the immutable version's `config_json`, which is already included in its fingerprint. It can only be changed while the version is DRAFT and unlocked.
+
+### Important implementation boundary
+
+The scoring service now supports mixed MATRIX items with the currently modeled objective response modes. However, the end-to-end participant UX/answer contract for distinct MOST_LEAST pairs and richer FORCED_CHOICE semantics is not yet verified or completed. The existing renderer maps response modes to generic single/multiple-choice controls; it does not yet expose distinct “most” and “least” controls. Do not represent all four item types as production-ready until that client/runtime contract is completed and tested.
+
+No SQL migration has been added. Existing `config_json`, result payload JSON, and `psych_dimension_result.normalized_score` are used.
+
+## Current verification
+
+Source edits have been committed, but **PHP lint and DB/browser tests have not yet been run against the user's local XAMPP environment**. The next checkpoint must cover Answer Sync ACK equality vs final snapshot, single-choice normal/reverse fixtures, multi-choice fixtures, MANUAL/WRITTEN denominator behavior, normalization boundaries, norm matching, finalization immutability, CSV output, and mixed item types. Keep this PR Draft.
