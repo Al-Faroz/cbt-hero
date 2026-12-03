@@ -62,6 +62,12 @@
         const normalized = document.createElement('div');
         normalized.textContent = 'Total skor normalisasi (0–100): ' + format(summary.normalized_score);
         root.append(normalized);
+        const normalizationStates = Object.entries(summary.normalization_status || {})
+            .map(([status, count]) => status + ': ' + count).join(' · ');
+        const normalizationNote = document.createElement('div');
+        normalizationNote.className = 'small text-secondary';
+        normalizationNote.textContent = 'Status normalisasi: ' + (normalizationStates || 'belum ada hasil scoring lengkap');
+        root.append(normalizationNote);
         for (const dimension of summary.dimensions || []) {
             const line = document.createElement('div');
             line.textContent = dimension.code + ' · ' + dimension.name + ' · mentah: ' + format(dimension.raw_score || dimension.statistics)
@@ -203,8 +209,11 @@
             heading.textContent = data.result.nama_snapshot + ' · ' + data.result.nomor_peserta_snapshot;
             root.append(heading);
             const score = document.createElement('div'); score.className = 'fs-5 fw-semibold mb-3';
+            const normalizationStatus = data.payload?.normalization_status || 'NOT_CONFIGURED';
+            const normalizedValue = data.payload?.total_normalized_score;
             score.textContent = 'Skor mentah: ' + (data.result.final_score ?? 'Belum lengkap')
-                + ' · normalisasi: ' + (data.payload?.total_normalized_score ?? 'tidak dikonfigurasi');
+                + ' · normalisasi: ' + (normalizedValue == null ? '—' : normalizedValue + '/100')
+                + ' · status: ' + normalizationStatus;
             root.append(score);
             const population = document.createElement('div'); population.className = 'small text-secondary mb-2';
             population.textContent = 'Kunci populasi: ' + (data.payload?.population_key_snapshot || 'tidak tersedia');
