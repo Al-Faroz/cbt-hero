@@ -305,7 +305,7 @@ class PsychologyScoringService
                 $points = (float) $entry['points'];
                 if ($entry['role'] === 'REVERSE') {
                     if ($mode !== 'SINGLE_CHOICE') {
-                        throw new \\RuntimeException('REVERSE option role is supported only for SINGLE_CHOICE items.');
+                        throw new \RuntimeException('REVERSE option role is supported only for SINGLE_CHOICE items.');
                     }
                     $points = max(0.0, (float) ($dimensionMaxima[$dimensionId] ?? 0) - $points);
                 }
@@ -315,7 +315,7 @@ class PsychologyScoringService
 
         if ((int) ($row['reverse_scoring'] ?? 0) === 1) {
             if ($mode !== 'SINGLE_CHOICE') {
-                throw new \\RuntimeException('Item-level reverse scoring is supported only for SINGLE_CHOICE items.');
+                throw new \RuntimeException('Item-level reverse scoring is supported only for SINGLE_CHOICE items.');
             }
             foreach ($dimensionMaxima as $dimensionId => $maximum) {
                 $dimensionScores[$dimensionId] = max(0.0, $maximum - (float) ($dimensionScores[$dimensionId] ?? 0));
@@ -346,7 +346,7 @@ class PsychologyScoringService
             $id = (int) ($mapping['psych_dimension_id'] ?? 0);
             $weight = (float) ($mapping['weight_percent'] ?? 0);
             if (!array_key_exists($id, $dimensionMaxima) || $weight < 0 || $weight > 100) {
-                throw new \\RuntimeException('Invalid item dimension allocation map.');
+                throw new \RuntimeException('Invalid item dimension allocation map.');
             }
             $dimensionMaxima[$id] += $maxPoint * $weight / 100;
         }
