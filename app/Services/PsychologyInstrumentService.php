@@ -759,6 +759,15 @@ class PsychologyInstrumentService
             if (trim((string) $item['content_html']) === '') $errors[] = 'Konten item #' . $item['psych_item_id'] . ' kosong.';
             if (isset($seen[(int) $item['sequence_no']])) $errors[] = 'Urutan item duplikat.';
             $seen[(int) $item['sequence_no']] = true;
+            $itemType = strtoupper((string) $item['item_type']);
+            if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE'], true)
+                && (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
+                $errors[] = 'Item ' . $itemType . ' #' . $item['psych_item_id'] . ' harus menggunakan SINGLE_CHOICE.';
+            }
+            if ($itemType === 'MOST_LEAST') {
+                $errors[] = 'Item MOST_LEAST #' . $item['psych_item_id']
+                    . ' belum dapat dipublikasikan: kontrak jawaban most/least dan aturan scoring khusus belum tersedia.';
+            }
         }
         $versionDimensionIds = array_map('intval', array_column(
             $db->table('psych_version_dimension')->select('psych_dimension_id')
