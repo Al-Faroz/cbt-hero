@@ -15,7 +15,35 @@ class PsychologyAnswerService
         $scoringModel = (string) ($meta['scoring_model'] ?? 'MATRIX');
         $itemType = strtoupper((string) ($meta['item_type'] ?? $item['item_type'] ?? ''));
         if ($itemType === 'MOST_LEAST') {
-            return $this->error('Item MOST_LEAST belum didukung sampai kontrak jawaban most/least tersedia.');
+            if ($mode !== 'SINGLE_CHOICE' || $scoringModel !== 'MATRIX') {
+                return $this->error('MOST_LEAST memerlukan SINGLE_CHOICE dan model scoring MATRIX.');
+            }
+            if (!$this->matrixContractIsScorable($db, $item)) {
+                return $this->error('Konfigurasi matriks MOST_LEAST belum lengkap atau tidak valid.');
+            }
+            if ($payload === null) {
+                return ['ok' => true, 'payload' => null, 'auto_score' => 0.0, 'scoring_state' => 'AUTO_ZERO'];
+            }
+            if (!is_array($payload) || array_diff(array_keys($payload), ['most', 'least']) !== []) {
+                return $this->error('Format respons MOST_LEAST harus memuat Most dan Least.');
+            }
+            $most = $payload['most'] ?? null;
+            $least = $payload['least'] ?? null;
+            if (!is_string($most) || !is_string($least) || $most === '' || $least === '') {
+                if (($most === null || $most === '') && ($least === null || $least === '')) {
+                    return ['ok' => true, 'payload' => ['most' => null, 'least' => null],
+                        'auto_score' => 0.0, 'scoring_state' => 'AUTO_ZERO'];
+                }
+                return $this->error('Most dan Least harus diisi sebagai satu pasangan.');
+            }
+            $options = $this->options($db, (int) $item['psych_item_revision_id']);
+            if ($most === $least) return $this->error('Pilihan Most dan Least harus berbeda.');
+            if (!isset($options[$most], $options[$least])) {
+                return $this->error('Opsi Most atau Least tidak tersedia pada versi instrumen.');
+            }
+            return ['ok' => true, 'payload' => ['most' => $most, 'least' => $least],
+                'auto_score' => $this->scoreMostLeast($db, $item, $most, $least),
+                'scoring_state' => 'AUTO'];
         }
         if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE'], true) && $mode !== 'SINGLE_CHOICE') {
             return $this->error('Item ' . $itemType . ' harus menggunakan response mode SINGLE_CHOICE.');
@@ -91,6 +119,43 @@ class PsychologyAnswerService
         }
 
         return $this->error('Response mode instrumen belum didukung.');
+    }
+
+    private function scoreMostLeast($db, array $item, string $most, string $least): float
+    {
+        $revisionId = (int) $item['psych_item_revision_id'];
+        $rows = $db->table('psych_scoring_matrix AS sm')
+            ->select('o.option_key, sm.psych_dimension_id, sm.points, sm.response_role')
+            ->join('psych_option AS o', 'o.id = sm.psych_option_id')
+            ->where('sm.psych_item_revision_id', $revisionId)->get()->getResultArray();
+        $byOption = []; $maxima = [];
+        foreach ($rows as $row) {
+            $key = (string) $row['option_key'];
+            $dimensionId = (int) $row['psych_dimension_id'];
+            $role = strtoupper((string) $row['response_role']);
+            $points = (float) $row['points'];
+            if (!in_array($role, ['SELECT', 'IGNORE'], true) || !is_finite($points) || $points < 0) {
+                throw new \\RuntimeException('MOST_LEAST requires SELECT/IGNORE matrix rows with non-negative points.');
+            }
+            $byOption[$key][$dimensionId] = ['points' => $points, 'role' => $role];
+            if ($role === 'SELECT') $maxima[$dimensionId] = max((float) ($maxima[$dimensionId] ?? 0), $points);
+        }
+        if (!isset($byOption[$most], $byOption[$least])) {
+            throw new \\RuntimeException('MOST_LEAST option matrix is incomplete.');
+        }
+        $score = 0.0;
+        foreach ($maxima as $dimensionId => $maximum) {
+            $mostRule = $byOption[$most][$dimensionId] ?? null;
+            $leastRule = $byOption[$least][$dimensionId] ?? null;
+            if ($mostRule === null || $leastRule === null) {
+                throw new \\RuntimeException('MOST_LEAST dimension coverage is incomplete.');
+            }
+            if ($mostRule['role'] === 'SELECT') $score += (float) $mostRule['points'];
+            if ($leastRule['role'] === 'SELECT') {
+                $score += max(0.0, $maximum - (float) $leastRule['points']);
+            }
+        }
+        return $score;
     }
 
     private function options($db, int $revisionId): array
@@ -193,6 +258,9 @@ class PsychologyAnswerService
         }
         $meta = json_decode((string) ($item['metadata_json'] ?? ''), true);
         $responseMode = is_array($meta) ? (string) ($meta['response_mode'] ?? '') : '';
+        $itemMeta = is_array($meta) ? $meta : [];
+        if (strtoupper((string) ($itemMeta['item_type'] ?? $item['item_type'] ?? '')) === 'MOST_LEAST'
+            && ($responseMode !== 'SINGLE_CHOICE' || $hasReverse || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
         if ((int) ($item['reverse_scoring'] ?? 0) === 1 && $responseMode !== 'SINGLE_CHOICE') return false;
         if ($hasReverse && ($responseMode !== 'SINGLE_CHOICE'
             || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
