@@ -165,6 +165,14 @@ class PsychologyAnswerService
             ->select('psych_option_id, psych_dimension_id, points, response_role')
             ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
         if (!$rows) return false;
+        $optionRows = $db->table('psych_option')->select('id')
+            ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
+        if (!$optionRows) return false;
+        $mappedOptionIds = [];
+        foreach ($rows as $row) $mappedOptionIds[(int) $row['psych_option_id']] = true;
+        foreach ($optionRows as $option) {
+            if (!isset($mappedOptionIds[(int) $option['id']])) return false;
+        }
         $seen = [];
         $hasReverse = false;
         foreach ($rows as $row) {
