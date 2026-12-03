@@ -255,9 +255,18 @@ class PsychologyImportService
                                     }
                                     $maximum = 2 * array_sum(array_values($dimensionMaxima));
                                 } else {
-                                    $maximum = $section['response_mode'] === 'SINGLE_CHOICE'
-                                        ? max([0.0, ...array_values($optionTotals)])
-                                        : array_sum(array_map(static fn($value) => max(0.0, $value), array_values($optionTotals)));
+                                    if ((int) ($payload['reverse_scoring'] ?? 0) === 1
+                                        && (string) $section['response_mode'] !== 'SINGLE_CHOICE') {
+                                        $errors[] = 'Reverse scoring tingkat item hanya didukung untuk SINGLE_CHOICE.';
+                                    }
+                                    if ((int) ($payload['reverse_scoring'] ?? 0) === 1) {
+                                        $scaleMaximum = array_sum(array_values($dimensionScaleMaxima));
+                                        $maximum = max(0.0, $scaleMaximum - min([0.0, ...array_values($optionTotals)]));
+                                    } else {
+                                        $maximum = $section['response_mode'] === 'SINGLE_CHOICE'
+                                            ? max([0.0, ...array_values($optionTotals)])
+                                            : array_sum(array_map(static fn($value) => max(0.0, $value), array_values($optionTotals)));
+                                    }
                                 }
                                 if (is_numeric($payload['max_point'] ?? null)
                                     && abs($maximum - (float) $payload['max_point']) > 0.0001)
