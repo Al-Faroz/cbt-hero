@@ -167,6 +167,7 @@
                                     <div class="col-md-3">
                                         <label class="cbt-form-label" for="psychItemType">Item Type</label>
                                         <input class="form-control" id="psychItemType" value="SINGLE_CHOICE" required>
+                                        <div class="form-text">Contoh: LIKERT, FORCED_CHOICE, SELECT_ONE, MOST_LEAST</div>
                                     </div>
                                     <div class="col-md-1">
                                         <label class="cbt-form-label" for="psychItemOrder">Urutan</label>
