@@ -161,3 +161,23 @@ Source edits have been committed, but **PHP lint and DB/browser tests have not y
 - Finalization recomputes each finished Attempt using `PsychologyScoringService`, rejects incomplete scoring and version mismatches, then writes FINAL snapshots and locks the root and child schedules. Manual corrections and rescore are blocked after finalization.
 - Manager result UI now displays normalization status counts in the aggregate summary and distinguishes an unavailable normalized value from a numeric normalized score in the detail view.
 - Static source review only; no live MariaDB fixture, browser, export-open-in-Excel, or full finalization test has been run in the local XAMPP environment.
+
+
+## Instrument configuration consistency audit (2026-12-03)
+
+A cross-path review compared manual authoring/preflight, XLSX/DOCX import, Answer Sync, and final snapshot scoring. The following corrections are now committed to this Draft branch:
+
+- Reverse-keyed matrix scale maxima now derive only from `SELECT` rows. `REVERSE` rows are evaluated against that selected scale; they no longer inflate the scale used to reverse themselves. The same rule is applied in preflight, import validation, Answer Sync acknowledgement scoring, and final snapshot scoring.
+- MATRIX item `max_point` must equal the theoretical maximum calculated by instrument preflight/import validation (within 0.0001), rather than merely being greater than or equal to it. This prevents an oversized item maximum from depressing the total PERCENT_OF_MAX result even when the participant obtains the highest possible matrix score.
+- Import validation now requires complete option × dimension matrix coverage specifically for MOST_LEAST, matching manual authoring/preflight. Other MATRIX items may use sparse dimension mappings, provided each option has scoring rules and the configured matrix remains scorable.
+
+### Configuration behavior retained
+
+- Norms remain version-bound and exact-population-key only. A blank population key does not fall back to another group.
+- Norm score bands are inclusive at both ends; overlapping ranges within the same version, dimension scope, and population key are rejected. Therefore adjacent bands must use non-overlapping numeric boundaries (for integer score scales, for example 0–9 and 10–19).
+- Norm categories/interpretations are applied to raw scores, while PERCENT_OF_MAX values remain separate normalized metrics. The current norm schema does not define a normalized-score norm scale, so no normalized score is compared against raw norm bands.
+- No diagnostic labels or interpretations are inferred when no matching norm row exists.
+
+### Verification boundary
+
+These are source-level corrections only. PHP lint, Answer Sync ACK versus final snapshot fixtures (including REVERSE and MOST_LEAST), import-versus-manual authoring fixtures, normalization boundary cases, and browser/DB tests remain pending. Keep PR #9 Draft; do not merge or deploy based solely on this static review.
