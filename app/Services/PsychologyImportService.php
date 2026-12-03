@@ -158,6 +158,9 @@ class PsychologyImportService
                         $errors[] = 'Options, score map, dan dimension map harus berupa array.';
                     if ($section !== null) {
                         if ($section['section_type'] === 'OBJECTIVE') {
+                            if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)
+                                || $itemType !== (string) $section['response_mode'])
+                                $errors[] = 'Item type harus sama dengan response mode section OBJECTIVE.';
                             if (!$options) $errors[] = 'Section OBJECTIVE memerlukan opsi.';
                             if ($itemType === 'TEXT') $errors[] = 'Item TEXT tidak sesuai untuk section OBJECTIVE.';
                             $optionKeys = [];
@@ -178,16 +181,24 @@ class PsychologyImportService
                                 }
                             }
                         } elseif ($section['section_type'] === 'WRITTEN') {
-                            if ($itemType !== 'TEXT') $errors[] = 'Section WRITTEN hanya menerima item type TEXT.';
+                            if ($itemType !== 'TEXT' || (string) $section['response_mode'] !== 'TEXT')
+                                $errors[] = 'Section WRITTEN hanya menerima item type dan response mode TEXT.';
                             if ($options || $scoreMap) $errors[] = 'Section WRITTEN tidak menerima opsi atau scoring matrix objektif.';
                         } else $errors[] = 'Jenis section tidak didukung untuk import.';
                     }
+                    $dimensionSum = 0.0; $dimensionSeen = [];
                     foreach ($dimensionMap as $mapping) {
-                        if (!is_array($mapping) || !in_array((int) ($mapping['dimension_id'] ?? 0), $dimensions, true)
-                            || !is_numeric($mapping['weight_percent'] ?? null) || (float) $mapping['weight_percent'] < 0) {
-                            $errors[] = 'Alokasi dimensi tidak valid untuk versi ini.'; break;
+                        $dimensionId = is_array($mapping) ? (int) ($mapping['dimension_id'] ?? 0) : 0;
+                        if (!is_array($mapping) || !in_array($dimensionId, $dimensions, true)
+                            || !is_numeric($mapping['weight_percent'] ?? null) || (float) $mapping['weight_percent'] < 0
+                            || isset($dimensionSeen[$dimensionId])) {
+                            $errors[] = 'Alokasi dimensi tidak valid atau duplikat untuk versi ini.'; break;
                         }
+                        $dimensionSeen[$dimensionId] = true;
+                        $dimensionSum += (float) $mapping['weight_percent'];
                     }
+                    if ($dimensionMap && abs($dimensionSum - 100.0) > 0.001)
+                        $errors[] = 'Total bobot alokasi dimensi harus tepat 100%.';
                     $existing = $db->table('psych_item')->where('psych_instrument_id', (int) $version['psych_instrument_id'])
                         ->where('stable_key', $stableKey)->countAllResults();
                     if ($existing > 0) $errors[] = 'Stable key sudah digunakan pada instrumen ini.';
@@ -404,8 +415,9 @@ class PsychologyImportService
         $xml = $zip->getFromName('word/document.xml');
         if ($xml === false) throw new RuntimeException('Konten DOCX tidak ditemukan.');
         $xp = new DOMXPath($this->xmlDocument($xml));
-        $table = $xp->query('//*[local-name()="body"]/*[local-name()="tbl"]')->item(0);
-        if ($table === null) throw new RuntimeException('DOCX harus memiliki satu tabel data impor.');
+        $tables = $xp->query('//*[local-name()="body"]/*[local-name()="tbl"]');
+        if ($tables->length !== 1) throw new RuntimeException('DOCX harus memiliki tepat satu tabel data impor.');
+        $table = $tables->item(0);
         $rows = [];
         foreach ($xp->query('./*[local-name()="tr"]', $table) as $tr) {
             $cells = [];
@@ -422,6 +434,12 @@ class PsychologyImportService
 
     private function parseXlsx(ZipArchive $zip): array
     {
+        $workbookXml = $zip->getFromName('xl/workbook.xml');
+        if ($workbookXml === false) throw new RuntimeException('Workbook Excel tidak ditemukan.');
+        $workbook = new DOMXPath($this->xmlDocument($workbookXml));
+        $sheets = $workbook->query('//*[local-name()="sheets"]/*[local-name()="sheet"]');
+        if ($sheets->length !== 1 || $sheets->item(0)->getAttribute('name') !== 'ITEMS')
+            throw new RuntimeException('Workbook harus memiliki satu sheet bernama ITEMS.');
         $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
         if ($xml === false) throw new RuntimeException('Sheet pertama Excel tidak ditemukan.');
         $shared = [];
