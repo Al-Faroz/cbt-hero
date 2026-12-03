@@ -289,8 +289,15 @@ class PsychologyImportService
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
                 $db->transRollback(); return $this->error(423, 'VERSION_LOCKED', 'Versi sudah tidak dapat menerima impor.');
             }
-            if ($job['status'] !== 'VALIDATED' || (int) $job['valid_rows'] < 1 || (int) $job['invalid_rows'] > 0) {
-                $db->transRollback(); return $this->error(422, 'IMPORT_NOT_VALIDATED', 'Semua baris aktif harus valid sebelum commit.');
+            // Revalidate while the version row remains locked, preventing stale preview data
+            // from being committed after another manager changes sections or dimensions.
+            $recheck = $this->validate($versionId, $jobId);
+            if (!($recheck['ok'] ?? false)) {
+                $db->transRollback(); return $this->error(422, 'IMPORT_REVALIDATION_FAILED', 'Validasi ulang impor gagal.');
+            }
+            $job = $db->query('SELECT * FROM psych_import_jobs WHERE id = ? AND psych_instrument_version_id = ? FOR UPDATE', [$jobId, $versionId])->getRowArray();
+            if ($job === null || $job['status'] !== 'VALIDATED' || (int) $job['valid_rows'] < 1 || (int) $job['invalid_rows'] > 0) {
+                $db->transRollback(); return $this->error(422, 'IMPORT_NOT_VALIDATED', 'Data berubah sejak preview. Periksa ulang seluruh baris sebelum commit.');
             }
             $rows = $db->table('psych_import_staging_items')->where('psych_import_job_id', $jobId)
                 ->where('validation_status', 'VALID')->where('excluded_at', null)->orderBy('row_no')->get()->getResultArray();
