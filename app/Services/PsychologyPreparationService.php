@@ -254,8 +254,9 @@ class PsychologyPreparationService
                 'section_type' => (string) $row['section_type'], 'section_name' => (string) $row['section_name'],
                 'section_key' => (string) $row['section_key'], 'response_mode' => (string) $row['response_mode'],
                 'section_instructions' => (string) ($row['instructions_html'] ?? ''),
-                'runtime_question_type' => $row['response_mode'] === 'SINGLE_CHOICE' ? 'PG'
-                    : ($row['response_mode'] === 'MULTIPLE_CHOICE' ? 'PG_KOMPLEKS' : 'URAIAN'),
+                'runtime_question_type' => (string) $row['item_type'] === 'MOST_LEAST' ? 'MOST_LEAST'
+                    : ($row['response_mode'] === 'SINGLE_CHOICE' ? 'PG'
+                    : ($row['response_mode'] === 'MULTIPLE_CHOICE' ? 'PG_KOMPLEKS' : 'URAIAN')),
                 'item_type' => (string) $row['item_type'],
                 'scoring_model' => (string) ($version['scoring_model'] ?? 'MATRIX'),
                 'max_point' => (float) $row['max_point'], 'reverse_scoring' => (bool) $row['reverse_scoring'],
