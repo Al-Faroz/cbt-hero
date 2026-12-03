@@ -335,19 +335,19 @@ class PsychologyScoringService
     {
         if ($answer === null) return [0.0, [], []];
         if (array_diff(array_keys($answer), ['most', 'least']) !== []) {
-            throw new \\RuntimeException('Malformed MOST_LEAST payload on Psychology item #' . (int) $row['item_id']);
+            throw new \RuntimeException('Malformed MOST_LEAST payload on Psychology item #' . (int) $row['item_id']);
         }
         $most = $answer['most'] ?? null;
         $least = $answer['least'] ?? null;
         if (!is_string($most) || !is_string($least) || $most === '' || $least === '' || $most === $least) {
-            throw new \\RuntimeException('MOST_LEAST answer must contain two distinct options.');
+            throw new \RuntimeException('MOST_LEAST answer must contain two distinct options.');
         }
         $revisionId = (int) $row['psych_item_revision_id'];
         $options = $db->table('psych_option')->select('id, option_key')
             ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
         $valid = array_column($options, 'id', 'option_key');
         if (!isset($valid[$most], $valid[$least])) {
-            throw new \\RuntimeException('Unknown MOST_LEAST option on Psychology item #' . (int) $row['item_id']);
+            throw new \RuntimeException('Unknown MOST_LEAST option on Psychology item #' . (int) $row['item_id']);
         }
         $rows = $db->table('psych_scoring_matrix AS sm')
             ->select('o.option_key, sm.psych_dimension_id, sm.points, sm.response_role')
@@ -360,14 +360,14 @@ class PsychologyScoringService
             $role = strtoupper((string) $entry['response_role']);
             $points = (float) $entry['points'];
             if (!in_array($role, ['SELECT', 'IGNORE'], true) || !is_finite($points) || $points < 0) {
-                throw new \\RuntimeException('Invalid MOST_LEAST scoring matrix.');
+                throw new \RuntimeException('Invalid MOST_LEAST scoring matrix.');
             }
             $matrix[$key][$dimensionId] = ['points' => $points, 'role' => $role];
             if ($role === 'SELECT') $maxima[$dimensionId] = max((float) ($maxima[$dimensionId] ?? 0), $points);
         }
         foreach ($options as $option) {
             if (!isset($matrix[(string) $option['option_key']])) {
-                throw new \\RuntimeException('MOST_LEAST matrix does not cover every option.');
+                throw new \RuntimeException('MOST_LEAST matrix does not cover every option.');
             }
         }
         $dimensionScores = [];
@@ -375,7 +375,7 @@ class PsychologyScoringService
             $mostRule = $matrix[$most][$dimensionId] ?? null;
             $leastRule = $matrix[$least][$dimensionId] ?? null;
             if ($mostRule === null || $leastRule === null) {
-                throw new \\RuntimeException('MOST_LEAST matrix dimension coverage is incomplete.');
+                throw new \RuntimeException('MOST_LEAST matrix dimension coverage is incomplete.');
             }
             $score = ($mostRule['role'] === 'SELECT' ? (float) $mostRule['points'] : 0.0)
                 + ($leastRule['role'] === 'SELECT' ? max(0.0, $maximum - (float) $leastRule['points']) : 0.0);
@@ -383,7 +383,7 @@ class PsychologyScoringService
         }
         $raw = array_sum($dimensionScores);
         if ($raw > $maxPoint + 0.0001) {
-            throw new \\RuntimeException('MOST_LEAST score exceeds Max Point on Psychology item #' . (int) $row['item_id']);
+            throw new \RuntimeException('MOST_LEAST score exceeds Max Point on Psychology item #' . (int) $row['item_id']);
         }
         return [$raw, $dimensionScores, $maxima];
     }
