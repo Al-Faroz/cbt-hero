@@ -233,9 +233,11 @@ class PsychologyImportService
                                         $optionTotals[$optionKey] = (float) ($optionTotals[$optionKey] ?? 0) + $points;
                                     }
                                 }
-                                foreach (array_keys($optionKeys) as $key) foreach ($dimensions as $dimensionId) {
-                                    if (!isset($matrixTuples[$key . ':' . $dimensionId]))
-                                        $errors[] = 'Matriks belum memiliki aturan untuk setiap kombinasi opsi dan dimensi.';
+                                if ($itemType === 'MOST_LEAST') {
+                                    foreach (array_keys($optionKeys) as $key) foreach ($dimensions as $dimensionId) {
+                                        if (!isset($matrixTuples[$key . ':' . $dimensionId]))
+                                            $errors[] = 'MOST_LEAST harus memiliki aturan untuk setiap kombinasi opsi dan dimensi.';
+                                    }
                                 }
                                 if ($itemType === 'MOST_LEAST') {
                                     if ((string) $version['scoring_model'] !== 'MATRIX') {
