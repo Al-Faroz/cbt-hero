@@ -131,3 +131,28 @@ Pemeriksaan lanjutan dilakukan setelah commit `6957120` ditarik dan lolos lint l
 - [x] ACK dan snapshot menggunakan rumus MOST_LEAST yang sama.
 - [ ] Uji integrasi MariaDB untuk START bersamaan, SUSULAN, replacement, dan finalisasi.
 - [ ] Uji perbandingan nilai ACK versus snapshot dengan fixture semua tipe item.
+
+
+## Lanjutan audit — Bootstrap, RESUME, dan penyelesaian Attempt
+
+### Pemeriksaan source
+- `AttemptBootstrapService` mengambil paket item melalui `QuestionRuntimeItemService`; service tersebut memilih `PsychologyRuntimeItemService` ketika Prepared Assignment berisi psych item.
+- Runtime Psikologi membaca revision dan opsi dari Prepared Assignment, bukan dari soal Akademik. Jenis runtime MOST_LEAST ikut diteruskan beserta opsi.
+- Bootstrap mengembalikan jawaban tersimpan berdasarkan ID Prepared Assignment Item; query metadata soal Akademik tidak memasangkan item Psikologi ke soal Akademik.
+- Endpoint media memeriksa kepemilikan Attempt dan memastikan media termasuk manifest Prepared Assignment serta berstatus ACTIVE.
+- `AttemptResumeService` memeriksa kepemilikan, status ACTIVE, akses Jadwal BUKA, client UUID/generation, token, dan status final root/child. Pause karena FULLSCREEN_EXIT hanya dapat dipulihkan melalui fullscreen guard.
+- `AttemptFinalizeService` memilih PsychologyScoringService berdasarkan domain Attempt, membuat snapshot provisional, dan menyembunyikan nilai serta metadata progres scoring Psikologi dari respons peserta.
+- Hasil provisional tetap terpisah dari perintah finalisasi manager.
+
+### Catatan
+Tidak ditemukan jalur Bootstrap/RESUME/Finish yang mengalihkan item Psikologi ke engine soal Akademik atau membocorkan skor/progres scoring Psikologi ke respons peserta pada source yang ditinjau.
+
+### Checklist
+- [x] Bootstrap memilih runtime berdasarkan domain Prepared Assignment.
+- [x] Runtime Psikologi mengambil revision dan opsi dari assignment.
+- [x] Resume memeriksa kepemilikan, client, akses Jadwal, dan status final.
+- [x] Pemulihan fullscreen dipisahkan dari RESUME biasa.
+- [x] Finish menggunakan scoring service sesuai domain.
+- [x] Respons finish peserta tidak menampilkan skor/progres Psikologi.
+- [ ] Uji browser nyata untuk bootstrap, refresh, resume, media, dan finish.
+- [ ] Uji simulasi koneksi terputus, pause fullscreen, batas waktu, dan token rotation.
