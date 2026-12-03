@@ -113,6 +113,9 @@ class PsychologyResultService
             (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
             'jadwal', $jadwalId, null, ['result_count' => count($rows)]);
 
+        foreach ($rows as &$row) unset($row['payload_json']);
+        unset($row);
+
         // Summary permission must not disclose identifiable participant scores.
         // Keep aggregates calculated above, but only response-level permission
         // may receive the per-participant result rows and snapshot identifiers.
