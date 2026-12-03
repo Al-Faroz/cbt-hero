@@ -333,20 +333,19 @@ class PsychologyScoringService
 
     private function scoreMostLeastSnapshot($db, array $row, ?array $answer, float $maxPoint): array
     {
-        if ($answer === null) return [0.0, [], []];
-        if (array_diff(array_keys($answer), ['most', 'least']) !== []) {
+        if ($answer !== null && array_diff(array_keys($answer), ['most', 'least']) !== []) {
             throw new \RuntimeException('Malformed MOST_LEAST payload on Psychology item #' . (int) $row['item_id']);
         }
-        $most = $answer['most'] ?? null;
-        $least = $answer['least'] ?? null;
-        if (!is_string($most) || !is_string($least) || $most === '' || $least === '' || $most === $least) {
+        $most = is_array($answer) ? ($answer['most'] ?? null) : null;
+        $least = is_array($answer) ? ($answer['least'] ?? null) : null;
+        if ($answer !== null && (!is_string($most) || !is_string($least) || $most === '' || $least === '' || $most === $least)) {
             throw new \RuntimeException('MOST_LEAST answer must contain two distinct options.');
         }
         $revisionId = (int) $row['psych_item_revision_id'];
         $options = $db->table('psych_option')->select('id, option_key')
             ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
         $valid = array_column($options, 'id', 'option_key');
-        if (!isset($valid[$most], $valid[$least])) {
+        if ($answer !== null && !isset($valid[$most], $valid[$least])) {
             throw new \RuntimeException('Unknown MOST_LEAST option on Psychology item #' . (int) $row['item_id']);
         }
         $rows = $db->table('psych_scoring_matrix AS sm')
@@ -371,7 +370,7 @@ class PsychologyScoringService
             }
         }
         $dimensionScores = [];
-        foreach ($maxima as $dimensionId => $maximum) {
+        if ($answer !== null) foreach ($maxima as $dimensionId => $maximum) {
             $mostRule = $matrix[$most][$dimensionId] ?? null;
             $leastRule = $matrix[$least][$dimensionId] ?? null;
             if ($mostRule === null || $leastRule === null) {
