@@ -279,7 +279,7 @@ class PsychologyScoringService
                 throw new \RuntimeException('Invalid scoring matrix row on Psychology item #' . (int) $row['item_id']);
             }
             $matrixByOption[$key][] = ['dimension_id' => $dimensionId, 'points' => $points, 'role' => $role];
-            if ($role !== 'IGNORE') {
+            if ($role === 'SELECT') {
                 $optionMaxima[$key][$dimensionId] = ($optionMaxima[$key][$dimensionId] ?? 0.0) + $points;
             }
         }
