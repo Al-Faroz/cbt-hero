@@ -21,6 +21,7 @@
 
     const isAnswered = (payload, type) => {
         if (payload == null) return false;
+        if (type === 'MOST_LEAST') return Boolean(payload.most && payload.least && payload.most !== payload.least);
         if (['PG', 'PG_BERTINGKAT'].includes(type)) return Boolean(payload.selected);
         if (type === 'PG_KOMPLEKS') return Array.isArray(payload.selected) && payload.selected.length > 0;
         if (type === 'MATCHING') return payload.pairs && Object.values(payload.pairs).some(value => value);
@@ -128,6 +129,64 @@
             label.append(input, key, optionContent(option));
             wrap.append(label);
         }
+        return wrap;
+    };
+
+    const renderMostLeast = (item, answer) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'exam-options exam-most-least';
+        const hint = document.createElement('div');
+        hint.className = 'exam-question-hint';
+        hint.textContent = 'Pilih satu pernyataan yang paling menggambarkan Anda (Most) dan satu yang paling tidak menggambarkan Anda (Least). Pilihan harus berbeda.';
+        wrap.append(hint);
+
+        const current = {
+            most: String(answer?.most || ''),
+            least: String(answer?.least || '')
+        };
+        const controls = {};
+        for (const role of ['most', 'least']) {
+            const group = document.createElement('div');
+            group.className = 'mb-3';
+            const label = document.createElement('label');
+            label.className = 'form-label fw-semibold';
+            label.textContent = role === 'most' ? 'MOST — Paling menggambarkan saya' : 'LEAST — Paling tidak menggambarkan saya';
+            const select = document.createElement('select');
+            select.className = 'form-select';
+            select.append(new Option('Pilih pernyataan', ''));
+            for (const option of item.options || []) {
+                const optionLabel = document.createElement('span');
+                optionLabel.textContent = option.option_key + '. ';
+                const optionNode = new Option(option.option_key + '. ' + String(option.content_text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(), option.option_key);
+                select.append(optionNode);
+            }
+            select.value = current[role];
+            select.addEventListener('change', () => {
+                current[role] = select.value;
+                const other = role === 'most' ? 'least' : 'most';
+                if (current[role] && current[role] === current[other]) {
+                    current[other] = '';
+                    if (controls[other]) controls[other].value = '';
+                }
+                syncOptions();
+                scheduleSave({
+                    most: current.most || null,
+                    least: current.least || null
+                });
+            });
+            controls[role] = select;
+            group.append(label, select);
+            wrap.append(group);
+        }
+        const syncOptions = () => {
+            for (const role of ['most', 'least']) {
+                const other = role === 'most' ? 'least' : 'most';
+                for (const option of controls[role].options) {
+                    option.disabled = Boolean(option.value && option.value === current[other]);
+                }
+            }
+        };
+        syncOptions();
         return wrap;
     };
 
@@ -371,6 +430,8 @@
             notice.className = 'alert alert-warning mt-3 mb-0';
             notice.textContent = 'Soal ini dibatalkan. Jawaban yang pernah tersimpan tetap menjadi riwayat, tetapi tidak dihitung dalam nilai.';
             card.append(notice);
+        } else if (currentItem.question_type === 'MOST_LEAST') {
+            card.append(renderMostLeast(currentItem, answer));
         } else if (['PG', 'PG_BERTINGKAT'].includes(currentItem.question_type)) {
             card.append(renderChoice(currentItem, answer, false));
         } else if (currentItem.question_type === 'PG_KOMPLEKS') {
