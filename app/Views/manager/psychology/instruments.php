@@ -62,6 +62,33 @@
                 </div>
             </section>
 
+            <section class="manager-section-card mb-3" id="psychImportPanel">
+                <div class="card-body">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                        <div>
+                            <h2 class="fs-6 mb-1">Impor Item Instrumen</h2>
+                            <p class="small text-secondary mb-2">Impor XLSX/DOCX hanya ke versi DRAFT. Section, dimensi, dan scoring harus sudah dibuat terlebih dahulu.</p>
+                            <div class="small d-flex flex-wrap gap-3">
+                                <a href="<?= esc(base_url('manager/api/psychology/import-template/xlsx'), 'attr') ?>">Template Excel</a>
+                                <a href="<?= esc(base_url('manager/api/psychology/import-template/docx'), 'attr') ?>">Template Word</a>
+                            </div>
+                        </div>
+                        <span class="badge text-bg-warning">Maks. 200 item / 5 MB</span>
+                    </div>
+                    <form id="psychImportForm" class="row g-2 align-items-end mt-2">
+                        <div class="col-md-8">
+                            <label class="cbt-form-label" for="psychImportFile">File XLSX / DOCX</label>
+                            <input class="form-control" type="file" id="psychImportFile" accept=".xlsx,.docx" required>
+                        </div>
+                        <div class="col-md-4">
+                            <button class="btn btn-outline-primary w-100" type="submit" id="psychImportUpload" disabled>Unggah & Validasi</button>
+                        </div>
+                    </form>
+                    <div id="psychImportFeedback" class="small mt-2" role="status" aria-live="polite"></div>
+                    <div id="psychImportPreview" class="mt-3"></div>
+                </div>
+            </section>
+
             <div class="row g-3">
                 <div class="col-lg-6">
                     <section class="manager-section-card h-100">
