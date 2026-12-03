@@ -67,7 +67,14 @@
                     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                         <div>
                             <h2 class="fs-6 mb-1">Impor Item Instrumen</h2>
-                            <p class="small text-secondary mb-2">Impor XLSX/DOCX hanya ke versi DRAFT. Section, dimensi, dan scoring harus sudah dibuat terlebih dahulu.</p>
+                            <p class="small text-secondary mb-2">Impor XLSX/DOCX hanya ke versi DRAFT. Section, dimensi, dan scoring harus sudah dibuat terlebih dahulu. Template memakai satu tabel dengan header tetap. Kolom JSON berisi array untuk opsi, matriks skor, dan alokasi dimensi.</p>
+                            <details class="small mb-2">
+                                <summary>Contoh format kolom JSON</summary>
+                                <div class="mt-2"><code>options_json</code>: <code>[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]</code></div>
+                                <div><code>score_map_json</code>: <code>[{"option_key":"A","dimension_id":1,"points":0,"response_role":"SELECT"},{"option_key":"B","dimension_id":1,"points":1,"response_role":"SELECT"}]</code></div>
+                                <div><code>dimension_map_json</code>: <code>[{"dimension_id":1,"weight_percent":100}]</code></div>
+                                <div class="text-secondary mt-1">Gunakan ID dimensi dari versi terpilih. Section dan dimensi tidak dibuat otomatis oleh impor. Konten Word diperlakukan sebagai teks aman, bukan HTML aktif.</div>
+                            </details>
                             <div class="small d-flex flex-wrap gap-3">
                                 <a href="<?= esc(base_url('manager/api/psychology/import-template/xlsx'), 'attr') ?>">Template Excel</a>
                                 <a href="<?= esc(base_url('manager/api/psychology/import-template/docx'), 'attr') ?>">Template Word</a>
