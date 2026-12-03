@@ -261,7 +261,8 @@ class PsychologyImportService
                                     }
                                     if ((int) ($payload['reverse_scoring'] ?? 0) === 1) {
                                         $scaleMaximum = array_sum(array_values($dimensionScaleMaxima));
-                                        $maximum = max(0.0, $scaleMaximum - min([0.0, ...array_values($optionTotals)]));
+                                        $minimumOptionScore = $optionTotals ? min(array_values($optionTotals)) : 0.0;
+                                        $maximum = max(0.0, $scaleMaximum - $minimumOptionScore);
                                     } else {
                                         $maximum = $section['response_mode'] === 'SINGLE_CHOICE'
                                             ? max([0.0, ...array_values($optionTotals)])
