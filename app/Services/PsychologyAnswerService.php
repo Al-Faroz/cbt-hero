@@ -100,7 +100,7 @@ class PsychologyAnswerService
     {
         if (!$selected) return 0.0;
         $revisionId = (int) ($item['psych_item_revision_id'] ?? 0);
-        if ($revisionId < 1) throw new \\RuntimeException('Psychology revision missing for answer scoring.');
+        if ($revisionId < 1) throw new \RuntimeException('Psychology revision missing for answer scoring.');
         if (!isset($this->matrixCache[$revisionId])) {
             $rows = $db->table('psych_scoring_matrix AS sm')
                 ->select('o.option_key, sm.psych_dimension_id, sm.points, sm.response_role')
@@ -115,7 +115,7 @@ class PsychologyAnswerService
             $role = strtoupper((string) $row['response_role']);
             $points = (float) $row['points'];
             if (!in_array($role, ['SELECT', 'REVERSE', 'IGNORE'], true) || !is_finite($points) || $points < 0) {
-                throw new \\RuntimeException('Invalid Psychology scoring matrix.');
+                throw new \RuntimeException('Invalid Psychology scoring matrix.');
             }
             $byOption[$key][] = ['dimension_id' => $dimensionId, 'points' => $points, 'role' => $role];
         }
@@ -133,11 +133,11 @@ class PsychologyAnswerService
         }
         $dimensionScores = [];
         foreach ($selected as $key) {
-            if (!isset($byOption[$key])) throw new \\RuntimeException('Unknown Psychology option in scoring matrix.');
+            if (!isset($byOption[$key])) throw new \RuntimeException('Unknown Psychology option in scoring matrix.');
             foreach ($byOption[$key] as $entry) {
                 if ($entry['role'] === 'IGNORE') continue;
                 if ($entry['role'] === 'REVERSE') {
-                    if ($mode !== 'SINGLE_CHOICE') throw new \\RuntimeException('REVERSE option role requires SINGLE_CHOICE.');
+                    if ($mode !== 'SINGLE_CHOICE') throw new \RuntimeException('REVERSE option role requires SINGLE_CHOICE.');
                     $entry['points'] = max(0.0, (float) ($dimensionMaxima[$entry['dimension_id']] ?? 0) - $entry['points']);
                 }
                 $id = (int) $entry['dimension_id'];
