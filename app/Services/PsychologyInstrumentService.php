@@ -753,10 +753,16 @@ class PsychologyInstrumentService
                     ->get()->getResultArray();
                 $revision = $db->table('psych_item_revision')->select('reverse_scoring')
                     ->where('id', (int) $item['psych_item_revision_id'])->get()->getRowArray();
-                if ((int) ($revision['reverse_scoring'] ?? 0) === 1
-                    || array_filter($matrixRows, static fn(array $row): bool => (string) $row['response_role'] === 'REVERSE')) {
+                $hasReverseRole = (bool) array_filter($matrixRows,
+                    static fn(array $row): bool => (string) $row['response_role'] === 'REVERSE');
+                if ((int) ($revision['reverse_scoring'] ?? 0) === 1 && $hasReverseRole) {
                     $errors[] = 'Item #' . $item['psych_item_id']
-                        . ' menggunakan reverse scoring yang rumusnya belum ditetapkan; versi tidak dapat dipublikasikan.';
+                        . ' tidak boleh mengaktifkan reverse_scoring item dan response_role REVERSE sekaligus.';
+                }
+                foreach ($matrixRows as $matrixRow) {
+                    if (!is_numeric($matrixRow['points']) || (float) $matrixRow['points'] < 0) {
+                        $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki poin negatif/tidak valid.';
+                    }
                 }
                 $optionPoints = [];
                 $seenMatrixTuples = [];
