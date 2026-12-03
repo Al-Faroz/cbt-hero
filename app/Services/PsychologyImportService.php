@@ -175,6 +175,7 @@ class PsychologyImportService
                                 $errors[] = 'Item ' . $itemType . ' harus menggunakan response mode SINGLE_CHOICE.';
                             }
                             if (!$options) $errors[] = 'Section OBJECTIVE memerlukan opsi.';
+                            if ($itemType === 'MOST_LEAST' && count($options) < 2) $errors[] = 'MOST_LEAST memerlukan minimal dua opsi.';
                             if ($itemType === 'TEXT') $errors[] = 'Item TEXT tidak sesuai untuk section OBJECTIVE.';
                             $optionKeys = [];
                             foreach ($options as $option) {
