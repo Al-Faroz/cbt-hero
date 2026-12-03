@@ -213,7 +213,7 @@ class PsychologyImportService
                                     if (isset($matrixTuples[$tuple])) $errors[] = 'Matriks memiliki pasangan opsi/dimensi duplikat.';
                                     $matrixTuples[$tuple] = true;
                                     $matrixRules[$scoreKey][$dimensionId] = ['points' => $points, 'role' => $role];
-                                    if ($role !== 'IGNORE') {
+                                    if ($role === 'SELECT') {
                                         $dimensionScaleMaxima[$dimensionId] = max(
                                             (float) ($dimensionScaleMaxima[$dimensionId] ?? 0),
                                             $points
@@ -257,8 +257,9 @@ class PsychologyImportService
                                         ? max([0.0, ...array_values($optionTotals)])
                                         : array_sum(array_map(static fn($value) => max(0.0, $value), array_values($optionTotals)));
                                 }
-                                if (is_numeric($payload['max_point'] ?? null) && $maximum > (float) $payload['max_point'] + 0.0001)
-                                    $errors[] = 'Skor maksimum matriks melebihi Max Point.';
+                                if (is_numeric($payload['max_point'] ?? null)
+                                    && abs($maximum - (float) $payload['max_point']) > 0.0001)
+                                    $errors[] = 'Max Point harus sama dengan skor maksimum teoretis matriks (' . $maximum . ').';
                             } elseif ($scoreMap) {
                                 $errors[] = 'Model MANUAL tidak menerima matriks skor otomatis.';
                             }
