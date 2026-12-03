@@ -208,9 +208,25 @@ class PsychologyImportService
                                     if (!isset($matrixTuples[$key . ':' . $dimensionId]))
                                         $errors[] = 'Matriks belum memiliki aturan untuk setiap kombinasi opsi dan dimensi.';
                                 }
-                                $maximum = $section['response_mode'] === 'SINGLE_CHOICE'
-                                    ? max([0.0, ...array_values($optionTotals)])
-                                    : array_sum(array_map(static fn($value) => max(0.0, $value), array_values($optionTotals)));
+                                if ($itemType === 'MOST_LEAST') {
+                                    if ((string) $version['scoring_model'] !== 'MATRIX') {
+                                        $errors[] = 'MOST_LEAST hanya didukung pada model scoring MATRIX.';
+                                    }
+                                    $dimensionMaxima = [];
+                                    foreach ($scoreMap as $score) {
+                                        if (!is_array($score) || strtoupper((string) ($score['response_role'] ?? 'SELECT')) !== 'SELECT') continue;
+                                        $dimensionId = (int) ($score['dimension_id'] ?? 0);
+                                        $dimensionMaxima[$dimensionId] = max(
+                                            (float) ($dimensionMaxima[$dimensionId] ?? 0),
+                                            (float) ($score['points'] ?? 0)
+                                        );
+                                    }
+                                    $maximum = 2 * array_sum(array_values($dimensionMaxima));
+                                } else {
+                                    $maximum = $section['response_mode'] === 'SINGLE_CHOICE'
+                                        ? max([0.0, ...array_values($optionTotals)])
+                                        : array_sum(array_map(static fn($value) => max(0.0, $value), array_values($optionTotals)));
+                                }
                                 if (is_numeric($payload['max_point'] ?? null) && $maximum > (float) $payload['max_point'] + 0.0001)
                                     $errors[] = 'Skor maksimum matriks melebihi Max Point.';
                             } elseif ($scoreMap) {
