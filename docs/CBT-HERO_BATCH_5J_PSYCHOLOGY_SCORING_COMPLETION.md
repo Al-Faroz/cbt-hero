@@ -181,3 +181,8 @@ A cross-path review compared manual authoring/preflight, XLSX/DOCX import, Answe
 ### Verification boundary
 
 These are source-level corrections only. PHP lint, Answer Sync ACK versus final snapshot fixtures (including REVERSE and MOST_LEAST), import-versus-manual authoring fixtures, normalization boundary cases, and browser/DB tests remain pending. Keep PR #9 Draft; do not merge or deploy based solely on this static review.
+
+
+### Import format boundary clarification
+
+The XLSX/DOCX template does not contain a `reverse_scoring` column, and the importer deliberately creates imported item revisions with item-level `reverse_scoring=false`. Therefore item-level reverse scoring is not an import feature in Batch 5I/5J; it must be configured through manual item authoring/revision after import if required. The importer does support option-level `response_role=REVERSE` for eligible SINGLE_CHOICE MATRIX items, and its scale maximum is derived from SELECT rows only. This is an intentional format boundary, not a mismatch in imported item-level reverse scoring. The transient source edit that attempted to infer an absent import field was reverted.
