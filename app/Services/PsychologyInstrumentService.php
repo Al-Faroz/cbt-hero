@@ -789,6 +789,11 @@ class PsychologyInstrumentService
                 }
             }
         }
+        $versionConfig = json_decode((string) ($version['config_json'] ?? ''), true);
+        $normalizationFormula = strtoupper((string) ($versionConfig['scoring']['normalization']['formula'] ?? ''));
+        if ($normalizationFormula !== '' && $normalizationFormula !== 'PERCENT_OF_MAX') {
+            $errors[] = 'Formula normalisasi scoring tidak didukung.';
+        }
         $dimensionCount = count($versionDimensionIds);
         if ((string) $version['scoring_model'] === 'MATRIX') {
             if ($dimensionCount < 1) $errors[] = 'Model scoring MATRIX memerlukan minimal satu dimensi.';
@@ -817,6 +822,9 @@ class PsychologyInstrumentService
                     if (!is_numeric($matrixRow['points']) || (float) $matrixRow['points'] < 0) {
                         $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki poin negatif/tidak valid.';
                     }
+                }
+                if ($hasReverseRole && (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
+                    $errors[] = 'Response role REVERSE hanya didukung pada item SINGLE_CHOICE (#' . $item['psych_item_id'] . ').';
                 }
                 $optionPoints = [];
                 $seenMatrixTuples = [];
