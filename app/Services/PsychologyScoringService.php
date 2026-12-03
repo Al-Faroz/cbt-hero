@@ -304,7 +304,10 @@ class PsychologyScoringService
                 $dimensionId = (int) $entry['dimension_id'];
                 $points = (float) $entry['points'];
                 if ($entry['role'] === 'REVERSE') {
-                    $points = max(0.0, (float) ($optionMaxima[$key][$dimensionId] ?? 0) - $points);
+                    if ($mode !== 'SINGLE_CHOICE') {
+                        throw new \\RuntimeException('REVERSE option role is supported only for SINGLE_CHOICE items.');
+                    }
+                    $points = max(0.0, (float) ($dimensionMaxima[$dimensionId] ?? 0) - $points);
                 }
                 $dimensionScores[$dimensionId] = (float) ($dimensionScores[$dimensionId] ?? 0) + $points;
             }
