@@ -6,16 +6,24 @@ use Config\Database;
 
 class ScoringQueryService
 {
-    public function attemptDetail(int $attemptId): array
+    public function attemptDetail(int $attemptId, array $actor = []): array
     {
         $db = Database::connect();
         $attempt = $db->table('attempt AS a')
-            ->select('a.*, j.results_finalized_at, j.results_finalized_by')
+            ->select('a.*, j.results_finalized_at, j.results_finalized_by, j.psych_instrument_id')
             ->join('jadwal AS j', 'j.id = a.jadwal_id')
             ->where('a.id', $attemptId)->get()->getRowArray();
 
         if ($attempt === null) {
             return $this->error(404, 'NOT_FOUND', 'Attempt tidak ditemukan.');
+        }
+
+        if ($attempt['psych_instrument_id'] !== null
+            && !(new PermissionService())->hasPermission(
+                (string) ($actor['role'] ?? ''),
+                PermissionService::PSYCHOLOGY_RESPONSES_VIEW
+            )) {
+            return $this->error(403, 'FORBIDDEN', 'Anda tidak memiliki izin melihat respons Psikologi.');
         }
 
         $snapshot = (new ResultSnapshotService())->latest($db, $attemptId);
@@ -145,15 +153,26 @@ class ScoringQueryService
         ];
     }
 
-    public function adjustmentHistory(int $responseId): array
+    public function adjustmentHistory(int $responseId, array $actor = []): array
     {
         if ($responseId < 1) {
             return $this->error(422, 'VALIDATION_FAILED', 'Response tidak valid.');
         }
         $db = Database::connect();
-        $exists = $db->table('attempt_response')->select('id')->where('id', $responseId)->get()->getRowArray();
+        $exists = $db->table('attempt_response AS ar')
+            ->select('ar.id, j.psych_instrument_id')
+            ->join('attempt AS a', 'a.id = ar.attempt_id')
+            ->join('jadwal AS j', 'j.id = a.jadwal_id')
+            ->where('ar.id', $responseId)->get()->getRowArray();
         if ($exists === null) {
             return $this->error(404, 'NOT_FOUND', 'Jawaban peserta tidak ditemukan.');
+        }
+        if ($exists['psych_instrument_id'] !== null
+            && !(new PermissionService())->hasPermission(
+                (string) ($actor['role'] ?? ''),
+                PermissionService::PSYCHOLOGY_RESPONSES_VIEW
+            )) {
+            return $this->error(403, 'FORBIDDEN', 'Anda tidak memiliki izin melihat riwayat respons Psikologi.');
         }
         $rows = $db->table('score_adjustment_log')
             ->select('id, old_manual_score, new_manual_score, old_effective_score, new_effective_score, reason, created_by, created_at')
