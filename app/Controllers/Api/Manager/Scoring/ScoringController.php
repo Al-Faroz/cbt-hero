@@ -12,7 +12,7 @@ class ScoringController extends BaseController
 
     public function attempt(string $attemptId)
     {
-        return $this->respond((new ScoringQueryService())->attemptDetail((int) $attemptId));
+        return $this->respond((new ScoringQueryService())->attemptDetail((int) $attemptId, $this->actor()));
     }
 
     public function questions()
@@ -30,7 +30,12 @@ class ScoringController extends BaseController
 
     public function adjustmentHistory(string $responseId)
     {
-        return $this->respond((new ScoringQueryService())->adjustmentHistory((int) $responseId));
+        return $this->respond((new ScoringQueryService())->adjustmentHistory((int) $responseId, $this->actor()));
+    }
+
+    private function actor(): array
+    {
+        return ['role' => (string) (session()->get('manager_auth')['role'] ?? '')];
     }
 
     private function respond(array $result)
