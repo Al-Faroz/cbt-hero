@@ -47,7 +47,7 @@ The first row is the exact header. JSON columns contain arrays using the same pa
 3. Fill the table and upload the file.
 4. Server parses the document into isolated staging records.
 5. Validate each row against the selected version, section, response mode, options, matrix, dimensions, duplicate keys/sequences, and item preflight constraints.
-6. Manager reviews the preview and can exclude invalid/unwanted rows.
+6. Manager reviews the preview and can exclude or restore invalid/unwanted rows; row payload editing is not part of this increment.
 7. Explicit commit revalidates under a version row lock and persists all accepted rows in one transaction.
 8. The version fingerprint is refreshed once after successful commit.
 
@@ -77,3 +77,22 @@ The first row is the exact header. JSON columns contain arrays using the same pa
 ## Verification boundary
 
 Static source checks are not acceptance tests. PHP syntax, Office parser fixtures, SQL migration, transaction rollback, idempotency, permission denial, and browser preview tests must be run before Batch 5I is accepted. Keep the PR Draft and do not merge/deploy before the agreed comprehensive test phase.
+
+## Implemented source scope (initial 5I increment)
+
+- Added isolated `psych_import_jobs` and `psych_import_staging_items` tables through `CBT-HERO_PHASE_5I_PSYCHOLOGY_IMPORT_STAGING_UPGRADE.sql`.
+- Added server-generated XLSX and DOCX templates with the exact header contract.
+- Added upload, parsing, validation, preview, exclude/restore, and explicit commit endpoints under the Psychology API.
+- Added a manager import panel with preview/status/commit controls.
+- Parsing accepts a single `ITEMS` sheet for XLSX or exactly one data table for DOCX. It rejects Office macros, external relationships, formulas, malformed packages, excessive archive size, and oversized files.
+- All content is converted to escaped plain-text HTML. Existing `[[media:ID]]` tokens can be referenced, but the referenced media must already be ACTIVE and is checked by the existing media attachment service during commit.
+- MATRIX scoring requires a complete option × version-dimension map with non-negative points and only `SELECT`/`IGNORE` roles. MANUAL scoring requires an empty matrix. Reverse scoring is not accepted.
+- Import commits are wrapped in an outer transaction; item creation skips repeated fingerprint invalidation and the version fingerprint is invalidated once after all accepted rows are created.
+- The importer does not edit staged payloads. Invalid rows must be excluded or corrected in the source file and uploaded again.
+- SQL migration is a one-time upgrade and must not be run twice.
+
+## Current source verification
+
+- Git diff against Batch 5H contains the isolated staging migration, service, controller, routes, manager UI, and acceptance documentation.
+- PHP lint, database migration execution, Office fixture parsing, transaction rollback, permission denial, and browser workflow are **NOT TESTED** in this environment.
+- Keep the pull request Draft. Do not merge or deploy until the local migration and agreed comprehensive test phase.
