@@ -901,7 +901,9 @@ class PsychologyInstrumentService
                 }
                 $possibleScores = array_values($optionPoints);
                 $responseMode = (string) ($item['response_mode'] ?? '');
-                if ((int) ($revision['reverse_scoring'] ?? 0) === 1 && $responseMode === 'SINGLE_CHOICE') {
+                if (!$possibleScores) {
+                    $maximumPossible = 0.0;
+                } elseif ((int) ($revision['reverse_scoring'] ?? 0) === 1 && $responseMode === 'SINGLE_CHOICE') {
                     $scaleMaximum = array_sum($dimensionScaleMaxima);
                     $maximumPossible = max(0.0, $scaleMaximum - min($possibleScores));
                 } else {
