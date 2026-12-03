@@ -15,6 +15,17 @@ class PsychologyImportController extends BaseController
         return $this->respond((new PsychologyImportService())->jobs((int) $versionId));
     }
 
+    public function template(string $format)
+    {
+        $result = (new PsychologyImportService())->template($format);
+        if (!($result['ok'] ?? false))
+            return $this->apiError($result['code'], $result['message'], $result['status']);
+        $data = $result['data'];
+        return $this->response->setHeader('Content-Type', $data['mime'])
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $data['filename'] . '"')
+            ->setHeader('Cache-Control', 'no-store, private')->setBody($data['content']);
+    }
+
     public function upload(string $versionId)
     {
         $this->response->setHeader('Cache-Control', 'no-store, private');
