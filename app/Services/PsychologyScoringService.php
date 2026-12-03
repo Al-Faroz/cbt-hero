@@ -385,6 +385,7 @@ class PsychologyScoringService
         if ($raw > $maxPoint + 0.0001) {
             throw new \RuntimeException('MOST_LEAST score exceeds Max Point on Psychology item #' . (int) $row['item_id']);
         }
+        foreach ($maxima as $dimensionId => $maximum) $maxima[$dimensionId] = $maximum * 2;
         return [$raw, $dimensionScores, $maxima];
     }
 
