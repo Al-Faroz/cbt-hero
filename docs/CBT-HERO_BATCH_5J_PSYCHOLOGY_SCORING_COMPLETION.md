@@ -139,3 +139,13 @@ Source edits have been committed, but **PHP lint and DB/browser tests have not y
 ### Item type boundary
 - `FORCED_CHOICE` currently uses the existing `SINGLE_CHOICE` response contract: one option key is selected and scored through the MATRIX.
 - Pairwise ranking / repeated forced-choice blocks beyond that single-selection contract are not implemented or claimed as supported by this batch.
+
+
+## Cross-path static review update (2026-12-03)
+
+- Partial MOST_LEAST pairs are accepted as draft answer payloads by Answer Sync; they remain unanswered and contribute zero raw score while retaining the theoretical dimension maximum in the denominator. The completed pair is scored by the same per-dimension formula in ACK and final snapshot.
+- Answer Sync now also verifies that MOST_LEAST belongs to an OBJECTIVE section.
+- Import-side MATRIX maximum calculation now applies option-level REVERSE using the same per-dimension scale maximum as preflight/scoring, rather than summing raw matrix points.
+- An option whose rows are all IGNORE is retained as a valid zero-score option; it is not accidentally omitted from single-choice maximum checks.
+- FORCED_CHOICE remains explicitly limited to one SINGLE_CHOICE selection in this source implementation.
+- These are source-review corrections, not runtime test results. PHP/JS lint, MariaDB fixtures, browser persistence, and finalization checks are still pending.
