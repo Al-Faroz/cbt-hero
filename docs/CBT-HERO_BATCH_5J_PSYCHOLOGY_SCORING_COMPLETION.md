@@ -126,11 +126,16 @@ Source edits have been committed, but **PHP lint and DB/browser tests have not y
 ## MOST_LEAST contract implemented (2026-12-03)
 
 - Participant payload is exactly `{most: option_key, least: option_key}`; empty/unanswered is represented by null values or null payload.
-- Most and Least must both be selected and must be different options. A partial pair is rejected by Answer Sync.
+- Most and Least are distinct fields and cannot contain the same option. A one-sided selection may be synced as a draft response so progress is not lost; it remains unanswered and scores zero until both fields are complete. Both empty fields normalize to a null unanswered payload.
 - The item must be in an OBJECTIVE section using SINGLE_CHOICE, on MATRIX scoring, with complete option × instrument-dimension matrix coverage.
 - MOST_LEAST matrices use SELECT and IGNORE only. Item-level reverse scoring and matrix response_role=REVERSE are prohibited because the Least side is already reversed by the pair formula.
 - For each dimension, Most contributes its configured points. Least contributes `max(0, dimension_maximum - configured_points)`. The dimension maximum is derived from the highest SELECT point among options for that dimension.
 - Item raw score is the sum of both sides across dimensions. The theoretical dimension maximum for normalization is twice the per-side maximum.
 - Answer Sync ACK scoring and final immutable snapshot use the same formula. The import validator enforces the same response-mode, role, matrix coverage, and maximum-point rules.
-- Participant renderer exposes separate Most and Least selectors and prevents the same option being selected in both.
+- Participant renderer exposes separate Most and Least selectors and prevents the same option being selected in both. Partial selection is retained locally and can be synchronized as an incomplete draft.
 - This implementation is source-complete only; PHP lint, JS syntax check, real Answer Sync ACK-vs-snapshot fixtures, offline replay, and browser tests remain outstanding.
+
+
+### Item type boundary
+- `FORCED_CHOICE` currently uses the existing `SINGLE_CHOICE` response contract: one option key is selected and scored through the MATRIX.
+- Pairwise ranking / repeated forced-choice blocks beyond that single-selection contract are not implemented or claimed as supported by this batch.
