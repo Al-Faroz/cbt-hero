@@ -186,3 +186,17 @@ These are source-level corrections only. PHP lint, Answer Sync ACK versus final 
 ### Import format boundary clarification
 
 The XLSX/DOCX template does not contain a `reverse_scoring` column, and the importer deliberately creates imported item revisions with item-level `reverse_scoring=false`. Therefore item-level reverse scoring is not an import feature in Batch 5I/5J; it must be configured through manual item authoring/revision after import if required. The importer does support option-level `response_role=REVERSE` for eligible SINGLE_CHOICE MATRIX items, and its scale maximum is derived from SELECT rows only. This is an intentional format boundary, not a mismatch in imported item-level reverse scoring. The transient source edit that attempted to infer an absent import field was reverted.
+
+
+## Participant / manager result confidentiality hardening (2026-12-03)
+
+A final access-boundary review confirmed:
+
+- Participant finish page and finalization response expose academic scores only when the existing academic result-visibility setting permits it; Psychology Attempts do not show score cards or psychological result details.
+- Participant attempt ownership remains required for the finish page; manager-only Psychology result, detail, scoring queue, export, and audit endpoints are registered under the manager-authenticated API group and each uses its dedicated permission filter.
+- The public Live Scoring query is explicitly limited to schedules with `psych_instrument_id IS NULL` and academic question types; Psychology Attempts are not included in public live score rows.
+- Manager aggregate result access is separate from individual response/detail access. The aggregate endpoint returns no participant rows or snapshot IDs to roles without `psychology.responses.view`; export and audit history require their own permissions.
+- CSV export reads the official result pointer and includes snapshot state (PROVISIONAL / FINAL), raw and normalized values, normalization status, population key, norm interpretation, and dimension-level values. It rejects a root/Susulan instrument-version mismatch rather than mixing versions.
+- The participant finalization API previously returned `typed_score_state` derived from the snapshot even when `show_result=false`. This exposed a small amount of Psychology scoring-progress metadata. It now returns `NOT_APPLICABLE` unless the academic result display is enabled, keeping Psychology scoring state manager-only.
+
+This is a source-level security correction and static route/service review. It is not a substitute for role-matrix HTTP tests (ADMIN, OPERATOR, participant, unauthenticated), participant IDOR tests, CSV opening/format checks, or browser verification. Keep PR #9 Draft until the agreed full test phase.
