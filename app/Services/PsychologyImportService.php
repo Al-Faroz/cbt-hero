@@ -141,8 +141,9 @@ class PsychologyImportService
                     $section = $sectionMap[$sectionKey] ?? null;
                     if ($section === null) $errors[] = 'Section key tidak ditemukan pada versi ini.';
                     if (!preg_match('/^[A-Za-z0-9._:-]{1,64}$/D', $stableKey)) $errors[] = 'Stable key tidak valid.';
-                    if ($stableKey !== '' && isset($seenKeys[$stableKey])) $errors[] = 'Stable key duplikat dalam file.';
-                    if ($stableKey !== '') $seenKeys[$stableKey] = true;
+                    $stableKeyKey = mb_strtolower($stableKey, 'UTF-8');
+                    if ($stableKey !== '' && isset($seenKeys[$stableKeyKey])) $errors[] = 'Stable key duplikat dalam file.';
+                    if ($stableKey !== '') $seenKeys[$stableKeyKey] = true;
                     if ($sequence === false || $sequence < 1) $errors[] = 'Sequence number harus bilangan bulat positif.';
                     elseif (isset($seenSequences[$sequence])) $errors[] = 'Sequence number duplikat dalam file.';
                     else $seenSequences[$sequence] = true;
@@ -176,7 +177,7 @@ class PsychologyImportService
                                 foreach ($scoreMap as $score) {
                                     if (!is_array($score) || !isset($optionKeys[(string) ($score['option_key'] ?? '')])
                                         || !in_array((int) ($score['dimension_id'] ?? 0), $dimensions, true)
-                                        || !is_numeric($score['points'] ?? null)
+                                        || !is_numeric($score['points'] ?? null) || (float) $score['points'] < 0
                                         || !in_array(strtoupper((string) ($score['response_role'] ?? 'SELECT')), ['SELECT', 'IGNORE'], true)) {
                                         $errors[] = 'Baris scoring matrix tidak valid atau dimensinya di luar versi.';
                                         break;
