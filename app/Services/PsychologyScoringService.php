@@ -314,6 +314,9 @@ class PsychologyScoringService
         }
 
         if ((int) ($row['reverse_scoring'] ?? 0) === 1) {
+            if ($mode !== 'SINGLE_CHOICE') {
+                throw new \\RuntimeException('Item-level reverse scoring is supported only for SINGLE_CHOICE items.');
+            }
             foreach ($dimensionMaxima as $dimensionId => $maximum) {
                 $dimensionScores[$dimensionId] = max(0.0, $maximum - (float) ($dimensionScores[$dimensionId] ?? 0));
             }
