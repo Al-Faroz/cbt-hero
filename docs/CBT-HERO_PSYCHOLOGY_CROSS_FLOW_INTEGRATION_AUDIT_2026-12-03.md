@@ -201,3 +201,23 @@ Service hasil juga membatasi daftar peserta: role yang hanya memiliki permission
 - [ ] Uji batas waktu presisi (sebelum, tepat, sesudah deadline) pada MariaDB.
 - [ ] Uji timeout offline dan reconnect dengan mutation ACK dan non-ACK.
 - [ ] Uji seluruh endpoint hasil dengan ADMIN dan OPERATOR.
+
+## 2026-12-03 — Offline mutation and replacement-pointer follow-up
+
+### Answer Sync / offline reconciliation
+
+- A mutation already present in `attempt_answer_mutations` is checked before current item lookup and deadline authority. Replay is ACKed only when item ID, client revision, and SHA-256 payload fingerprint match the original mutation; reused IDs with different payloads fail with `IDEMPOTENCY_CONFLICT`.
+- New mutations are accepted only while server time is at or before the authoritative Attempt deadline. Client timestamps and elapsed-time fields are diagnostic only.
+- New mutations after deadline return `TIME_EXPIRED`. The browser removes permanent rejects from retry queue and records their mutation ID, item ID, client revision, and reason in local runtime state. They are not silently acknowledged as saved.
+- ACKed mutations can replay after deadline without applying a second write. Invalid or stale mutations remain explicit negative acknowledgements.
+- Static source review only; browser offline/online transition and concurrent duplicate-request tests remain pending.
+
+### Replacement result pointer consistency
+
+- A REPLACEMENT start marks the previous FINISHED Attempt as `SUPERSEDED` and creates the new ACTIVE Attempt in the same transaction.
+- The previous implementation left `official_result_pointer` targeting the now-SUPERSEDED Attempt until the replacement finished. Result list/detail/export paths could therefore continue treating the superseded snapshot as the current official result during the replacement attempt.
+- Fixed in commit `1510414`: when the replacement transition succeeds, delete only the pointer matching the same root Jadwal, participant membership, and superseded Attempt ID. Historical result snapshots remain intact for audit/history.
+- The replacement becomes the official result only when its own finish creates a new snapshot and pointer. If it has not finished, there is no current official result pointer for that participant.
+- Root finalization continues to include only `FINISHED` Attempts and excludes `SUPERSEDED` history. A new replacement cannot start after root finalization.
+- Static source review only; DB transaction, pointer uniqueness, and full replacement lifecycle still require runtime verification.
+
