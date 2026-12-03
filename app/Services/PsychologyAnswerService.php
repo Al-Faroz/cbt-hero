@@ -135,20 +135,20 @@ class PsychologyAnswerService
             $role = strtoupper((string) $row['response_role']);
             $points = (float) $row['points'];
             if (!in_array($role, ['SELECT', 'IGNORE'], true) || !is_finite($points) || $points < 0) {
-                throw new \\RuntimeException('MOST_LEAST requires SELECT/IGNORE matrix rows with non-negative points.');
+                throw new \RuntimeException('MOST_LEAST requires SELECT/IGNORE matrix rows with non-negative points.');
             }
             $byOption[$key][$dimensionId] = ['points' => $points, 'role' => $role];
             if ($role === 'SELECT') $maxima[$dimensionId] = max((float) ($maxima[$dimensionId] ?? 0), $points);
         }
         if (!isset($byOption[$most], $byOption[$least])) {
-            throw new \\RuntimeException('MOST_LEAST option matrix is incomplete.');
+            throw new \RuntimeException('MOST_LEAST option matrix is incomplete.');
         }
         $score = 0.0;
         foreach ($maxima as $dimensionId => $maximum) {
             $mostRule = $byOption[$most][$dimensionId] ?? null;
             $leastRule = $byOption[$least][$dimensionId] ?? null;
             if ($mostRule === null || $leastRule === null) {
-                throw new \\RuntimeException('MOST_LEAST dimension coverage is incomplete.');
+                throw new \RuntimeException('MOST_LEAST dimension coverage is incomplete.');
             }
             if ($mostRule['role'] === 'SELECT') $score += (float) $mostRule['points'];
             if ($leastRule['role'] === 'SELECT') {
