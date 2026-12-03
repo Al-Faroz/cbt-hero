@@ -4,7 +4,7 @@
     if (!app) return;
     const $ = id => document.getElementById(id);
     const base = app.dataset.api;
-    const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null};
+    const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null, importJob: null};
 
     const feedback = (message, error = false) => {
         $('psychFeedback').textContent = message || '';
@@ -99,6 +99,92 @@
         for (const id of ['psychPreflight','psychPublish','psychNewVersion'])
             $(id).disabled = !state.instrument || (id !== 'psychNewVersion' && !state.version);
         $('psychVersion').disabled = !state.instrument;
+        $('psychImportUpload').disabled = !enabled;
+    };
+
+    const renderImportJob = data => {
+        state.importJob = data.job || null;
+        const host = $('psychImportPreview');
+        host.replaceChildren();
+        if (!state.importJob) return;
+        const job = state.importJob;
+        const summary = document.createElement('div');
+        summary.className = 'small mb-2';
+        summary.textContent = 'Job #' + job.id + ' · ' + job.original_filename + ' · ' + job.status
+            + ' · Valid: ' + job.valid_rows + ' · Tidak valid: ' + job.invalid_rows;
+        host.append(summary);
+        const table = document.createElement('div');
+        table.className = 'table-responsive';
+        const rows = document.createElement('table');
+        rows.className = 'table table-sm table-bordered align-middle';
+        const thead = document.createElement('thead');
+        const header = document.createElement('tr');
+        ['Baris','Section','Stable Key','Tipe','Status','Temuan','Aksi'].forEach(label => {
+            const th = document.createElement('th'); th.textContent = label; header.append(th);
+        });
+        thead.append(header); rows.append(thead);
+        const tbody = document.createElement('tbody');
+        for (const item of data.items || []) {
+            const payload = item.payload || {};
+            const tr = document.createElement('tr');
+            [item.row_no, payload.section_key || '', payload.stable_key || '', payload.item_type || '', item.validation_status || '',
+                (item.errors || []).join(' ')].forEach(value => {
+                const td = document.createElement('td'); td.textContent = String(value); tr.append(td);
+            });
+            const action = document.createElement('td');
+            if (job.status !== 'COMMITTED') {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'btn btn-sm ' + (item.excluded_at ? 'btn-outline-success' : 'btn-outline-danger');
+                button.textContent = item.excluded_at ? 'Pulihkan' : 'Kecualikan';
+                button.addEventListener('click', async () => {
+                    try {
+                        const verb = item.excluded_at ? 'include' : 'exclude';
+                        const refreshed = await api(base + '/versions/' + requireVersion() + '/imports/' + job.id
+                            + '/items/' + item.id + '/' + verb, 'POST', {});
+                        renderImportJob(refreshed);
+                    } catch (error) { $('psychImportFeedback').textContent = error.message; }
+                });
+                action.append(button);
+            }
+            tr.append(action); tbody.append(tr);
+        }
+        rows.append(tbody); table.append(rows); host.append(table);
+        if (job.status !== 'COMMITTED' && Number(job.valid_rows) > 0 && Number(job.invalid_rows) === 0) {
+            const commit = document.createElement('button');
+            commit.type = 'button'; commit.className = 'btn btn-cbt-primary btn-sm';
+            commit.textContent = 'Commit ' + job.valid_rows + ' Item Valid';
+            commit.addEventListener('click', async () => {
+                if (!window.confirm('Commit semua item valid ke versi ini? Tindakan ini tidak dapat dibatalkan.')) return;
+                commit.disabled = true;
+                try {
+                    const result = await api(base + '/versions/' + requireVersion() + '/imports/' + job.id + '/commit', 'POST', {});
+                    $('psychImportFeedback').textContent = 'Import berhasil: ' + result.committed_items + ' item ditambahkan.';
+                    const refreshed = await api(base + '/versions/' + requireVersion() + '/imports/' + job.id);
+                    renderImportJob(refreshed);
+                    await selectVersion(requireVersion());
+                } catch (error) {
+                    $('psychImportFeedback').textContent = error.message;
+                    commit.disabled = false;
+                }
+            });
+            host.append(commit);
+        } else if (job.status === 'COMMITTED') {
+            const done = document.createElement('span'); done.className = 'text-success small fw-semibold';
+            done.textContent = 'Import sudah di-commit.'; host.append(done);
+        }
+    };
+
+    const loadImportJobs = async versionId => {
+        $('psychImportPreview').replaceChildren();
+        state.importJob = null;
+        if (!versionId) return;
+        const data = await api(base + '/versions/' + versionId + '/imports');
+        if (data.items?.length) {
+            const latest = data.items[0];
+            const detail = await api(base + '/versions/' + versionId + '/imports/' + latest.id);
+            renderImportJob(detail);
+        }
     };
 
     const loadKegiatan = async () => {
@@ -116,6 +202,9 @@
         $('psychSelectedTitle').textContent = 'Pilih Instrumen';
         $('psychVersionStatus').textContent = 'Belum ada versi dipilih.';
         $('psychPreflightResult').replaceChildren();
+        $('psychImportPreview').replaceChildren();
+        $('psychImportFeedback').textContent = '';
+        state.importJob = null;
         toggleEditor();
         const kegiatanId = currentKegiatanId();
         if (!kegiatanId) return;
@@ -161,6 +250,7 @@
             + (detail.locked_at ? ' · Terkunci sejak ' + detail.locked_at : '');
         renderDetail();
         toggleEditor();
+        await loadImportJobs(Number(id));
     };
 
     const readOptions = () => parseJson('psychItemOptions');
@@ -396,6 +486,32 @@
     $('psychItemSection').addEventListener('change', syncItemSectionMode);
     $('psychKegiatan').addEventListener('change', () => loadInstruments().catch(error => feedback(error.message, true)));
     $('psychVersion').addEventListener('change', () => selectVersion($('psychVersion').value).catch(error => feedback(error.message, true)));
+
+    $('psychImportForm').addEventListener('submit', async event => {
+        event.preventDefault();
+        try {
+            const versionId = requireVersion();
+            const file = $('psychImportFile').files?.[0];
+            if (!file) throw new Error('Pilih file XLSX atau DOCX terlebih dahulu.');
+            if (file.size > 5 * 1024 * 1024) throw new Error('Ukuran file maksimal 5 MB.');
+            const form = new FormData(); form.append('file', file);
+            const headers = {Accept: 'application/json'};
+            headers['X-CSRF-TOKEN'] = document.querySelector('meta[name="csrf-token"]').content;
+            $('psychImportUpload').disabled = true;
+            const response = await fetch(base + '/versions/' + versionId + '/imports', {
+                method: 'POST', credentials: 'same-origin', headers, body: form,
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok || result?.ok !== true) throw new Error(result?.error?.message || 'Upload impor gagal.');
+            renderImportJob(result.data);
+            $('psychImportFile').value = '';
+            $('psychImportFeedback').textContent = 'File berhasil diparsing dan divalidasi. Periksa seluruh baris sebelum commit.';
+        } catch (error) {
+            $('psychImportFeedback').textContent = error.message;
+        } finally {
+            $('psychImportUpload').disabled = !state.version || state.version.status !== 'DRAFT';
+        }
+    });
 
     $('psychCreateForm').addEventListener('submit', async event => {
         event.preventDefault();
