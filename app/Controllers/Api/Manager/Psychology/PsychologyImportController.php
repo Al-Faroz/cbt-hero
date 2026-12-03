@@ -12,6 +12,7 @@ class PsychologyImportController extends BaseController
 
     public function index(string $versionId)
     {
+        $this->response->setHeader('Cache-Control', 'no-store, private');
         return $this->respond((new PsychologyImportService())->jobs((int) $versionId));
     }
 
