@@ -765,8 +765,12 @@ class PsychologyInstrumentService
                 $errors[] = 'Item ' . $itemType . ' #' . $item['psych_item_id'] . ' harus menggunakan SINGLE_CHOICE.';
             }
             if ($itemType === 'MOST_LEAST') {
-                $errors[] = 'Item MOST_LEAST #' . $item['psych_item_id']
-                    . ' belum dapat dipublikasikan: kontrak jawaban most/least dan aturan scoring khusus belum tersedia.';
+                if ($item['section_type'] !== 'OBJECTIVE' || (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
+                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' harus berada pada section OBJECTIVE dengan response mode SINGLE_CHOICE.';
+                }
+                if ((string) $version['scoring_model'] !== 'MATRIX') {
+                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' memerlukan model scoring MATRIX.';
+                }
             }
         }
         $versionDimensionIds = array_map('intval', array_column(
@@ -839,6 +843,13 @@ class PsychologyInstrumentService
                         $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki poin negatif/tidak valid.';
                     }
                 }
+                if (strtoupper((string) $item['item_type']) === 'MOST_LEAST' && $hasReverseRole) {
+                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' menggunakan pembalikan pada pilihan Least; response_role REVERSE tidak diperbolehkan.';
+                }
+                if (strtoupper((string) $item['item_type']) === 'MOST_LEAST'
+                    && (int) ($revision['reverse_scoring'] ?? 0) === 1) {
+                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' tidak boleh memakai reverse_scoring tingkat item.';
+                }
                 if ($hasReverseRole && (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
                     $errors[] = 'Response role REVERSE hanya didukung pada item SINGLE_CHOICE (#' . $item['psych_item_id'] . ').';
                 }
@@ -910,7 +921,9 @@ class PsychologyInstrumentService
                 }
                 $possibleScores = array_values($optionPoints);
                 $responseMode = (string) ($item['response_mode'] ?? '');
-                if (!$possibleScores) {
+                if (strtoupper((string) $item['item_type']) === 'MOST_LEAST') {
+                    $maximumPossible = 2 * array_sum(array_values($dimensionScaleMaxima));
+                } elseif (!$possibleScores) {
                     $maximumPossible = 0.0;
                 } elseif ((int) ($revision['reverse_scoring'] ?? 0) === 1 && $responseMode === 'SINGLE_CHOICE') {
                     $scaleMaximum = array_sum($dimensionScaleMaxima);
