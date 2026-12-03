@@ -831,6 +831,8 @@ class PsychologyInstrumentService
                     $errors[] = 'Reverse scoring item hanya didukung pada item SINGLE_CHOICE (#' . $item['psych_item_id'] . ').';
                 }
                 $optionPoints = [];
+                $optionDimensionRows = [];
+                $dimensionScaleMaxima = [];
                 $seenMatrixTuples = [];
                 $validOptionIds = array_fill_keys(array_map(
                     static fn(array $option): int => (int) $option['id'], $optionRows
@@ -852,8 +854,30 @@ class PsychologyInstrumentService
                             . ' memiliki aturan ganda untuk opsi dan dimensi yang sama.';
                     }
                     $seenMatrixTuples[$tuple] = true;
-                    $optionPoints[$optionId] = ($optionPoints[$optionId] ?? 0.0)
-                        + ($role === 'IGNORE' ? 0.0 : (float) $matrixRow['points']);
+                    $optionDimensionRows[$optionId][$dimensionId] = [
+                        'points' => (float) $matrixRow['points'], 'role' => $role,
+                    ];
+                    if ($role !== 'IGNORE') {
+                        $dimensionScaleMaxima[$dimensionId] = max(
+                            (float) ($dimensionScaleMaxima[$dimensionId] ?? 0),
+                            (float) $matrixRow['points']
+                        );
+                    }
+                }
+                foreach ($optionRows as $option) {
+                    $optionId = (int) $option['id'];
+                    if (!isset($optionDimensionRows[$optionId])) {
+                        $errors[] = 'Opsi ' . $optionId . ' pada item #' . $item['psych_item_id'] . ' belum memiliki aturan skor.';
+                        continue;
+                    }
+                    foreach ($optionDimensionRows[$optionId] as $dimensionId => $scoreRule) {
+                        if ($scoreRule['role'] === 'IGNORE') continue;
+                        $points = (float) $scoreRule['points'];
+                        if ($scoreRule['role'] === 'REVERSE') {
+                            $points = max(0.0, (float) ($dimensionScaleMaxima[$dimensionId] ?? 0) - $points);
+                        }
+                        $optionPoints[$optionId] = (float) ($optionPoints[$optionId] ?? 0) + $points;
+                    }
                 }
                 $itemMapCount = $db->table('psych_version_item_dimension')
                     ->where('psych_version_item_id', (int) $item['id'])->countAllResults();
@@ -870,9 +894,14 @@ class PsychologyInstrumentService
                 }
                 $possibleScores = array_values($optionPoints);
                 $responseMode = (string) ($item['response_mode'] ?? '');
-                $maximumPossible = $responseMode === 'SINGLE_CHOICE'
-                    ? max([0.0, ...$possibleScores])
-                    : array_sum(array_map(static fn(float $score): float => max(0.0, $score), $possibleScores));
+                if ((int) ($revision['reverse_scoring'] ?? 0) === 1 && $responseMode === 'SINGLE_CHOICE') {
+                    $scaleMaximum = array_sum($dimensionScaleMaxima);
+                    $maximumPossible = max(0.0, $scaleMaximum - min([0.0, ...$possibleScores]));
+                } else {
+                    $maximumPossible = $responseMode === 'SINGLE_CHOICE'
+                        ? max([0.0, ...$possibleScores])
+                        : array_sum(array_map(static fn(float $score): float => max(0.0, $score), $possibleScores));
+                }
                 if ($maximumPossible > (float) $item['max_point'] + 0.0001) {
                     $errors[] = 'Skor maksimum matriks item #' . $item['psych_item_id']
                         . ' melebihi Max Point yang ditetapkan (' . $item['max_point'] . ').';
