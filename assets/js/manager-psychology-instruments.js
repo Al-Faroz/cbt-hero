@@ -202,6 +202,9 @@
         $('psychSelectedTitle').textContent = 'Pilih Instrumen';
         $('psychVersionStatus').textContent = 'Belum ada versi dipilih.';
         $('psychPreflightResult').replaceChildren();
+        $('psychImportPreview').replaceChildren();
+        $('psychImportFeedback').textContent = '';
+        state.importJob = null;
         toggleEditor();
         const kegiatanId = currentKegiatanId();
         if (!kegiatanId) return;
