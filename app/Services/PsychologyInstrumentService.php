@@ -347,7 +347,8 @@ class PsychologyInstrumentService
         if ($sectionId < 1 || !preg_match('/^[A-Za-z0-9._:-]{1,64}$/D', $stableKey)
             || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
             || trim($content) === '' || $sequence < 1 || $maxPoint < 0 || !is_bool($reverse)
-            || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)) {
+            || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)
+            || ($itemType === 'MOST_LEAST' && count($options) < 2)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Data item psikologi belum valid.');
         }
 
@@ -453,7 +454,8 @@ class PsychologyInstrumentService
         $dimensionMap = $payload['dimension_map'] ?? [];
         if ($itemId < 1 || $sectionId < 1 || $sequence < 1 || trim($content) === ''
             || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
-            || $maxPoint < 0 || !is_bool($reverse) || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)) {
+            || $maxPoint < 0 || !is_bool($reverse) || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)
+            || ($itemType === 'MOST_LEAST' && count($options) < 2)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Revisi item Psikologi belum valid.');
         }
 
@@ -825,6 +827,9 @@ class PsychologyInstrumentService
                 if (!$optionRows) {
                     $errors[] = 'Item objektif #' . $item['psych_item_id'] . ' belum memiliki opsi.';
                     continue;
+                }
+                if (strtoupper((string) $item['item_type']) === 'MOST_LEAST' && count($optionRows) < 2) {
+                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' memerlukan minimal dua opsi.';
                 }
                 $matrixRows = $db->table('psych_scoring_matrix')
                     ->select('psych_option_id, psych_dimension_id, points, response_role')
