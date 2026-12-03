@@ -204,7 +204,7 @@ class PsychologyAnswerService
         $dimensionMaxima = [];
         foreach ($byOption as $entries) {
             foreach ($entries as $entry) {
-                if ($entry['role'] === 'IGNORE') continue;
+                if ($entry['role'] !== 'SELECT') continue;
                 $id = (int) $entry['dimension_id'];
                 if ($mode === 'SINGLE_CHOICE') {
                     $dimensionMaxima[$id] = max((float) ($dimensionMaxima[$id] ?? 0), (float) $entry['points']);
