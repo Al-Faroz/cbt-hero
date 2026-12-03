@@ -910,6 +910,7 @@ class PsychologyInstrumentService
                             }
                         }
                     }
+                    $optionPoints[$optionId] = 0.0;
                     foreach ($optionDimensionRows[$optionId] as $dimensionId => $scoreRule) {
                         if ($scoreRule['role'] === 'IGNORE') continue;
                         $points = (float) $scoreRule['points'];
