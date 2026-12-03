@@ -257,6 +257,11 @@ class PsychologyImportService
         $job = $this->findJob($db, $versionId, $jobId);
         if ($job === null || $job['status'] === 'COMMITTED')
             return $this->error(404, 'NOT_FOUND', 'Job impor tidak ditemukan atau sudah commit.');
+        $version = $db->table('psych_instrument_version')->where('id', $versionId)->get()->getRowArray();
+        if ($version === null || $version['status'] !== 'DRAFT' || $version['locked_at'] !== null)
+            return $this->error(423, 'VERSION_LOCKED', 'Versi tidak lagi dapat mengubah staging impor.');
+        if ($db->table('psych_import_staging_items')->where('id', $itemId)->where('psych_import_job_id', $jobId)->countAllResults() < 1)
+            return $this->error(404, 'NOT_FOUND', 'Baris staging tidak ditemukan.');
         $db->table('psych_import_staging_items')->where('id', $itemId)->where('psych_import_job_id', $jobId)
             ->update(['excluded_at' => $exclude ? date('Y-m-d H:i:s') : null]);
         (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
