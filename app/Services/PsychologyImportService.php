@@ -222,6 +222,7 @@ class PsychologyImportService
                                 }
                                 $optionTotals = [];
                                 foreach (array_keys($optionKeys) as $optionKey) {
+                                    $optionTotals[$optionKey] = 0.0;
                                     foreach ($dimensions as $dimensionId) {
                                         $rule = $matrixRules[$optionKey][$dimensionId] ?? null;
                                         if ($rule === null || $rule['role'] === 'IGNORE') continue;
