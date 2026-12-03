@@ -332,7 +332,7 @@ class PsychologyInstrumentService
         }
     }
 
-    public function createItem(int $versionId, array $payload, array $actor): array
+    public function createItem(int $versionId, array $payload, array $actor, bool $refreshFingerprint = true): array
     {
         $sectionId = $this->positive($payload['section_id'] ?? null);
         $stableKey = trim($this->scalar($payload['stable_key'] ?? ''));
@@ -426,7 +426,7 @@ class PsychologyInstrumentService
             ]);
             $versionItemId = (int) $db->insertID();
             $this->saveItemDimensionMap($db, $versionItemId, $versionId, $dimensionMap);
-            $this->refreshDraftFingerprint($db, $versionId);
+            if ($refreshFingerprint) $this->refreshDraftFingerprint($db, $versionId);
             if ($db->transStatus() === false || $db->transCommit() === false)
                 throw new RuntimeException('Commit psychology item failed.');
             return ['ok' => true, 'status' => 201, 'data' => [
