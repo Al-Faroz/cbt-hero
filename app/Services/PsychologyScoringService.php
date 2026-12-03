@@ -82,6 +82,9 @@ class PsychologyScoringService
             }
             $raw = 0.0;
             $state = 'AUTO';
+            if ($mode === 'TEXT' || (string) $version['scoring_model'] === 'MANUAL') {
+                $this->allocateManualMaximum($dimensionMaxima, $meta, $maxPoint);
+            }
 
             if ($mode === 'TEXT') {
                 $writtenCount++;
@@ -328,6 +331,17 @@ class PsychologyScoringService
                 throw new \RuntimeException('Invalid item dimension allocation map.');
             }
             $dimensionScores[$id]['raw_score'] += $score * $weight / 100;
+        }
+    }
+
+    private function allocateManualMaximum(array &$dimensionMaxima, array $meta, float $maxPoint): void
+    {
+        foreach (($meta['dimension_map'] ?? []) as $mapping) {
+            $id = (int) ($mapping['psych_dimension_id'] ?? 0);
+            $weight = (float) ($mapping['weight_percent'] ?? 0);
+            if (!array_key_exists($id, $dimensionMaxima) || $weight < 0 || $weight > 100) {
+                throw new \\RuntimeException('Invalid item dimension allocation map.');
+            }
             $dimensionMaxima[$id] += $maxPoint * $weight / 100;
         }
     }
