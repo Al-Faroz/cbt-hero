@@ -156,3 +156,48 @@ Tidak ditemukan jalur Bootstrap/RESUME/Finish yang mengalihkan item Psikologi ke
 - [x] Respons finish peserta tidak menampilkan skor/progres Psikologi.
 - [ ] Uji browser nyata untuk bootstrap, refresh, resume, media, dan finish.
 - [ ] Uji simulasi koneksi terputus, pause fullscreen, batas waktu, dan token rotation.
+
+
+## Lanjutan audit — STRICT deadline dan batas akses hasil
+
+### Deadline, pause, dan timeout
+- START menetapkan `deadline_at` dari waktu server + durasi snapshot Attempt.
+- Answer Sync memeriksa waktu server terhadap deadline otoritatif dengan aturan `now <= deadline` untuk mutation baru.
+- Replay mutation yang sudah memiliki ACK server diproses melalui ledger sebelum pemeriksaan deadline; replay mengembalikan ACK asli dan tidak membuat mutation baru.
+- Timestamp client dan elapsed time hanya metadata diagnostik, bukan dasar memperpanjang waktu.
+- Reset Akses dan Fullscreen Guard mencatat pause event terpisah. Resume menghitung durasi pause server-side dan menggeser deadline sebesar durasi pause, sesuai aturan freeze timer pada dokumen acuan.
+- START/RESUME menolak Jadwal TAHAN; Finish menolak Attempt yang masih paused.
+- Timeout offline mempertahankan antrean lokal untuk rekonsiliasi, tetapi mutation baru yang tiba setelah deadline tetap ditolak; hanya replay ACK terdahulu yang idempotent.
+
+### Temuan dan perbaikan STRICT
+Ditemukan toleransi dua detik pada `AttemptFinalizeService`: permintaan TIMEOUT dapat diterima sampai dua detik sebelum deadline. Ini bertentangan dengan keputusan STRICT dan kontrak deadline server.
+
+Perbaikan pada commit `f393e17`:
+- Menghapus toleransi dua detik.
+- Membandingkan `DateTimeImmutable` menggunakan timezone aplikasi yang sama dengan Attempt authority.
+- TIMEOUT ditolak selama waktu server masih sebelum deadline.
+- Pada atau setelah deadline, penyelesaian dinormalisasi menjadi TIMEOUT.
+- Tidak ada grace period baru untuk mutation atau finalisasi timeout.
+
+### Batas akses hasil Psikologi
+Route menggunakan permission terpisah:
+- daftar/aggregate hasil: `psychology.results.view`;
+- detail individu dan respons: `psychology.responses.view`;
+- antrean scoring dan koreksi: `psychology.scoring.manage`;
+- export: `psychology.results.export`;
+- audit history: `psychology.audit.view`;
+- finalisasi: `psychology.results.finalize`.
+
+Service hasil juga membatasi daftar peserta: role yang hanya memiliki permission aggregate menerima ringkasan statistik, bukan baris skor individual. Detail, export, pending scoring, dan audit history masing-masing berada pada route permission khusus. Participant finish page hanya mengembalikan skor akademik bila konfigurasi menampilkan nilai mengizinkan; Psikologi tidak mengirim skor atau progres scoring ke peserta.
+
+### Checklist
+- [x] Mutation baru hanya diterima pada atau sebelum deadline server.
+- [x] Replay ACK lama tetap idempotent setelah deadline.
+- [x] Tidak ada grace 2 detik untuk TIMEOUT.
+- [x] Pause Reset Akses/Fullscreen Guard membekukan timer sesuai durasi pause yang tercatat.
+- [x] Jadwal TAHAN memblokir START/RESUME.
+- [x] Peserta tidak menerima skor/progres Psikologi.
+- [x] Permission hasil agregat, respons, scoring, export, audit, dan finalisasi dipisah di route.
+- [ ] Uji batas waktu presisi (sebelum, tepat, sesudah deadline) pada MariaDB.
+- [ ] Uji timeout offline dan reconnect dengan mutation ACK dan non-ACK.
+- [ ] Uji seluruh endpoint hasil dengan ADMIN dan OPERATOR.
