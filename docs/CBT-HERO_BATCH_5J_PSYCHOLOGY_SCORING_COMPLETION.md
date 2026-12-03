@@ -89,10 +89,12 @@ The following implementation slice is now committed to this Draft PR:
   - Accepts valid reverse-scoring contracts at Answer Sync, uses the same reverse formula for acknowledgement score, and rejects duplicate selections instead of silently de-duplicating them.
 - `PsychologyInstrumentService`
   - Adds a DRAFT-only scoring configuration writer and preflight checks for reverse-scoring response-mode compatibility and supported normalization formulas.
+  - The manager instrument editor now exposes the normalization formula control; the protected endpoint change is audited.
 - `PsychologyInstrumentController` and `Routes.php`
   - Adds protected `PUT manager/api/psychology/versions/{id}/scoring-config`.
 - `PsychologyResultService`
   - Adds normalized score descriptive statistics and includes total/dimension normalized scores plus normalization status in CSV export.
+- Manager Psychology result UI now displays total and dimension normalized scores separately from raw scores.
 
 ### Configure normalization
 
