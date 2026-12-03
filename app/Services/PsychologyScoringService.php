@@ -334,17 +334,17 @@ class PsychologyScoringService
     private function scoreMostLeastSnapshot($db, array $row, ?array $answer, float $maxPoint): array
     {
         if ($answer !== null && array_diff(array_keys($answer), ['most', 'least']) !== []) {
-            throw new \\RuntimeException('Malformed MOST_LEAST payload on Psychology item #' . (int) $row['item_id']);
+            throw new \RuntimeException('Malformed MOST_LEAST payload on Psychology item #' . (int) $row['item_id']);
         }
         $most = is_array($answer) ? ($answer['most'] ?? null) : null;
         $least = is_array($answer) ? ($answer['least'] ?? null) : null;
         foreach ([$most, $least] as $key) {
             if ($key !== null && (!is_string($key) || $key === '')) {
-                throw new \\RuntimeException('Invalid MOST_LEAST option key.');
+                throw new \RuntimeException('Invalid MOST_LEAST option key.');
             }
         }
         if ($most !== null && $least !== null && $most === $least) {
-            throw new \\RuntimeException('MOST_LEAST Most and Least options must differ.');
+            throw new \RuntimeException('MOST_LEAST Most and Least options must differ.');
         }
         $revisionId = (int) $row['psych_item_revision_id'];
         $options = $db->table('psych_option')->select('id, option_key')
@@ -352,7 +352,7 @@ class PsychologyScoringService
         $valid = array_column($options, 'id', 'option_key');
         foreach ([$most, $least] as $key) {
             if ($key !== null && !isset($valid[$key])) {
-                throw new \\RuntimeException('Unknown MOST_LEAST option on Psychology item #' . (int) $row['item_id']);
+                throw new \RuntimeException('Unknown MOST_LEAST option on Psychology item #' . (int) $row['item_id']);
             }
         }
         $rows = $db->table('psych_scoring_matrix AS sm')
