@@ -306,6 +306,7 @@ $routes->group(
         $routes->get('psychology/versions/(:num)/preflight', $psychology . 'preflight/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/publish', $psychology . 'publish/$1', $examFilter);
         $psychImport = 'Api\\Manager\\Psychology\\PsychologyImportController::';
+        $routes->get('psychology/import-template/(:segment)', $psychImport . 'template/$1', $examFilter);
         $routes->get('psychology/versions/(:num)/imports', $psychImport . 'index/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/imports', $psychImport . 'upload/$1', $examFilter);
         $routes->get('psychology/versions/(:num)/imports/(:num)', $psychImport . 'show/$1/$2', $examFilter);
