@@ -288,3 +288,23 @@ Checklist:
 - [x] Status Preparation tidak lagi menyatakan `can_start` untuk Jadwal FINAL.
 - [ ] Lint lokal `PsychologyPreparationService.php`.
 - [ ] Uji konkurensi Preparation vs finalisasi root pada MariaDB.
+
+
+## Follow-up — idempotent replay Preparation setelah finalisasi
+
+### Temuan
+Pemeriksaan urutan precondition menemukan Preparation memeriksa status FINAL root/child sebelum membaca ledger idempotensi. Akibatnya, request Preparation yang sudah sukses dan memiliki operasi `COMPLETED` dapat menerima `RESULT_ALREADY_FINAL` ketika diulang setelah Jadwal difinalisasi. Ini tidak konsisten dengan START, Rescore, dan Finalisasi yang lebih dahulu mengenali replay operasi yang sudah selesai.
+
+### Perbaikan
+Commit `67c65fc` memindahkan pemeriksaan status FINAL root/child dan kesiapan versi ke setelah validasi ledger serta cabang replay `COMPLETED`.
+- Root tetap dikunci lebih dahulu, kemudian child.
+- Replay dengan key/action/root/payload hash yang sama mengembalikan status Preparation terkini (termasuk `results_finalized=true`) dan `replayed=true`.
+- Key yang sama dengan payload berbeda tetap ditolak sebagai `IDEMPOTENCY_CONFLICT`.
+- Request baru setelah root/child FINAL tetap ditolak dengan `RESULT_ALREADY_FINAL`; tidak ada assignment baru yang dibangun.
+- Operasi baru yang gagal karena FINAL di-rollback, sehingga tidak meninggalkan ledger `IN_PROGRESS`.
+
+### Status
+- [x] Replay operasi Preparation yang sudah COMPLETED diprioritaskan sebelum precondition FINAL.
+- [x] Preparation baru tetap diblokir setelah root/child FINAL.
+- [ ] Lint lokal `PsychologyPreparationService.php`.
+- [ ] Uji replay key sama setelah finalisasi dan key sama dengan payload berbeda pada MariaDB.
