@@ -288,7 +288,12 @@
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'btn btn-outline-secondary text-start';
-            button.textContent = instrument.nama + ' · ' + (instrument.status || 'DRAFT');
+            const categoryLabels = {
+                KEPRIBADIAN: 'Kepribadian', MINAT: 'Minat', SIKAP: 'Sikap',
+                MOTIVASI: 'Motivasi', GAYA_KEBIASAAN_BELAJAR: 'Gaya dan Kebiasaan Belajar',
+            };
+            button.textContent = instrument.nama + ' · ' + (categoryLabels[instrument.category] || 'Kategori belum diatur')
+                + ' · ' + (instrument.status || 'DRAFT');
             button.addEventListener('click', () => selectInstrument(instrument.id));
             $('psychInstrumentList').append(button);
         }
@@ -608,10 +613,12 @@
             if (!currentKegiatanId()) throw new Error('Pilih Kegiatan Psikologis.');
             const data = await api(base + '/kegiatan/' + currentKegiatanId() + '/instruments', 'POST', {
                 nama: $('psychName').value.trim(),
+                category: $('psychCategory').value,
+                purpose: $('psychPurpose').value.trim(),
                 scoring_model: $('psychScoringModel').value,
                 notes: $('psychNotes').value,
             });
-            $('psychName').value = ''; $('psychNotes').value = '';
+            $('psychName').value = ''; $('psychPurpose').value = ''; $('psychCategory').value = ''; $('psychNotes').value = '';
             await loadInstruments();
             await selectInstrument(data.instrument_id);
             feedback('Instrumen berhasil dibuat. Lengkapi section, dimensi, dan item sebelum publikasi.');
