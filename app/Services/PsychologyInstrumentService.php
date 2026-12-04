@@ -980,12 +980,13 @@ class PsychologyInstrumentService
                         $errors[] = 'Pilihan ' . $optionId . ' pada butir #' . $item['psych_item_id'] . ' belum memiliki aturan skor.';
                         continue;
                     }
-                    if (strtoupper((string) $item['item_type']) === 'MOST_LEAST') {
-                        foreach ($versionDimensionIds as $requiredDimensionId) {
-                            if (!isset($optionDimensionRows[$optionId][$requiredDimensionId])) {
-                                $errors[] = 'Butir Sesuai / Tidak Sesuai #' . $item['psych_item_id']
-                                    . ' harus memiliki aturan skor untuk setiap kombinasi pernyataan dan dimensi.';
-                            }
+                    foreach ($versionDimensionIds as $requiredDimensionId) {
+                        if (!isset($optionDimensionRows[$optionId][$requiredDimensionId])) {
+                            $errors[] = strtoupper((string) $item['item_type']) === 'MOST_LEAST'
+                                ? 'Butir Sesuai / Tidak Sesuai #' . $item['psych_item_id']
+                                    . ' harus memiliki aturan skor untuk setiap kombinasi pernyataan dan dimensi.'
+                                : 'Matriks butir #' . $item['psych_item_id']
+                                    . ' harus memiliki aturan untuk setiap kombinasi pilihan dan dimensi.';
                         }
                     }
                     $optionPoints[$optionId] = 0.0;
