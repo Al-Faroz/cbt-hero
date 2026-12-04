@@ -297,6 +297,7 @@ $routes->group(
         $routes->get('psychology/instruments', $psychology . 'index', $examFilter);
         $routes->post('psychology/kegiatan/(:num)/instruments', $psychology . 'create/$1', $examFilter);
         $routes->get('psychology/versions/(:num)', $psychology . 'detail/$1', $examFilter);
+        $routes->put('psychology/versions/(:num)/identity', $psychology . 'updateIdentity/$1', $examFilter);
         $routes->post('psychology/instruments/(:num)/versions', $psychology . 'createVersion/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/sections', $psychology . 'saveSection/$1', $examFilter);
         $routes->put('psychology/versions/(:num)/sections/(:num)', $psychology . 'updateSection/$1/$2', $examFilter);
