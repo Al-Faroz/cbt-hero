@@ -224,6 +224,7 @@ class PsychologyImportService
                             }
                             if ((string) $version['scoring_model'] === 'MATRIX') {
                                 if (!$scoreMap || !$dimensions) $errors[] = 'Model MATRIX memerlukan matriks skor dan dimensi.';
+                                if (!$dimensionMap) $errors[] = 'Butir MATRIX wajib dialokasikan ke dimensi pengukuran.';
                                 $matrixTuples = []; $matrixRules = []; $dimensionScaleMaxima = [];
                                 foreach ($scoreMap as $score) {
                                     $scoreKey = is_array($score) ? mb_strtolower((string) ($score['option_key'] ?? ''), 'UTF-8') : '';
@@ -264,10 +265,12 @@ class PsychologyImportService
                                         $optionTotals[$optionKey] = (float) ($optionTotals[$optionKey] ?? 0) + $points;
                                     }
                                 }
-                                if ($itemType === 'MOST_LEAST') {
-                                    foreach (array_keys($optionKeys) as $key) foreach ($dimensions as $dimensionId) {
-                                        if (!isset($matrixTuples[$key . ':' . $dimensionId]))
-                                            $errors[] = 'Butir Sesuai / Tidak Sesuai harus memiliki aturan skor untuk setiap kombinasi pernyataan dan dimensi.';
+                                // MATRIX V1 is a complete option × dimension grid for every objective item.
+                                foreach (array_keys($optionKeys) as $key) foreach ($dimensions as $dimensionId) {
+                                    if (!isset($matrixTuples[$key . ':' . $dimensionId])) {
+                                        $errors[] = $itemType === 'MOST_LEAST'
+                                            ? 'Butir Sesuai / Tidak Sesuai harus memiliki aturan skor untuk setiap kombinasi pernyataan dan dimensi.'
+                                            : 'Matriks harus memiliki aturan untuk setiap kombinasi pilihan dan dimensi.';
                                     }
                                 }
                                 if ($itemType === 'MOST_LEAST') {
@@ -315,6 +318,10 @@ class PsychologyImportService
                     }
                     if ($dimensionMap && abs($dimensionSum - 100.0) > 0.001)
                         $errors[] = 'Total bobot alokasi dimensi harus tepat 100%.';
+                    if ($dimensionMap && count($dimensionMap) !== count($dimensionSeen))
+                        $errors[] = 'Setiap alokasi dimensi harus menunjuk tepat satu dimensi yang terdaftar.';
+                    if ($itemType === 'TEXT' && (string) $version['scoring_model'] === 'MANUAL' && !$dimensionMap)
+                        $errors[] = 'Butir Isian pada model MANUAL wajib memiliki alokasi dimensi.';
                     $existing = $db->table('psych_item')->where('psych_instrument_id', (int) $version['psych_instrument_id'])
                         ->where('stable_key', $stableKey)->countAllResults();
                     if ($existing > 0) $errors[] = 'Kode Butir sudah digunakan pada instrumen ini.';
