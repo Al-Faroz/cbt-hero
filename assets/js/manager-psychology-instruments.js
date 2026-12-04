@@ -64,6 +64,74 @@
         const node = $('psychItemTypeHelp');
         if (node) node.textContent = help[$('psychItemType').value] || 'Pilih format butir sesuai cara peserta memberikan respons.';
     };
+    const wizardSteps = {
+        1: {label:'Bagian', hint:'Tentukan bagian, cara menjawab, petunjuk, dan jumlah butir yang direncanakan.', target:'psychWizardSections'},
+        2: {label:'Dimensi', hint:'Daftarkan dimensi pengukuran yang akan digunakan untuk memetakan skor.', target:'psychWizardDimensions'},
+        3: {label:'Penskoran', hint:'Periksa model MATRIX/MANUAL pada identitas instrumen dan atur normalisasi bila diperlukan.', target:'psychWizardScoring'},
+        4: {label:'Ringkasan', hint:'Periksa kelengkapan struktur sebelum melanjutkan ke penyusunan butir.', target:null},
+    };
+    let activeWizardStep = 1;
+    const renderWizardSummary = () => {
+        const host = $('psychWizardSummary');
+        if (!host) return;
+        host.replaceChildren();
+        const detail = state.detail || {};
+        const sections = detail.sections || [];
+        const dimensions = detail.dimensions || [];
+        const totalPlanned = sections.reduce((sum, section) => {
+            let meta = {};
+            try { meta = JSON.parse(section.metadata_json || '{}'); } catch (_) {}
+            return sum + Math.max(1, Math.min(200, Number(meta.planned_item_count || 5)));
+        }, 0);
+        const totalItems = sections.reduce((sum, section) => sum + (section.items || []).length, 0);
+        const checks = [
+            {label:'Identitas instrumen', ok:Boolean(detail.identity?.category && detail.identity?.purpose)},
+            {label:'Minimal satu bagian', ok:sections.length > 0},
+            {label:'Minimal satu dimensi', ok:dimensions.length > 0},
+            {label:'Rencana butir maksimal 200', ok:totalPlanned <= 200},
+            {label:'Model penskoran tersedia', ok:['MATRIX','MANUAL'].includes(detail.scoring_model)},
+        ];
+        const table=document.createElement('div'); table.className='table-responsive';
+        const rows=document.createElement('table'); rows.className='table table-sm align-middle mb-2';
+        const body=document.createElement('tbody');
+        const addRow=(label,value)=>{const tr=document.createElement('tr');const th=document.createElement('th');th.textContent=label;const td=document.createElement('td');td.textContent=value;tr.append(th,td);body.append(tr);};
+        addRow('Instrumen',detail.instrument_name || state.instrument?.nama || '—');
+        const categories={KEPRIBADIAN:'Kepribadian',MINAT:'Minat',SIKAP:'Sikap',MOTIVASI:'Motivasi',GAYA_KEBIASAAN_BELAJAR:'Gaya dan Kebiasaan Belajar'};
+        addRow('Kategori',categories[detail.identity?.category] || 'Belum diatur');
+        addRow('Tujuan',detail.identity?.purpose || 'Belum diisi');
+        addRow('Bagian',String(sections.length));
+        addRow('Dimensi',String(dimensions.length));
+        addRow('Rencana butir',String(totalPlanned) + ' (sudah dibuat: ' + totalItems + ')');
+        addRow('Model penskoran',detail.scoring_model === 'MANUAL' ? 'Manual' : detail.scoring_model === 'MATRIX' ? 'Matriks' : 'Belum diatur');
+        table.append(rows);rows.append(body);host.append(table);
+        sections.forEach(section=>{
+            const meta=(()=>{try{return JSON.parse(section.metadata_json||'{}')}catch(_){return {}}})();
+            const p=document.createElement('p');p.className='small mb-1';
+            p.textContent=section.name+' · '+sectionTypeLabel(section.section_type)+' · rencana '+(meta.planned_item_count||5)+' butir · '+(section.items||[]).length+' sudah dibuat';
+            host.append(p);
+        });
+        checks.forEach(check=>{const p=document.createElement('p');p.className='small mb-1 '+(check.ok?'text-success':'text-danger');p.textContent=(check.ok?'✓ ':'• ')+check.label;host.append(p);});
+        const ready=checks.every(x=>x.ok);
+        const note=document.createElement('div');note.className='alert '+(ready?'alert-success':'alert-warning')+' py-2 mt-2 mb-0 small';
+        note.textContent=ready?'Struktur dasar siap. Lanjutkan penyusunan butir melalui Editor Manual atau Template Word.':'Lengkapi hal yang belum terpenuhi pada tahap terkait sebelum membuat template atau melanjutkan preflight.';
+        host.append(note);
+    };
+    const setWizardStep = step => {
+        activeWizardStep=Math.max(1,Math.min(4,Number(step)||1));
+        const isSummary=activeWizardStep===4;
+        ['psychWizardSections','psychWizardDimensions','psychWizardScoring'].forEach((id,index)=>{
+            const node=$(id); if(node) node.hidden=!isSummary && index+1!==activeWizardStep;
+        });
+        const summary=$('psychWizardSummary'); if(summary) summary.classList.toggle('d-none',!isSummary);
+        const hint=$('psychWizardHint'); if(hint) hint.textContent=wizardSteps[activeWizardStep].hint;
+        $('psychWizardProgress').textContent='Tahap '+activeWizardStep+' dari 4 · '+wizardSteps[activeWizardStep].label;
+        document.querySelectorAll('[data-psych-wizard]').forEach(button=>{
+            const active=Number(button.dataset.psychWizard)===activeWizardStep;
+            button.classList.toggle('btn-primary',active);button.classList.toggle('btn-outline-primary',!active);
+            button.setAttribute('aria-current',active?'step':'false');
+        });
+        if(isSummary) renderWizardSummary();
+    };
     const updateWordTemplateLink = () => {
         const link = $('psychWordTemplateLink');
         if (!link) return;
@@ -325,6 +393,7 @@
             + (detail.locked_at ? ' · Terkunci sejak ' + detail.locked_at : '');
         renderDetail();
         toggleEditor();
+        renderWizardSummary();
         await loadImportJobs(Number(id));
     };
 
@@ -652,7 +721,7 @@
                 sort_order: Number($('psychSectionOrder').value), instructions_html: $('psychSectionInstructions').value,
                 is_required: true,
             });
-            await selectVersion(versionId); $('psychSectionForm').reset();
+            await selectVersion(versionId); setWizardStep(1); $('psychSectionForm').reset();
             $('psychSectionOrder').value = '1'; $('psychSectionPlannedCount').value = '5'; $('psychResponseMode').value = 'SINGLE_CHOICE';
             feedback('Bagian instrumen ditambahkan.');
         } catch (error) { feedback(error.message, true); }
@@ -666,7 +735,7 @@
                 code: $('psychDimensionCode').value.trim(), name: $('psychDimensionName').value.trim(),
                 description: $('psychDimensionDescription').value, sort_order: Number($('psychDimensionOrder').value),
             });
-            await selectVersion(versionId); $('psychDimensionForm').reset(); $('psychDimensionOrder').value = '1';
+            await selectVersion(versionId); setWizardStep(2); $('psychDimensionForm').reset(); $('psychDimensionOrder').value = '1';
             feedback('Dimensi ditambahkan.');
         } catch (error) { feedback(error.message, true); }
     });
