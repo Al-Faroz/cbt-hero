@@ -505,11 +505,6 @@ class PsychologyImportService
                 $mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
             } else {
                 $xmlText = static fn(string $value): string => htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-                $headers = [
-                    'Kode Bagian', 'Kode Butir', 'Format Butir', 'Urutan', 'Skor Maksimum',
-                    'Pernyataan / Pertanyaan', 'Pilihan Respons', 'Matriks Skor per Dimensi',
-                    'Alokasi Dimensi', 'Pembalikan Skor',
-                ];
                 $fieldWidths = [3200, 12000];
                 $grid = '<w:gridCol w:w="' . $fieldWidths[0] . '"/><w:gridCol w:w="' . $fieldWidths[1] . '"/>';
                 $blockTables = '';
