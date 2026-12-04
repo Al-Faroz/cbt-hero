@@ -64,19 +64,6 @@
         const node = $('psychItemTypeHelp');
         if (node) node.textContent = help[$('psychItemType').value] || 'Pilih format butir sesuai cara peserta memberikan respons.';
     };
-    const updateItemTypeHelp = () => {
-        const help = {
-            SINGLE_CHOICE: 'Peserta memilih satu jawaban dari pilihan yang tersedia.',
-            MULTIPLE_CHOICE: 'Peserta dapat memilih lebih dari satu jawaban.',
-            LIKERT: 'Gunakan pilihan respons bertingkat sesuai skala instrumen, misalnya Sangat Tidak Sesuai sampai Sangat Sesuai.',
-            FORCED_CHOICE: 'Format V1: peserta memilih satu pernyataan dari beberapa pilihan; bukan pemeringkatan pasangan.',
-            SELECT_ONE: 'Peserta memilih tepat satu pilihan jawaban.',
-            MOST_LEAST: 'Peserta memilih satu pernyataan dengan tombol Sesuai dan satu dengan tombol Tidak Sesuai. Pernyataan yang sama tidak boleh dipilih dua kali.',
-            TEXT: 'Peserta mengisi jawaban dalam bentuk teks.',
-        };
-        const node = $('psychItemTypeHelp');
-        if (node) node.textContent = help[$('psychItemType').value] || 'Pilih format butir sesuai cara peserta memberikan respons.';
-    };
     const currentKegiatanId = () => Number($('psychKegiatan').value || 0);
     const selectedItemSectionType = () => {
         const section = (state.detail?.sections || []).find(item => Number(item.id) === Number($('psychItemSection').value));
@@ -395,7 +382,7 @@
             ...dims.map(item => new Option(item.code + ' · ' + item.name, item.id)));
         const sections = detail.sections || [];
         $('psychItemSection').replaceChildren(new Option('Pilih Bagian', ''),
-            ...sections.map(item => new Option(item.name + ' · ' + item.section_type, item.id)));
+            ...sections.map(item => new Option(item.name + ' · ' + sectionTypeLabel(item.section_type), item.id)));
         const wrapper = document.createElement('div');
         for (const section of sections) {
             const card = document.createElement('div');
@@ -459,13 +446,13 @@
                     $('psychItemDimensionMap').value = JSON.stringify((item.dimension_map || []).map(row => ({dimension_id:Number(row.psych_dimension_id),weight_percent:Number(row.weight_percent)})));
                     syncOptionEditor(); syncDimensionMapEditor();
                     $('psychItemForm').scrollIntoView({behavior:'smooth',block:'start'});
-                    feedback('Konten butir dimuat. Gunakan stable key yang sama untuk membuat revisi pada item ini.');
+                    updateItemTypeHelp();\n                    feedback('Konten butir dimuat. Gunakan Kode Butir yang sama untuk membuat revisi.');
                 });
                 li.append(edit); list.append(li);
             }
             card.append(title, sub, list); wrapper.append(card);
         }
-        if (!sections.length) wrapper.textContent = 'Belum ada section.';
+        if (!sections.length) wrapper.textContent = 'Belum ada bagian instrumen.';
         const dimensionLine = document.createElement('div');
         dimensionLine.className = 'small text-secondary mt-3';
         dimensionLine.textContent = 'Dimensi (gunakan ID ini pada matriks/alokasi): ' + dims.map(item => '#' + item.id + ' ' + item.code + ' — ' + item.name).join(', ');
@@ -604,7 +591,7 @@
             });
             await selectVersion(versionId); $('psychSectionForm').reset();
             $('psychSectionOrder').value = '1'; $('psychResponseMode').value = 'SINGLE_CHOICE';
-            feedback('Section ditambahkan.');
+            feedback('Bagian instrumen ditambahkan.');
         } catch (error) { feedback(error.message, true); }
     });
 
