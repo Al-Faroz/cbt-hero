@@ -35,9 +35,9 @@ class PsychologyImportService
 
         $name = $file?->getClientName() ?? '';
         $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-        if ($file === null || !$file->isValid() || !in_array($extension, ['xlsx', 'docx'], true)
+        if ($file === null || !$file->isValid() || $extension !== 'docx'
             || $file->getSize() < 100 || $file->getSize() > self::MAX_FILE) {
-            return $this->error(422, 'VALIDATION_FAILED', 'Pilih file XLSX/DOCX valid dengan ukuran maksimal 5 MB.');
+            return $this->error(422, 'VALIDATION_FAILED', 'Pilih file Template Word (.docx) yang valid dengan ukuran maksimal 5 MB.');
         }
 
         try {
@@ -444,13 +444,13 @@ class PsychologyImportService
 
     public function template(string $format, ?int $versionId = null): array
     {
-        if (!in_array($format, ['xlsx', 'docx'], true))
+        if ($format !== 'docx')
             return $this->error(404, 'NOT_FOUND', 'Format template tidak didukung.');
         if (!class_exists(ZipArchive::class)) return $this->error(503, 'DEPENDENCY_MISSING', 'Ekstensi PHP zip diperlukan.');
         $templateVersion = null;
         $templateSections = [];
         $templateDimensions = [];
-        if ($format === 'docx' && $versionId !== null) {
+        if ($versionId !== null) {
             $db = Database::connect();
             $templateVersion = $db->table('psych_instrument_version')
                 ->select('id, version_label, status, locked_at, scoring_model, config_json')
@@ -485,36 +485,7 @@ class PsychologyImportService
         try {
             if ($zip->open($path, ZipArchive::OVERWRITE) !== true)
                 throw new RuntimeException('Arsip template tidak dapat dibuat.');
-            if ($format === 'xlsx') {
-                $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-                    . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-                    . '<Default Extension="xml" ContentType="application/xml"/>'
-                    . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-                    . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-                    . '</Types>');
-                $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                    . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
-                    . '</Relationships>');
-                $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-                    . '<sheets><sheet name="ITEMS" sheetId="1" r:id="rId1"/></sheets></workbook>');
-                $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                    . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-                    . '</Relationships>');
-                $cells = '';
-                foreach (self::HEADERS as $index => $header) {
-                    $column = chr(65 + $index);
-                    $cells .= '<c r="' . $column . '1" t="inlineStr"><is><t>' . htmlspecialchars($header, ENT_XML1) . '</t></is></c>';
-                }
-                $zip->addFromString('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">'
-                    . $cells . '</row></sheetData></worksheet>');
-                $filename = 'template_import_instrumen_psikologi.xlsx';
-                $mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-            } else {
+            { 
                 $xmlText = static fn(string $value): string => htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
                 $fieldWidths = [3200, 12000];
                 $grid = '<w:gridCol w:w="' . $fieldWidths[0] . '"/><w:gridCol w:w="' . $fieldWidths[1] . '"/>';
@@ -673,8 +644,8 @@ class PsychologyImportService
                         throw new RuntimeException('Relasi eksternal Office tidak didukung.');
                 }
             }
-            if ($extension === 'docx') return $this->parseDocx($zip);
-            return $this->parseXlsx($zip);
+            if ($extension !== 'docx') throw new RuntimeException('Impor Psikologi V1 hanya menerima dokumen Word (.docx).');
+            return $this->parseDocx($zip);
         } finally { $zip->close(); }
     }
 
