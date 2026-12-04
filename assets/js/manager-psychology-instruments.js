@@ -42,6 +42,28 @@
         MOST_LEAST: 'Sesuai / Tidak Sesuai',
         TEXT: 'Isian',
     })[String(value || '').trim().toUpperCase()] || String(value || '—');
+    const sectionTypeLabel = value => ({
+        OBJECTIVE: 'Pilihan Respons',
+        WRITTEN: 'Isian / Uraian',
+    })[String(value || '').trim().toUpperCase()] || String(value || '—');
+    const responseModeLabel = value => ({
+        SINGLE_CHOICE: 'Pilih satu',
+        MULTIPLE_CHOICE: 'Pilih lebih dari satu',
+        TEXT: 'Isian teks',
+    })[String(value || '').trim().toUpperCase()] || String(value || '—');
+    const updateItemTypeHelp = () => {
+        const help = {
+            SINGLE_CHOICE: 'Peserta memilih satu jawaban dari pilihan yang tersedia.',
+            MULTIPLE_CHOICE: 'Peserta dapat memilih lebih dari satu jawaban.',
+            LIKERT: 'Gunakan pilihan respons bertingkat sesuai skala instrumen, misalnya Sangat Tidak Sesuai sampai Sangat Sesuai.',
+            FORCED_CHOICE: 'Format V1: peserta memilih satu pernyataan dari beberapa pilihan; bukan pemeringkatan pasangan.',
+            SELECT_ONE: 'Peserta memilih tepat satu pilihan jawaban.',
+            MOST_LEAST: 'Peserta memilih satu pernyataan dengan tombol Sesuai dan satu dengan tombol Tidak Sesuai. Pernyataan yang sama tidak boleh dipilih dua kali.',
+            TEXT: 'Peserta mengisi jawaban dalam bentuk teks.',
+        };
+        const node = $('psychItemTypeHelp');
+        if (node) node.textContent = help[$('psychItemType').value] || 'Pilih format butir sesuai cara peserta memberikan respons.';
+    };
     const updateItemTypeHelp = () => {
         const help = {
             SINGLE_CHOICE: 'Peserta memilih satu jawaban dari pilihan yang tersedia.',
@@ -380,7 +402,7 @@
             card.className = 'border rounded p-3 mb-2';
             const title = document.createElement('div');
             title.className = 'fw-semibold';
-            title.textContent = section.sort_order + '. ' + section.name + ' · ' + section.section_type + ' · ' + section.response_mode;
+            title.textContent = section.sort_order + '. ' + section.name + ' · ' + sectionTypeLabel(section.section_type) + ' · ' + responseModeLabel(section.response_mode);
             const sub = document.createElement('div');
             sub.className = 'small text-secondary';
             sub.textContent = (section.items || []).length + ' item';
@@ -756,6 +778,8 @@
         } catch (error) { feedback(error.message, true); }
     });
 
+    $('psychItemType').addEventListener('change', updateItemTypeHelp);
+    updateItemTypeHelp();
     $('psychItemType').addEventListener('change', updateItemTypeHelp);
     updateItemTypeHelp();
     syncOptionEditor();
