@@ -606,24 +606,48 @@ class PsychologyImportService
         $tables = $xp->query('//*[local-name()="body"]/*[local-name()="tbl"]');
         if ($tables->length < 1) throw new RuntimeException('Blok butir Word tidak ditemukan.');
         if ($tables->length > self::MAX_ROWS) throw new RuntimeException('Maksimal 200 blok butir per file.');
+
+        $cellText = static function ($tc) use ($xp): string {
+            $paragraphs = [];
+            foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
+                $line = '';
+                foreach ($xp->query('.//*[local-name()="t"] | .//*[local-name()="br"]', $paragraph) as $part) {
+                    if ($part->localName === 'br') $line .= "\n";
+                    else $line .= $part->textContent;
+                }
+                $paragraphs[] = $line;
+            }
+            return trim(implode("\n", $paragraphs));
+        };
+
+        // Keep accepting the earlier technical Word template while new downloads use per-item blocks.
+        if ($tables->length === 1) {
+            $legacyTable = $tables->item(0);
+            $firstRow = $xp->query('./*[local-name()="tr"][1]', $legacyTable)->item(0);
+            $legacyHeader = [];
+            if ($firstRow !== null) {
+                foreach ($xp->query('./*[local-name()="tc"]', $firstRow) as $tc) $legacyHeader[] = $cellText($tc);
+            }
+            $normalizedHeader = array_map(static fn($value) => mb_strtolower(trim($value), 'UTF-8'), $legacyHeader);
+            if ($normalizedHeader === self::HEADERS) {
+                $rows = [];
+                foreach ($xp->query('./*[local-name()="tr"]', $legacyTable) as $tr) {
+                    $cells = [];
+                    foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) $cells[] = $cellText($tc);
+                    $rows[] = $cells;
+                    if (count($rows) > self::MAX_ROWS + 1) throw new RuntimeException('Maksimal 200 item per file.');
+                }
+                return $this->rowsToPayload($rows, true);
+            }
+        }
+
         $fieldIndex = array_flip(self::WORD_HEADERS);
         $rows = [self::WORD_HEADERS];
         foreach ($tables as $table) {
             $values = array_fill(0, count(self::WORD_HEADERS), '');
             foreach ($xp->query('./*[local-name()="tr"]', $table) as $tr) {
                 $cells = [];
-                foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) {
-                    $paragraphs = [];
-                    foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
-                        $line = '';
-                        foreach ($xp->query('.//*[local-name()="t"] | .//*[local-name()="br"]', $paragraph) as $part) {
-                            if ($part->localName === 'br') $line .= "\n";
-                            else $line .= $part->textContent;
-                        }
-                        $paragraphs[] = $line;
-                    }
-                    $cells[] = trim(implode("\n", $paragraphs));
-                }
+                foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) $cells[] = $cellText($tc);
                 if (count($cells) < 2) continue;
                 $label = mb_strtolower(trim($cells[0]), 'UTF-8');
                 if (isset($fieldIndex[$label])) $values[$fieldIndex[$label]] = trim($cells[1]);
