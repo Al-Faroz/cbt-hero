@@ -77,3 +77,25 @@ Kedua domain mengambil identitas dari snapshot Attempt (nomor peserta, nama, rom
 Secara statis, kontrak pemisahan laporan Akademik dan Psikologi sudah konsisten setelah hardening query opsi dan query dasar hasil Akademik. Tidak ditemukan jalur ekspor Akademik yang sengaja menggabungkan skor atau norma Psikologi. Pengujian runtime dan pemeriksaan file hasil ekspor masih menjadi prasyarat sebelum audit ini dinyatakan PASS operasional.
 
 Tidak ada migrasi SQL baru pada audit ini.
+
+
+## Follow-up — pertahanan status Attempt pada laporan resmi
+
+Pemeriksaan lanjutan setelah audit pointer menemukan bahwa laporan Akademik (Hasil Ujian dan Rekap Nilai) sudah membatasi domain ke non-Psikologi, tetapi belum mensyaratkan Attempt berstatus FINISHED ketika membaca official pointer.
+
+Perbaikan:
+- Commit `ddd943a`: hasil Psikologi, detail snapshot, dan ekspor CSV mensyaratkan Attempt FINISHED.
+- Commit `767d69f`: Hasil Ujian Akademik mensyaratkan Attempt FINISHED pada base query yang dipakai daftar, detail, dan ekspor.
+- Commit `81925ac`: Rekap Nilai Akademik hanya mengambil Attempt FINISHED.
+
+Dampak:
+- Attempt SUPERSEDED tidak dapat tampil sebagai hasil resmi meskipun pointer stale masih ada.
+- Snapshot lama tetap dipertahankan sebagai histori; filter ini tidak menghapus data.
+- Live Scoring tetap memiliki lifecycle tersendiri untuk menampilkan peserta ACTIVE/FINISHED dan tetap hanya menerima Jadwal Akademik.
+
+Status:
+- [x] Hasil Psikologi list/detail/CSV mengharuskan FINISHED.
+- [x] Hasil Ujian Akademik list/detail/export mengharuskan FINISHED.
+- [x] Rekap Nilai Akademik mengharuskan FINISHED.
+- [ ] Lint lokal tiga service yang berubah.
+- [ ] Uji fixture pointer stale pada Attempt SUPERSEDED untuk jalur laporan Akademik dan Psikologi.
