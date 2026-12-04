@@ -452,6 +452,13 @@ class PsychologyInstrumentService
                 $db->transRollback();
                 return $this->error(422, 'ITEM_CONTRACT_INVALID', $itemContractError);
             }
+            $scoringError = $this->scoringMatrixPayloadError(
+                $db, $versionId, $version, $section, $itemType, $reverse, $options, $scoreMap, $dimensionMap, $maxPoint
+            );
+            if ($scoringError !== null) {
+                $db->transRollback();
+                return $this->error(422, 'SCORING_MATRIX_INVALID', $scoringError);
+            }
             $optionKeys = [];
             foreach ($options as $option) {
                 if (!is_array($option)) {
@@ -582,6 +589,13 @@ class PsychologyInstrumentService
             if ($itemContractError !== null) {
                 $db->transRollback();
                 return $this->error(422, 'ITEM_CONTRACT_INVALID', $itemContractError);
+            }
+            $scoringError = $this->scoringMatrixPayloadError(
+                $db, $versionId, $version, $section, $itemType, $reverse, $options, $scoreMap, $dimensionMap, $maxPoint
+            );
+            if ($scoringError !== null) {
+                $db->transRollback();
+                return $this->error(422, 'SCORING_MATRIX_INVALID', $scoringError);
             }
             $optionKeys = [];
             foreach ($options as $option) {
@@ -1141,6 +1155,126 @@ class PsychologyInstrumentService
     private function versionForUpdate($db, int $id): ?array
     {
         return $id > 0 ? ($db->query('SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE', [$id])->getRowArray() ?: null) : null;
+    }
+
+    /**
+     * Validate the scoring payload before either Manual Editor write path persists it.
+     * This mirrors the immutable version preflight and PsychologyScoringService contract.
+     */
+    private function scoringMatrixPayloadError(
+        $db,
+        int $versionId,
+        array $version,
+        array $section,
+        string $itemType,
+        bool $reverse,
+        array $options,
+        array $scoreMap,
+        array $dimensionMap,
+        float $maxPoint
+    ): ?string {
+        $model = strtoupper((string) ($version['scoring_model'] ?? ''));
+        if ($model === 'MANUAL') {
+            if ($scoreMap) return 'Model penskoran Manual tidak menggunakan matriks skor pilihan.';
+            return null;
+        }
+        if ($model !== 'MATRIX' || $section['section_type'] !== 'OBJECTIVE') {
+            return 'Kombinasi model penskoran dan bagian instrumen tidak didukung.';
+        }
+        if ($dimensionMap) {
+            return 'Model Matriks mengambil dimensi dari tabel skor pilihan, bukan alokasi dimensi terpisah.';
+        }
+        if (!$options) return 'Matriks skor memerlukan pilihan respons.';
+        if ($itemType === 'MOST_LEAST' && $reverse) {
+            return 'Butir Sesuai / Tidak Sesuai tidak mendukung pembalikan skor.';
+        }
+        if ($reverse && $section['response_mode'] !== 'SINGLE_CHOICE') {
+            return 'Pembalikan skor butir hanya didukung pada cara menjawab Pilih Satu.';
+        }
+
+        $dimensionRows = $db->table('psych_version_dimension')
+            ->select('psych_dimension_id')
+            ->where('psych_instrument_version_id', $versionId)->get()->getResultArray();
+        $dimensionIds = array_values(array_unique(array_map(
+            static fn(array $row): int => (int) $row['psych_dimension_id'], $dimensionRows
+        )));
+        if (!$dimensionIds) return 'Model Matriks memerlukan minimal satu dimensi.';
+        $optionKeys = [];
+        foreach ($options as $option) {
+            if (!is_array($option)) return 'Format pilihan respons tidak valid.';
+            $key = trim($this->scalar($option['option_key'] ?? ''));
+            if ($key === '' || isset($optionKeys[$key])) return 'Kode pilihan respons wajib unik.';
+            $optionKeys[$key] = true;
+        }
+
+        $matrix = [];
+        $dimensionScaleMaxima = [];
+        $hasReverseRole = false;
+        foreach ($scoreMap as $row) {
+            if (!is_array($row)) return 'Format baris matriks skor tidak valid.';
+            $key = trim($this->scalar($row['option_key'] ?? ''));
+            $dimensionId = $this->positive($row['dimension_id'] ?? null);
+            $points = $row['points'] ?? null;
+            $role = strtoupper(trim($this->scalar($row['response_role'] ?? 'SELECT')));
+            if (!isset($optionKeys[$key]) || !in_array($dimensionId, $dimensionIds, true)
+                || !is_numeric($points) || !is_finite((float) $points) || (float) $points < 0
+                || !in_array($role, ['SELECT', 'REVERSE', 'IGNORE'], true)) {
+                return 'Matriks memuat pilihan, dimensi, peran, atau nilai skor yang tidak valid.';
+            }
+            if ($itemType === 'MOST_LEAST' && $role === 'REVERSE') {
+                return 'Butir Sesuai / Tidak Sesuai hanya menggunakan peran skor Pilih atau Abaikan.';
+            }
+            if ($role === 'REVERSE') $hasReverseRole = true;
+            $tuple = $key . ':' . $dimensionId;
+            if (isset($matrix[$tuple])) return 'Matriks memiliki aturan ganda untuk pilihan dan dimensi yang sama.';
+            $matrix[$tuple] = ['points' => (float) $points, 'role' => $role];
+            if ($role === 'SELECT') {
+                $dimensionScaleMaxima[$dimensionId] = max(
+                    (float) ($dimensionScaleMaxima[$dimensionId] ?? 0), (float) $points
+                );
+            }
+        }
+        if ($reverse && $hasReverseRole) {
+            return 'Pembalikan skor tingkat butir dan tingkat pilihan tidak boleh digunakan bersamaan.';
+        }
+        if ($hasReverseRole && $section['response_mode'] !== 'SINGLE_CHOICE') {
+            return 'Peran skor Dibalik hanya didukung pada cara menjawab Pilih Satu.';
+        }
+
+        $optionScores = [];
+        foreach (array_keys($optionKeys) as $key) {
+            $optionScores[$key] = 0.0;
+            foreach ($dimensionIds as $dimensionId) {
+                $tuple = $key . ':' . $dimensionId;
+                if (!isset($matrix[$tuple])) {
+                    return 'Matriks harus lengkap untuk setiap kombinasi pilihan respons dan dimensi.';
+                }
+                $rule = $matrix[$tuple];
+                if ($rule['role'] === 'IGNORE') continue;
+                $points = (float) $rule['points'];
+                if ($rule['role'] === 'REVERSE') {
+                    $points = max(0.0, (float) ($dimensionScaleMaxima[$dimensionId] ?? 0) - $points);
+                }
+                $optionScores[$key] += $points;
+            }
+        }
+
+        if ($itemType === 'MOST_LEAST') {
+            $theoreticalMaximum = 2 * array_sum(array_values($dimensionScaleMaxima));
+        } elseif ($section['response_mode'] === 'SINGLE_CHOICE') {
+            $possible = array_values($optionScores);
+            $theoreticalMaximum = $reverse
+                ? max(0.0, array_sum($dimensionScaleMaxima) - min($possible))
+                : max([0.0, ...$possible]);
+        } else {
+            $theoreticalMaximum = array_sum(array_map(
+                static fn(float $score): float => max(0.0, $score), array_values($optionScores)
+            ));
+        }
+        if (abs($theoreticalMaximum - $maxPoint) > 0.0001) {
+            return 'Skor Maksimum harus sama dengan skor maksimum teoretis matriks (' . $theoreticalMaximum . ').';
+        }
+        return null;
     }
 
     /**
