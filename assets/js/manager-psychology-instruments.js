@@ -64,6 +64,22 @@
         const node = $('psychItemTypeHelp');
         if (node) node.textContent = help[$('psychItemType').value] || 'Pilih format butir sesuai cara peserta memberikan respons.';
     };
+    const updateWordTemplateLink = () => {
+        const link = $('psychWordTemplateLink');
+        if (!link) return;
+        const available = Boolean(state.version && state.version.status === 'DRAFT' && !state.detail?.locked_at);
+        if (available) {
+            link.href = base + '/versions/' + encodeURIComponent(state.version.id) + '/import-template/docx';
+            link.classList.remove('disabled');
+            link.setAttribute('aria-disabled', 'false');
+            link.textContent = 'Template Word';
+        } else {
+            link.href = '#';
+            link.classList.add('disabled');
+            link.setAttribute('aria-disabled', 'true');
+            link.textContent = 'Template Word (pilih versi DRAFT)';
+        }
+    };
     const currentKegiatanId = () => Number($('psychKegiatan').value || 0);
     const selectedItemSectionType = () => {
         const section = (state.detail?.sections || []).find(item => Number(item.id) === Number($('psychItemSection').value));
@@ -131,6 +147,7 @@
             $(id).disabled = !state.instrument || (id !== 'psychNewVersion' && !state.version);
         $('psychVersion').disabled = !state.instrument;
         $('psychImportUpload').disabled = !enabled;
+        updateWordTemplateLink();
     };
 
     const renderImportJob = data => {
