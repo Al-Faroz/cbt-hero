@@ -187,10 +187,10 @@
                         </div>
                     </section>
                 </div>
-                <div class="col-12">
+                <div class="col-12" id="psychWizardManualEditor">
                     <section class="manager-section-card">
                         <div class="card-body">
-                            <h2 class="fs-6 mb-3">Butir Instrumen Baru</h2>
+                            <h2 class="fs-6 mb-3">Editor Manual — Penyusunan Butir</h2>
                             <form id="psychItemForm">
                                 <div class="row g-2">
                                     <div class="col-md-3">
