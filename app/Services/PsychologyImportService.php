@@ -771,7 +771,7 @@ class PsychologyImportService
             }
             $optionKey = strtoupper($match[1]);
             foreach (preg_split('/\s*;\s*/u', trim($match[2])) ?: [] as $assignment) {
-                if (!preg_match('/^([A-Za-z0-9._-]{1,64})\s*=\s*(IGNORE|REVERSE\s*\(\s*[0-9]+(?:\.[0-9]+)?\s*\)|[0-9]+(?:\.[0-9]+)?)$/iu', trim($assignment), $rule)) {
+                if (!preg_match('/^([A-Za-z0-9._-]{1,64})\s*=\s*(IGNORE|REVERSE\s*\(\s*[0-9]+(?:[.,][0-9]+)?\s*\)|[0-9]+(?:[.,][0-9]+)?)$/iu', trim($assignment), $rule)) {
                     throw new RuntimeException('Aturan matriks skor tidak dikenali: ' . $assignment);
                 }
                 $code = strtoupper($rule[1]);
@@ -794,7 +794,7 @@ class PsychologyImportService
         foreach (preg_split('/[;\r\n]+/u', trim($source)) ?: [] as $assignment) {
             $assignment = trim($assignment);
             if ($assignment === '') continue;
-            if (!preg_match('/^([A-Za-z0-9._-]{1,64})\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*%?$/u', $assignment, $match)) {
+            if (!preg_match('/^([A-Za-z0-9._-]{1,64})\s*=\s*([0-9]+(?:[.,][0-9]+)?)\s*%?$/u', $assignment, $match)) {
                 throw new RuntimeException('Alokasi dimensi harus memakai format: KODE_DIMENSI=100%.');
             }
             $result[] = ['dimension_code' => strtoupper($match[1]), 'weight_percent' => (float) str_replace(',', '.', $match[2])];
