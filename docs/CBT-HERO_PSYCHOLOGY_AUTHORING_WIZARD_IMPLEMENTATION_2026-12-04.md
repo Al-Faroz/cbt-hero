@@ -97,3 +97,26 @@ Pemeriksaan source yang dilakukan belum merupakan runtime test atau acceptance t
 5. Lanjutkan parity Manual Editor, preflight, dan acceptance sesuai dokumen redesign.
 
 **Prinsip:** jangan mengubah scoring engine, Answer Sync, Attempt, Preparation, result snapshot, official result pointer, atau aturan finalisasi sebagai bagian dari pekerjaan UI wizard ini.
+
+## Lanjutan Batch 5O — dua pekerjaan berikutnya
+
+### Identitas versi DRAFT
+- Endpoint `PUT /manager/api/psychology/versions/{id}/identity` tersedia untuk memperbarui kategori resmi dan tujuan/kegunaan instrumen.
+- Service mengunci baris versi saat transaksi, hanya menerima status `DRAFT` dengan `locked_at IS NULL`, mempertahankan konfigurasi lain di `config_json`, dan mencatat audit.
+- Ringkasan wizard menampilkan form edit identitas selama versi masih dapat diedit.
+
+### Ringkasan dan perbaikan terarah
+- Setiap pemeriksaan struktur yang belum terpenuhi memiliki aksi **Perbaiki**.
+- Aksi diarahkan ke tahap Bagian atau Dimensi yang tepat; identitas diarahkan ke form edit identitas.
+- Ringkasan tetap menyatakan kesiapan struktur dasar, bukan klaim bahwa seluruh instrumen sudah lolos preflight/publikasi.
+
+### Template Word dinamis
+- Blok per butir tetap mengikuti jumlah rencana pada setiap Bagian dan batas 200 butir.
+- Kode Bagian, Kode Butir, format awal berdasarkan cara menjawab Bagian, urutan, dan skor awal diisi otomatis sebagai nilai awal yang dapat diedit.
+- Konteks versi, bagian, dimensi, serta petunjuk MATRIX/MANUAL disesuaikan dengan konfigurasi versi.
+- Petunjuk MOST_LEAST menegaskan matriks diisi untuk Most; skor Least dihitung engine sebagai komplemen. Model MANUAL mengosongkan matriks.
+- Nilai matriks tidak pernah ditebak atau diisi otomatis oleh generator.
+
+### Status verifikasi
+- Perubahan sudah ditulis ke branch PR #14 dan diperiksa secara statis pada potongan sumber.
+- PHP lint, JavaScript syntax check, DOCX generation/round-trip parsing, pengujian transaksi identitas, dan acceptance UI belum dijalankan. PR tetap Draft.
