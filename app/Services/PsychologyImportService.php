@@ -547,13 +547,12 @@ class PsychologyImportService
                             . '</w:t></w:r></w:p></w:tc>'
                             . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[1] . '" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>';
                     }
-                        $blockTables .= '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/>'
-                            . '<w:tblBorders><w:top w:val="single" w:sz="6" w:color="CDD5DF"/><w:left w:val="single" w:sz="6" w:color="CDD5DF"/>'
-                            . '<w:bottom w:val="single" w:sz="6" w:color="CDD5DF"/><w:right w:val="single" w:sz="6" w:color="CDD5DF"/>'
-                            . '<w:insideH w:val="single" w:sz="4" w:color="D8DEE8"/><w:insideV w:val="single" w:sz="4" w:color="D8DEE8"/></w:tblBorders>'
-                            . '</w:tblPr><w:tblGrid>' . $grid . '</w:tblGrid>' . $blockRows . '</w:tbl>'
-                            . '<w:p><w:pPr><w:spacing w:after="120"/></w:pPr></w:p>';
-                    }
+                    $blockTables .= '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/>'
+                        . '<w:tblBorders><w:top w:val="single" w:sz="6" w:color="CDD5DF"/><w:left w:val="single" w:sz="6" w:color="CDD5DF"/>'
+                        . '<w:bottom w:val="single" w:sz="6" w:color="CDD5DF"/><w:right w:val="single" w:sz="6" w:color="CDD5DF"/>'
+                        . '<w:insideH w:val="single" w:sz="4" w:color="D8DEE8"/><w:insideV w:val="single" w:sz="4" w:color="D8DEE8"/></w:tblBorders>'
+                        . '</w:tblPr><w:tblGrid>' . $grid . '</w:tblGrid>' . $blockRows . '</w:tbl>'
+                        . '<w:p><w:pPr><w:spacing w:after="120"/></w:pPr></w:p>';
                 }
                 $instructions = [
                     ['Template Word Instrumen Psikologi', true, 30],
