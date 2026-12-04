@@ -446,7 +446,8 @@
                     $('psychItemDimensionMap').value = JSON.stringify((item.dimension_map || []).map(row => ({dimension_id:Number(row.psych_dimension_id),weight_percent:Number(row.weight_percent)})));
                     syncOptionEditor(); syncDimensionMapEditor();
                     $('psychItemForm').scrollIntoView({behavior:'smooth',block:'start'});
-                    updateItemTypeHelp();\n                    feedback('Konten butir dimuat. Gunakan Kode Butir yang sama untuk membuat revisi.');
+                    updateItemTypeHelp();
+                    feedback('Konten butir dimuat. Gunakan Kode Butir yang sama untuk membuat revisi.');
                 });
                 li.append(edit); list.append(li);
             }
