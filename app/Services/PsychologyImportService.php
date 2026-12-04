@@ -224,7 +224,6 @@ class PsychologyImportService
                             }
                             if ((string) $version['scoring_model'] === 'MATRIX') {
                                 if (!$scoreMap || !$dimensions) $errors[] = 'Model MATRIX memerlukan matriks skor dan dimensi.';
-                                if (!$dimensionMap) $errors[] = 'Butir MATRIX wajib dialokasikan ke dimensi pengukuran.';
                                 $matrixTuples = []; $matrixRules = []; $dimensionScaleMaxima = [];
                                 foreach ($scoreMap as $score) {
                                     $scoreKey = is_array($score) ? mb_strtolower((string) ($score['option_key'] ?? ''), 'UTF-8') : '';
