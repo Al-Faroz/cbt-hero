@@ -483,13 +483,53 @@ class PsychologyImportService
                 $filename = 'template_import_instrumen_psikologi.xlsx';
                 $mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
             } else {
-                $paragraphs = '';
-                foreach (self::HEADERS as $header) $paragraphs .= '<w:tc><w:tcPr/><w:p><w:r><w:t>'
-                    . htmlspecialchars($header, ENT_XML1) . '</w:t></w:r></w:p></w:tc>';
+                $xmlText = static fn(string $value): string => htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                $headers = [
+                    'Kode Bagian', 'Kode Butir', 'Format Butir', 'Urutan', 'Skor Maksimum',
+                    'Pernyataan / Pertanyaan', 'Pilihan Respons', 'Matriks Skor per Dimensi',
+                    'Alokasi Dimensi', 'Pembalikan Skor',
+                ];
+                $widths = [1100, 1100, 1400, 600, 900, 2200, 2200, 2800, 1700, 900];
+                $grid = '';
+                $headerCells = '';
+                $blankCells = '';
+                foreach ($headers as $index => $header) {
+                    $grid .= '<w:gridCol w:w="' . $widths[$index] . '"/>';
+                    $headerCells .= '<w:tc><w:tcPr><w:tcW w:w="' . $widths[$index] . '" w:type="dxa"/>'
+                        . '<w:shd w:fill="274B63"/></w:tcPr><w:p><w:r><w:rPr><w:b/><w:color w:val="FFFFFF"/></w:rPr><w:t>'
+                        . $xmlText($header) . '</w:t></w:r></w:p></w:tc>';
+                    $blankCells .= '<w:tc><w:tcPr><w:tcW w:w="' . $widths[$index] . '" w:type="dxa"/></w:tcPr><w:p/></w:tc>';
+                }
+                $instructions = [
+                    ['Template Word Instrumen Psikologi', true, 30],
+                    ['Petunjuk Pengisian', true, 22],
+                    ['1. Satu baris tabel untuk satu butir. Isi Kode Bagian sesuai kode bagian yang sudah dibuat pada versi instrumen.', false, 18],
+                    ['2. Format Butir harus ditulis persis: Pilihan Tunggal, Pilih Lebih dari Satu, Likert, Forced-Choice, Pilih Satu, Sesuai / Tidak Sesuai, atau Isian.', false, 18],
+                    ['3. Pilihan Respons: tulis satu pilihan per baris, misalnya A. Sangat Tidak Sesuai lalu B. Tidak Sesuai. Untuk butir Isian, kosongkan kolom ini.', false, 18],
+                    ['4. Matriks Skor per Dimensi: satu baris per pilihan, dengan format A | KETELITIAN=0; MOTIVASI=1. Gunakan Kode Dimensi yang sudah dibuat pada versi. Untuk pilihan yang diabaikan, tulis KODE_DIMENSI=IGNORE. Untuk pembalikan pada tingkat pilihan yang didukung, gunakan KODE_DIMENSI=REVERSE(1).', false, 18],
+                    ['5. Untuk butir MOST_LEAST (Sesuai / Tidak Sesuai), matriks harus memuat setiap kombinasi pilihan dan dimensi. Pilihan yang sama tidak boleh dipilih sebagai Sesuai dan Tidak Sesuai.', false, 18],
+                    ['6. Alokasi Dimensi bersifat opsional. Gunakan format KETELITIAN=50%; MOTIVASI=50%. Jika diisi, total bobot harus 100%.', false, 18],
+                    ['7. Pembalikan Skor diisi Ya atau Tidak. Gunakan hanya untuk format dan cara respons yang mendukung pembalikan skor.', false, 18],
+                    ['8. Jangan mengubah judul kolom. Jangan mengisi kode JSON atau HTML. Isi tabel, unggah ke CBT-HERO, periksa hasil validasi dan pratinjau, lalu lakukan commit secara eksplisit.', false, 18],
+                    ['Format Butir', true, 20],
+                ];
+                $body = '';
+                foreach ($instructions as [$text, $bold, $size]) {
+                    $body .= '<w:p><w:pPr><w:spacing w:after="100"/></w:pPr><w:r><w:rPr>'
+                        . ($bold ? '<w:b/>' : '') . '<w:color w:val="243247"/><w:sz w:val="' . $size . '"/></w:rPr><w:t xml:space="preserve">'
+                        . $xmlText($text) . '</w:t></w:r></w:p>';
+                }
+                $body .= '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/>'
+                    . '<w:tblBorders><w:top w:val="single" w:sz="6" w:color="CDD5DF"/><w:left w:val="single" w:sz="6" w:color="CDD5DF"/>'
+                    . '<w:bottom w:val="single" w:sz="6" w:color="CDD5DF"/><w:right w:val="single" w:sz="6" w:color="CDD5DF"/>'
+                    . '<w:insideH w:val="single" w:sz="4" w:color="D8DEE8"/><w:insideV w:val="single" w:sz="4" w:color="D8DEE8"/></w:tblBorders>'
+                    . '</w:tblPr><w:tblGrid>' . $grid . '</w:tblGrid><w:tr>' . $headerCells . '</w:tr>';
+                for ($row = 0; $row < 5; $row++) $body .= '<w:tr><w:trPr><w:cantSplit/></w:trPr>' . $blankCells . '</w:tr>';
+                $body .= '</w:tbl>';
                 $doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                     . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
-                    . '<w:tbl><w:tblPr/><w:tblGrid>' . str_repeat('<w:gridCol w:w="1800"/>', count(self::HEADERS)) . '</w:tblGrid>'
-                    . '<w:tr>' . $paragraphs . '</w:tr></w:tbl><w:sectPr/></w:body></w:document>';
+                    . $body . '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'
+                    . '<w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360"/></w:sectPr></w:body></w:document>';
                 $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?>'
                     . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
                     . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
