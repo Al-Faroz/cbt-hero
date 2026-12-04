@@ -263,6 +263,21 @@ class PsychologyInstrumentService
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
                 $db->transRollback(); return $this->error(423, 'VERSION_LOCKED', 'Versi sudah dipublikasikan atau digunakan Preparation.');
             }
+            $plannedTotal = $plannedCount;
+            $existingSections = $db->table('psych_section')
+                ->select('id, metadata_json')
+                ->where('psych_instrument_version_id', $versionId)
+                ->get()->getResultArray();
+            foreach ($existingSections as $existingSection) {
+                if ($sectionId !== null && (int) $existingSection['id'] === $sectionId) continue;
+                $existingMeta = json_decode((string) ($existingSection['metadata_json'] ?? ''), true);
+                $plannedTotal += max(1, min(200, (int) ($existingMeta['planned_item_count'] ?? 5)));
+            }
+            if ($plannedTotal > 200) {
+                $db->transRollback();
+                return $this->error(422, 'TEMPLATE_ITEM_LIMIT',
+                    'Total butir yang direncanakan untuk seluruh bagian maksimal 200.');
+            }
             $values = ['psych_instrument_version_id' => $versionId, 'section_key' => $key,
                 'name' => $name, 'section_type' => $type, 'response_mode' => $responseMode ?: null,
                 'instructions_html' => $this->scalar($payload['instructions_html'] ?? ''),
