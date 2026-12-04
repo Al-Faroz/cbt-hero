@@ -12,7 +12,7 @@
     <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
             <div class="fw-semibold">Panduan Penyusunan Instrumen Psikologi</div>
-            <div class="small text-secondary">Pelajari bagian, dimensi, format butir, penskoran, dan alur impor sebelum mulai menyusun.</div>
+            <div class="small text-secondary">Susun identitas, bagian, dimensi, dan penskoran secara bertahap sebelum menyiapkan butir.</div>
         </div>
         <a class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener" href="<?= esc(base_url('manager/master-ujian/psikologi/panduan'), 'attr') ?>">Buka Poster Panduan A4</a>
     </div>
@@ -32,6 +32,17 @@
                     <form id="psychCreateForm">
                         <label class="cbt-form-label" for="psychName">Nama Instrumen</label>
                         <input class="form-control mb-2" id="psychName" maxlength="180" required>
+                        <label class="cbt-form-label" for="psychCategory">Kategori Instrumen</label>
+                        <select class="form-select mb-2" id="psychCategory" required>
+                            <option value="">Pilih kategori</option>
+                            <option value="KEPRIBADIAN">Kepribadian</option>
+                            <option value="MINAT">Minat</option>
+                            <option value="SIKAP">Sikap</option>
+                            <option value="MOTIVASI">Motivasi</option>
+                            <option value="GAYA_KEBIASAAN_BELAJAR">Gaya dan Kebiasaan Belajar</option>
+                        </select>
+                        <label class="cbt-form-label" for="psychPurpose">Tujuan / Kegunaan Instrumen</label>
+                        <textarea class="form-control mb-2" id="psychPurpose" rows="2" maxlength="2000" required placeholder="Jelaskan tujuan pengukuran instrumen ini."></textarea>
                         <label class="cbt-form-label" for="psychScoringModel">Model Penskoran</label>
                         <select class="form-select mb-2" id="psychScoringModel">
                             <option value="MATRIX">Matriks — pilihan respons dinilai otomatis, isian dinilai manual</option>
