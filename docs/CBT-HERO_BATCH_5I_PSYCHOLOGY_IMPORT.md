@@ -26,7 +26,9 @@ Add a controlled Word/Excel import workflow for Psychology instrument items with
 
 ## File contract
 
-Both XLSX and DOCX use a single table with these columns:
+### Excel (XLSX) — format teknis lama
+
+XLSX tetap memakai satu sheet `ITEMS` dengan sembilan header teknis:
 
 1. `section_key`
 2. `stable_key`
@@ -38,7 +40,30 @@ Both XLSX and DOCX use a single table with these columns:
 8. `score_map_json`
 9. `dimension_map_json`
 
-The first row is the exact header. JSON columns contain arrays using the same payload keys accepted by `PsychologyInstrumentService::createItem()`. Blank JSON columns mean an empty array. The section key must already exist in the target version. XLSX formulas, macros, external links, and unknown sheets are rejected. DOCX content is plain table text; HTML is not trusted as executable markup and must be sanitized by the existing item/runtime rendering boundary.
+Kolom JSON berisi array dengan payload yang diterima `PsychologyInstrumentService::createItem()`. Format Excel belum diubah pada increment ini.
+
+### Word (DOCX) — format pengisian manusiawi
+
+Word menggunakan blok tabel per butir, mengikuti pola tabel terstruktur Template Word Bank Soal. Satu file menyediakan lima blok awal; pengguna dapat menyalin seluruh tabel untuk menambah butir.
+
+Setiap blok berisi field:
+
+1. Kode Bagian
+2. Kode Butir
+3. Format Butir
+4. Urutan
+5. Skor Maksimum
+6. Pernyataan / Pertanyaan
+7. Pilihan Respons
+8. Matriks Skor per Dimensi
+9. Alokasi Dimensi
+10. Pembalikan Skor
+
+Format Butir yang dikenali: `Pilihan Tunggal`, `Pilih Lebih dari Satu`, `Likert`, `Forced-Choice`, `Pilih Satu`, `Sesuai / Tidak Sesuai`, dan `Isian`.
+
+Pilihan respons ditulis satu per baris, misalnya `A. Sangat Tidak Sesuai`. Matriks skor ditulis satu baris per opsi, misalnya `A | KETELITIAN=0; MOTIVASI=1`; kode dimensi dipetakan ke ID dimensi versi terpilih saat validasi. Peran `IGNORE` dan `REVERSE(n)` didukung sesuai guard scoring yang sudah ada. Alokasi dimensi bersifat opsional dan memakai format `KETELITIAN=50%; MOTIVASI=50%`. Pembalikan skor diisi `Ya` atau `Tidak`.
+
+Parser masih menerima DOCX teknis lama untuk kompatibilitas. Header dan label blok Word baru tidak boleh diubah. XLSX formulas, macros, external links, and unknown sheets remain rejected. Konten DOCX tetap melalui sanitizer dan tidak diperlakukan sebagai HTML aktif.
 
 ## Workflow
 
@@ -81,10 +106,10 @@ Static source checks are not acceptance tests. PHP syntax, Office parser fixture
 ## Implemented source scope (initial 5I increment)
 
 - Added isolated `psych_import_jobs` and `psych_import_staging_items` tables through `CBT-HERO_PHASE_5I_PSYCHOLOGY_IMPORT_STAGING_UPGRADE.sql`.
-- Added server-generated XLSX and DOCX templates with the exact header contract.
+- Added a technical XLSX template and a human-readable per-item Word template; legacy technical DOCX remains accepted.
 - Added upload, parsing, validation, preview, exclude/restore, and explicit commit endpoints under the Psychology API.
 - Added a manager import panel with preview/status/commit controls.
-- Parsing accepts a single `ITEMS` sheet for XLSX or exactly one data table for DOCX. It rejects Office macros, external relationships, formulas, malformed packages, excessive archive size, and oversized files.
+- Parsing accepts a single `ITEMS` sheet for XLSX, per-item field tables for the new DOCX, and the legacy technical DOCX table. It rejects Office macros, external relationships, formulas, malformed packages, excessive archive size, and oversized files.
 - All content is converted to escaped plain-text HTML. Existing `[[media:ID]]` tokens can be referenced, but the referenced media must already be ACTIVE and is checked by the existing media attachment service during commit.
 - MATRIX scoring requires a complete option × version-dimension map with non-negative points and only `SELECT`/`IGNORE` roles. MANUAL scoring requires an empty matrix. Reverse scoring is not accepted.
 - Import commits are wrapped in an outer transaction; item creation skips repeated fingerprint invalidation and the version fingerprint is invalidated once after all accepted rows are created.
