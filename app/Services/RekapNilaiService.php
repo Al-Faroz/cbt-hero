@@ -54,7 +54,8 @@ class RekapNilaiService
             ->join('attempt AS a', 'a.id = orp.attempt_id')
             ->where('rootj.kegiatan_id', $kegiatanId)
             ->where('rootj.psych_instrument_id', null)
-            ->where('rs.result_type', 'ACADEMIC');
+            ->where('rs.result_type', 'ACADEMIC')
+            ->where('a.status', 'FINISHED');
 
         if ($rombel !== '') {
             $builder->where('a.rombel_snapshot', $rombel);
