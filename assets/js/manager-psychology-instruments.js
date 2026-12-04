@@ -392,7 +392,7 @@
             title.textContent = section.sort_order + '. ' + section.name + ' · ' + sectionTypeLabel(section.section_type) + ' · ' + responseModeLabel(section.response_mode);
             const sub = document.createElement('div');
             sub.className = 'small text-secondary';
-            sub.textContent = (section.items || []).length + ' item';
+            sub.textContent = (section.items || []).length + ' butir';
             const list = document.createElement('ol');
             list.className = 'small mb-0 mt-2';
             for (const item of section.items || []) {
