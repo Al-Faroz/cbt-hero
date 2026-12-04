@@ -76,20 +76,12 @@ class PsychologyPreparationService
             if ($preContext === null) { $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.'); }
             $rootId = $this->rootId($preContext);
             $root = $db->query('SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE', [$rootId])->getRowArray();
-            if ($root === null || $root['results_finalized_at'] !== null) {
+            if ($root === null) {
                 $db->transRollback();
-                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal utama sudah FINAL. Preparation tidak dapat dijalankan.');
+                return $this->error(404, 'NOT_FOUND', 'Jadwal utama tidak ditemukan.');
             }
             $context = $this->context($db, $jadwalId, true);
             if ($context === null) { $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.'); }
-            if (($context['results_finalized_at'] ?? null) !== null) {
-                $db->transRollback();
-                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Jadwal sudah FINAL. Preparation tidak dapat dijalankan.');
-            }
-            if (!in_array($context['version_status'], ['READY', 'LOCKED'], true)
-                || trim((string) $context['version_fingerprint']) === '') {
-                $db->transRollback(); return $this->error(409, 'INSTRUMENT_NOT_READY', 'Versi instrumen harus READY sebelum Preparation.');
-            }
             $hash = hash('sha256', json_encode([
                 'jadwal_id' => $jadwalId, 'scope' => $scope, 'selected' => $selected,
                 'force' => $force, 'rebuild_only' => $rebuildOnly,
@@ -113,6 +105,23 @@ class PsychologyPreparationService
                 $db->transCommit(); $status = $this->status($jadwalId);
                 if ($status['ok'] ?? false) $status['data']['replayed'] = true;
                 return $status;
+            }
+
+            // Preserve completed idempotent acknowledgements even if the
+            // schedule was finalized after the original Preparation request.
+            // New operations still fail closed before any assignment is built.
+            if ($root['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal utama sudah FINAL. Preparation tidak dapat dijalankan.');
+            }
+            if (($context['results_finalized_at'] ?? null) !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Jadwal sudah FINAL. Preparation tidak dapat dijalankan.');
+            }
+            if (!in_array($context['version_status'], ['READY', 'LOCKED'], true)
+                || trim((string) $context['version_fingerprint']) === '') {
+                $db->transRollback();
+                return $this->error(409, 'INSTRUMENT_NOT_READY', 'Versi instrumen harus READY sebelum Preparation.');
             }
 
             $targets = $this->targets($db, $context);
