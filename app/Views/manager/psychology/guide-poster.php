@@ -79,6 +79,7 @@
         <section>
             <h2 class="section-title"><span class="num">2</span> Pilih format butir sesuai cara menjawab</h2>
             <div class="formats">
+                <div class="format"><b>Pilihan Tunggal</b><span>Peserta memilih satu jawaban dari pilihan yang tersedia.</span></div>
                 <div class="format"><b>Likert</b><span>Peserta memilih tingkat respons, misalnya Sangat Tidak Sesuai hingga Sangat Sesuai.</span></div>
                 <div class="format"><b>Forced-Choice</b><span>Versi saat ini: peserta memilih satu pernyataan dari beberapa pilihan; bukan pemeringkatan pasangan.</span></div>
                 <div class="format"><b>Pilih Satu</b><span>Peserta memilih tepat satu pilihan jawaban.</span></div>
@@ -102,6 +103,14 @@
         <section>
             <h2 class="section-title"><span class="num">4</span> Pahami model penskoran dan impor</h2>
             <div class="rules">
+                <div class="rulebox">
+                    <h3>Kecocokan bagian dan format</h3>
+                    <ul>
+                        <li><strong>Bagian Pilihan Respons + Pilih satu:</strong> Pilihan Tunggal, Likert, Forced-Choice, Pilih Satu, atau Sesuai / Tidak Sesuai.</li>
+                        <li><strong>Bagian Pilihan Respons + Pilih lebih dari satu:</strong> hanya format Pilih Lebih dari Satu.</li>
+                        <li><strong>Bagian Isian / Uraian + Isian teks:</strong> hanya format Isian.</li>
+                    </ul>
+                </div>
                 <div class="rulebox">
                     <h3>Model penskoran</h3>
                     <ul>
