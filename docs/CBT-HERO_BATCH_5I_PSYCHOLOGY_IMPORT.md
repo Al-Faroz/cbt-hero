@@ -44,7 +44,7 @@ Kolom JSON berisi array dengan payload yang diterima `PsychologyInstrumentServic
 
 ### Word (DOCX) — format pengisian manusiawi
 
-Word menggunakan blok tabel per butir, mengikuti pola tabel terstruktur Template Word Bank Soal. Satu file menyediakan lima blok awal; pengguna dapat menyalin seluruh tabel untuk menambah butir.
+Word dibuat berdasarkan versi DRAFT yang sedang dipilih dan menampilkan kode/nama bagian serta dimensi yang tersedia pada versi tersebut. Word menggunakan blok tabel per butir, mengikuti pola tabel terstruktur Template Word Bank Soal. Satu file menyediakan lima blok awal; pengguna dapat menyalin seluruh tabel untuk menambah butir.
 
 Setiap blok berisi field:
 
@@ -63,7 +63,7 @@ Format Butir yang dikenali: `Pilihan Tunggal`, `Pilih Lebih dari Satu`, `Likert`
 
 Pilihan respons ditulis satu per baris, misalnya `A. Sangat Tidak Sesuai`. Matriks skor ditulis satu baris per opsi, misalnya `A | KETELITIAN=0; MOTIVASI=1`; kode dimensi dipetakan ke ID dimensi versi terpilih saat validasi. Peran `IGNORE` dan `REVERSE(n)` didukung sesuai guard scoring yang sudah ada. Alokasi dimensi bersifat opsional dan memakai format `KETELITIAN=50%; MOTIVASI=50%`. Pembalikan skor diisi `Ya` atau `Tidak`.
 
-Parser masih menerima DOCX teknis lama untuk kompatibilitas. Header dan label blok Word baru tidak boleh diubah. XLSX formulas, macros, external links, and unknown sheets remain rejected. Konten DOCX tetap melalui sanitizer dan tidak diperlakukan sebagai HTML aktif.
+Template Word hanya dapat diunduh untuk versi DRAFT yang belum terkunci. Parser masih menerima DOCX teknis lama untuk kompatibilitas. Header dan label blok Word baru tidak boleh diubah. XLSX formulas, macros, external links, and unknown sheets remain rejected. Konten DOCX tetap melalui sanitizer dan tidak diperlakukan sebagai HTML aktif.
 
 ## Workflow
 
