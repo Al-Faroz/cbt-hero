@@ -684,6 +684,43 @@ class PsychologyImportService
             }
             return trim(implode("\n", $paragraphs));
         };
+        // Render only a small, explicit subset of Word formatting. Text is escaped
+        // before markup is added; no source HTML or CSS from the DOCX is trusted.
+        $cellHtml = static function ($tc) use ($xp): string {
+            $paragraphs = [];
+            foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
+                $rtl = $xp->query('./*[local-name()="pPr"]/*[local-name()="bidi"]', $paragraph)->length > 0;
+                $parts = [];
+                foreach ($xp->query('./*[local-name()="r"] | ./*[local-name()="hyperlink"]/*[local-name()="r"]', $paragraph) as $run) {
+                    $text = '';
+                    foreach ($xp->query('.//*[local-name()="t"] | .//*[local-name()="br"] | .//*[local-name()="tab"]', $run) as $node) {
+                        if ($node->localName === 'br') $text .= "\n";
+                        elseif ($node->localName === 'tab') $text .= "\t";
+                        else $text .= $node->textContent;
+                    }
+                    if ($text === '') continue;
+                    $html = htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                    $properties = $xp->query('./*[local-name()="rPr"]', $run)->item(0);
+                    if ($properties !== null) {
+                        if ($xp->query('./*[local-name()="b"]', $properties)->length > 0) $html = '<strong>' . $html . '</strong>';
+                        if ($xp->query('./*[local-name()="i"]', $properties)->length > 0) $html = '<em>' . $html . '</em>';
+                        $underline = $xp->query('./*[local-name()="u"]', $properties)->item(0);
+                        if ($underline !== null && $underline->getAttributeNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'val') !== 'none') {
+                            $html = '<u>' . $html . '</u>';
+                        }
+                        if ($xp->query('./*[local-name()="vertAlign"][@*[local-name()="val"]="superscript"]', $properties)->length > 0) $html = '<sup>' . $html . '</sup>';
+                        elseif ($xp->query('./*[local-name()="vertAlign"][@*[local-name()="val"]="subscript"]', $properties)->length > 0) $html = '<sub>' . $html . '</sub>';
+                    }
+                    $parts[] = $html;
+                }
+                $content = implode('', $parts);
+                if ($content !== '') {
+                    $direction = $rtl ? ' dir="rtl" style="text-align:right"' : '';
+                    $paragraphs[] = '<p' . $direction . '>' . nl2br($content, false) . '</p>';
+                }
+            }
+            return implode('', $paragraphs);
+        };
 
         // Keep accepting the earlier technical Word template while new downloads use per-item blocks.
         if ($tables->length === 1) {
@@ -715,7 +752,12 @@ class PsychologyImportService
                 foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) $cells[] = $cellText($tc);
                 if (count($cells) < 2) continue;
                 $label = mb_strtolower(trim($cells[0]), 'UTF-8');
-                if (isset($fieldIndex[$label])) $values[$fieldIndex[$label]] = trim($cells[1]);
+                if (isset($fieldIndex[$label])) {
+                    $column = $fieldIndex[$label];
+                    $values[$column] = $column === $fieldIndex['pernyataan / pertanyaan']
+                        ? $cellHtml($xp->query('./*[local-name()="tc"]', $tr)->item(1))
+                        : trim($cells[1]);
+                }
             }
             $rows[] = $values;
         }
@@ -775,7 +817,9 @@ class PsychologyImportService
                 }
             }
 
-            $data['content_html'] = $this->safeTextHtml((string) $data['content_html']);
+            $data['content_html'] = $humanWord
+                ? (string) $data['content_html']
+                : $this->safeTextHtml((string) $data['content_html']);
             foreach ($data['options'] as &$option) {
                 if (is_array($option) && isset($option['content_html']))
                     $option['content_html'] = $this->safeTextHtml((string) $option['content_html']);
