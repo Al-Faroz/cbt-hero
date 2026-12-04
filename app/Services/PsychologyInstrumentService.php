@@ -880,9 +880,14 @@ class PsychologyInstrumentService
             if (isset($seen[(int) $item['sequence_no']])) $errors[] = 'Urutan butir duplikat.';
             $seen[(int) $item['sequence_no']] = true;
             $itemType = strtoupper((string) $item['item_type']);
-            if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE'], true)
-                && (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
-                $errors[] = 'Format butir #' . $item['psych_item_id'] . ' harus menggunakan cara menjawab Pilih Satu.';
+            $contractError = $this->itemSectionContractError(
+                ['section_type' => $item['section_type'], 'response_mode' => $item['response_mode']],
+                $itemType,
+                (string) $version['scoring_model'],
+                []
+            );
+            if ($contractError !== null) {
+                $errors[] = 'Butir #' . $item['psych_item_id'] . ': ' . $contractError;
             }
             if ($itemType === 'MOST_LEAST') {
                 if ($item['section_type'] !== 'OBJECTIVE' || (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
@@ -901,8 +906,8 @@ class PsychologyInstrumentService
         foreach ($items as $item) {
             $mapRows = $db->table('psych_version_item_dimension')
                 ->where('psych_version_item_id', (int) $item['id'])->get()->getResultArray();
-            if (!$mapRows && ($item['section_type'] === 'WRITTEN' || (string) $version['scoring_model'] === 'MANUAL')) {
-                $warnings[] = 'Butir #' . $item['psych_item_id'] . ' belum dialokasikan ke dimensi; skornya tidak akan menambah skor dimensi.';
+            if (!$mapRows && $item['section_type'] === 'WRITTEN' && (string) $version['scoring_model'] === 'MANUAL') {
+                $errors[] = 'Butir Isian #' . $item['psych_item_id'] . ' wajib dialokasikan ke dimensi pada model Manual.';
             }
             if ($mapRows) {
                 $mapTotal = array_sum(array_map(static fn(array $row): float => (float) $row['weight_percent'], $mapRows));
