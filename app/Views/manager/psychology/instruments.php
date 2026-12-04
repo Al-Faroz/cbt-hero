@@ -24,8 +24,8 @@
                         <input class="form-control mb-2" id="psychName" maxlength="180" required>
                         <label class="cbt-form-label" for="psychScoringModel">Model Penskoran</label>
                         <select class="form-select mb-2" id="psychScoringModel">
-                            <option value="MATRIX">MATRIX — pilihan respons dinilai otomatis, isian dinilai manual</option>
-                            <option value="MANUAL">MANUAL — semua butir dinilai manual</option>
+                            <option value="MATRIX">Matriks — pilihan respons dinilai otomatis, isian dinilai manual</option>
+                            <option value="MANUAL">Manual — semua butir dinilai manual</option>
                         </select>
                         <label class="cbt-form-label" for="psychNotes">Catatan</label>
                         <textarea class="form-control mb-3" id="psychNotes" rows="2"></textarea>
@@ -80,11 +80,11 @@
                                 <a href="<?= esc(base_url('manager/api/psychology/import-template/docx'), 'attr') ?>">Template Word</a>
                             </div>
                         </div>
-                        <span class="badge text-bg-warning">Maks. 200 item / 5 MB</span>
+                        <span class="badge text-bg-warning">Maks. 200 butir / 5 MB</span>
                     </div>
                     <form id="psychImportForm" class="row g-2 align-items-end mt-2">
                         <div class="col-md-8">
-                            <label class="cbt-form-label" for="psychImportFile">File XLSX / DOCX</label>
+                            <label class="cbt-form-label" for="psychImportFile">File Excel / Word</label>
                             <input class="form-control" type="file" id="psychImportFile" accept=".xlsx,.docx" required>
                         </div>
                         <div class="col-md-4">
@@ -127,7 +127,7 @@
                                 <input class="form-control mb-2" type="number" min="0" value="1" id="psychSectionOrder">
                                 <label class="cbt-form-label" for="psychSectionInstructions">Petunjuk Bagian</label>
                                 <textarea class="form-control mb-3" id="psychSectionInstructions" rows="3"></textarea>
-                                <button class="btn btn-outline-primary w-100" type="submit">Tambah Section</button>
+                                <button class="btn btn-outline-primary w-100" type="submit">Tambah Bagian</button>
                             </form>
                         </div>
                     </section>
@@ -153,7 +153,7 @@
                 <div class="col-12">
                     <section class="manager-section-card">
                         <div class="card-body">
-                            <h2 class="fs-6 mb-3">Item Instrumen Baru</h2>
+                            <h2 class="fs-6 mb-3">Butir Instrumen Baru</h2>
                             <form id="psychItemForm">
                                 <div class="row g-2">
                                     <div class="col-md-3">
@@ -188,7 +188,7 @@
                                 </div>
                                 <label class="cbt-form-label mt-2" for="psychItemContent">Pernyataan / Pertanyaan</label>
                                 <textarea class="form-control mb-2" id="psychItemContent" rows="3" required></textarea>
-                                <div class="small text-secondary mb-2">Pratinjau media pada konten soal</div>
+                                <div class="small text-secondary mb-2">Pratinjau gambar pada pernyataan / pertanyaan</div>
                                 <div id="psychQuestionMediaPreview" class="d-flex flex-wrap gap-2 mb-2" aria-live="polite"><span class="small text-secondary">Belum ada gambar pada konten soal.</span></div>
                                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                                     <input class="form-control form-control-sm" type="file" id="psychItemMedia" accept="image/jpeg,image/png,image/webp" style="max-width:260px">
@@ -202,7 +202,7 @@
                                             <div class="fw-semibold">Pilihan Respons</div>
                                             <div class="small text-secondary">Tambahkan opsi dan isi kontennya tanpa menulis JSON.</div>
                                         </div>
-                                        <button class="btn btn-outline-primary btn-sm" type="button" id="psychAddOption">Tambah Opsi</button>
+                                        <button class="btn btn-outline-primary btn-sm" type="button" id="psychAddOption">Tambah Pilihan</button>
                                     </div>
                                     <div id="psychOptionEditor" class="d-grid gap-2"></div>
                                 </div>
