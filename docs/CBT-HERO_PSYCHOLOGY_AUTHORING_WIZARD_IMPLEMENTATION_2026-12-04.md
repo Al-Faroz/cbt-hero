@@ -185,3 +185,20 @@ Perubahan ditinjau statis. PHP lint, uji DOCX Arab/format, uji media, dan runtim
 
 ### Status teknis
 Perubahan renderer ditulis pada branch PR #14. Status ini adalah implementasi source, bukan bukti bahwa parsing sudah lulus runtime.
+
+
+## Penyetaraan kontrak Manual Editor dan impor Word
+
+- Jalur create dan revise item pada Manual Editor kini memanggil pemeriksaan kontrak jenis-butir terhadap jenis Bagian dan response mode.
+- Pemeriksaan yang sama dipakai preflight versi, sehingga item lama yang tidak sesuai tidak lolos hanya karena dibuat sebelum validasi diperketat.
+- Kode pilihan respons diwajibkan unik (case-insensitive) pada create/revise; format pilihan yang bukan array ditolak.
+- Bagian Isian/Uraian hanya menerima item TEXT dan harus memakai model MANUAL.
+- Item TEXT tidak boleh ditempatkan pada Bagian Pilihan Respons.
+- MOST_LEAST tetap hanya untuk MATRIX + SINGLE_CHOICE.
+- MULTIPLE_CHOICE harus ditempatkan pada Bagian dengan response mode MULTIPLE_CHOICE; format item pilihan satu harus pada SINGLE_CHOICE.
+- Butir Isian pada model MANUAL wajib memiliki alokasi dimensi; aturan bobot 100% dan keanggotaan dimensi tetap diperiksa oleh penyimpanan mapping.
+- MATRIX tidak diwajibkan memakai dimension allocation map terpisah; dimensi MATRIX berasal dari scoring matrix.
+
+### Batas dan verifikasi
+- Import Word tetap melalui staging/validation dan commit yang memanggil jalur penyimpanan item; kontrak section/type kini diperiksa kembali saat penyimpanan.
+- Belum dijalankan PHP lint, JS check, atau runtime acceptance. Pemeriksaan ini adalah perubahan source; perlu fixture untuk setiap kombinasi jenis Bagian, response mode, dan tipe butir sebelum dianggap PASS.
