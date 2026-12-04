@@ -208,9 +208,9 @@ class PsychologyImportService
                             if ($itemType === 'MOST_LEAST' && (int) ($payload['reverse_scoring'] ?? 0) === 1) {
                                 $errors[] = 'Format Sesuai / Tidak Sesuai tidak menggunakan pembalikan skor tingkat butir.';
                             }
-                            if (!$options) $errors[] = 'Section OBJECTIVE memerlukan opsi.';
+                            if (!$options) $errors[] = 'Bagian Pilihan Respons memerlukan pilihan jawaban.';
                             if ($itemType === 'MOST_LEAST' && count($options) < 2) $errors[] = 'Format Sesuai / Tidak Sesuai memerlukan sedikitnya dua pernyataan.';
-                            if ($itemType === 'TEXT') $errors[] = 'Item TEXT tidak sesuai untuk section OBJECTIVE.';
+                            if ($itemType === 'TEXT') $errors[] = 'Format Isian tidak sesuai untuk Bagian Pilihan Respons.';
                             $optionKeys = [];
                             foreach ($options as $option) {
                                 $key = is_array($option) ? trim((string) ($option['option_key'] ?? '')) : '';
@@ -267,12 +267,12 @@ class PsychologyImportService
                                 if ($itemType === 'MOST_LEAST') {
                                     foreach (array_keys($optionKeys) as $key) foreach ($dimensions as $dimensionId) {
                                         if (!isset($matrixTuples[$key . ':' . $dimensionId]))
-                                            $errors[] = 'MOST_LEAST harus memiliki aturan untuk setiap kombinasi opsi dan dimensi.';
+                                            $errors[] = 'Butir Sesuai / Tidak Sesuai harus memiliki aturan skor untuk setiap kombinasi pernyataan dan dimensi.';
                                     }
                                 }
                                 if ($itemType === 'MOST_LEAST') {
                                     if ((string) $version['scoring_model'] !== 'MATRIX') {
-                                        $errors[] = 'MOST_LEAST hanya didukung pada model scoring MATRIX.';
+                                        $errors[] = 'Format Sesuai / Tidak Sesuai hanya didukung pada model penskoran Matriks.';
                                     }
                                     $dimensionMaxima = [];
                                     foreach ($matrixRules as $rulesByDimension) {
