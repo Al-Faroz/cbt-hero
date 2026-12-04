@@ -245,12 +245,14 @@ class PsychologyInstrumentService
         $responseMode = strtoupper(trim($this->scalar($payload['response_mode'] ?? '')));
         $order = filter_var($payload['sort_order'] ?? 0, FILTER_VALIDATE_INT);
         $required = $payload['is_required'] ?? true;
+        $plannedCount = filter_var($payload['planned_item_count'] ?? 5, FILTER_VALIDATE_INT);
         $allowedModes = $type === 'OBJECTIVE' ? ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'] : ['TEXT'];
         if ($key === '' || !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $key)
             || $name === '' || mb_strlen($name) > 180
             || !in_array($type, ['OBJECTIVE', 'WRITTEN'], true)
             || !in_array($responseMode, $allowedModes, true)
-            || !is_int($order) || $order < 0 || !is_bool($required)) {
+            || !is_int($order) || $order < 0 || !is_bool($required)
+            || !is_int($plannedCount) || $plannedCount < 1 || $plannedCount > 200) {
             return $this->error(422, 'VALIDATION_FAILED', 'Data section belum valid.');
         }
         $db = Database::connect();
@@ -265,7 +267,7 @@ class PsychologyInstrumentService
                 'name' => $name, 'section_type' => $type, 'response_mode' => $responseMode ?: null,
                 'instructions_html' => $this->scalar($payload['instructions_html'] ?? ''),
                 'sort_order' => $order, 'is_required' => $required ? 1 : 0,
-                'metadata_json' => null];
+                'metadata_json' => json_encode(['planned_item_count' => $plannedCount], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)];
             if ($sectionId === null) {
                 $db->table('psych_section')->insert($values);
                 $sectionId = (int) $db->insertID();
