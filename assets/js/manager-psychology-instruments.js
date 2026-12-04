@@ -104,6 +104,11 @@
         addRow('Rencana butir',String(totalPlanned) + ' (sudah dibuat: ' + totalItems + ')');
         addRow('Model penskoran',detail.scoring_model === 'MANUAL' ? 'Manual' : detail.scoring_model === 'MATRIX' ? 'Matriks' : 'Belum diatur');
         table.append(rows);rows.append(body);host.append(table);
+        dimensions.forEach(dimension=>{
+            const p=document.createElement('p');p.className='small mb-1';
+            p.textContent='Dimensi '+dimension.code+' · '+dimension.name;
+            host.append(p);
+        });
         sections.forEach(section=>{
             const meta=(()=>{try{return JSON.parse(section.metadata_json||'{}')}catch(_){return {}}})();
             const p=document.createElement('p');p.className='small mb-1';
@@ -156,18 +161,6 @@
             link.textContent = state.version?.status === 'DRAFT' && !state.detail?.locked_at
                 ? (plannedTotal > 200 ? 'Template Word (jumlah butir melebihi 200)' : 'Template Word (lengkapi Bagian & Dimensi)')
                 : 'Template Word (pilih versi DRAFT)';
-        }
-        const excelLink = $('psychExcelTemplateLink');
-        if (excelLink) {
-            if (available) {
-                excelLink.href = base + '/import-template/xlsx';
-                excelLink.classList.remove('disabled');
-                excelLink.setAttribute('aria-disabled', 'false');
-            } else {
-                excelLink.href = '#';
-                excelLink.classList.add('disabled');
-                excelLink.setAttribute('aria-disabled', 'true');
-            }
         }
     };
     const currentKegiatanId = () => Number($('psychKegiatan').value || 0);
@@ -655,7 +648,8 @@
         try {
             const versionId = requireVersion();
             const file = $('psychImportFile').files?.[0];
-            if (!file) throw new Error('Pilih file XLSX atau DOCX terlebih dahulu.');
+            if (!file) throw new Error('Pilih Template Word (.docx) terlebih dahulu.');
+            if (!/\.docx$/i.test(file.name)) throw new Error('Tes Psikologi V1 hanya menerima file Word (.docx).');
             if (file.size > 5 * 1024 * 1024) throw new Error('Ukuran file maksimal 5 MB.');
             const form = new FormData(); form.append('file', file);
             const headers = {Accept: 'application/json'};
