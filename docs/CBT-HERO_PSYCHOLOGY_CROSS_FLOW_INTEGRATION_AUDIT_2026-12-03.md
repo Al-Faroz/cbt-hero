@@ -271,3 +271,20 @@ Checklist:
 - [x] START tetap memvalidasi ulang FIRST_ATTEMPT/REPLACEMENT.
 - [ ] Lint lokal `PsychologyPreparationService.php`.
 - [ ] Uji MariaDB untuk target FIRST_ATTEMPT, REPLACEMENT basi, peserta nonaktif, dan peserta dengan Attempt ACTIVE di Jadwal lain.
+
+### Follow-up — Preparation setelah finalisasi root Jadwal
+
+- Audit menemukan Preparation Psikologi sebelumnya tidak memeriksa status FINAL root/child Jadwal. START tetap menolak Attempt baru pada Jadwal FINAL, tetapi operator masih dapat menjalankan Preparation dan memperoleh assignment READY yang tidak mungkin digunakan.
+- Commit `1ed8985` menutup jalur tersebut:
+  - Preparation mengunci root Jadwal lebih dahulu, kemudian child Jadwal, mengikuti urutan lock START dan finalisasi.
+  - Preparation menolak root atau child yang sudah FINAL dengan `RESULT_ALREADY_FINAL`.
+  - Endpoint status menampilkan `results_finalized` dan mematikan `can_start` bila root/child FINAL.
+- Lock root -> child membuat Preparation tidak dapat berlomba melewati finalisasi root; finalisasi juga mengunci root dan seluruh child sebelum menetapkan FINAL.
+- Pemeriksaan ini source review. Lint lokal dan uji konkurensi MariaDB tetap perlu dilakukan pada tahap ujicoba menyeluruh.
+
+Checklist:
+- [x] Preparation Psikologi menolak root FINAL.
+- [x] Preparation Psikologi menolak child Jadwal FINAL.
+- [x] Status Preparation tidak lagi menyatakan `can_start` untuk Jadwal FINAL.
+- [ ] Lint lokal `PsychologyPreparationService.php`.
+- [ ] Uji konkurensi Preparation vs finalisasi root pada MariaDB.
