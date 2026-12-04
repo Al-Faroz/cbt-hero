@@ -154,7 +154,7 @@
         const job = state.importJob;
         const summary = document.createElement('div');
         summary.className = 'small mb-2';
-        summary.textContent = 'Job #' + job.id + ' · ' + job.original_filename + ' · ' + job.status
+        summary.textContent = 'Impor #' + job.id + ' · ' + job.original_filename + ' · ' + job.status
             + ' · Valid: ' + job.valid_rows + ' · Tidak valid: ' + job.invalid_rows;
         host.append(summary);
         const table = document.createElement('div');
@@ -360,7 +360,7 @@
                 pointsWrap.append(points);
                 const roleWrap = document.createElement('div'); roleWrap.className = 'col-6 col-md-5';
                 const role = document.createElement('select'); role.className = 'form-select form-select-sm'; role.setAttribute('aria-label','Peran skor ' + dim.name);
-                [['SELECT','Dipilih'],['REVERSE','Reverse'],['IGNORE','Abaikan']].forEach(([value,labelText]) => role.add(new Option(labelText,value)));
+                [['SELECT','Dipilih'],['REVERSE','Dibalik'],['IGNORE','Abaikan']].forEach(([value,labelText]) => role.add(new Option(labelText,value)));
                 role.value = score?.response_role || 'SELECT';
                 role.addEventListener('change', () => { score.response_role = role.value; $('psychItemScoreMap').value = JSON.stringify(rows); });
                 roleWrap.append(role); row.append(label,pointsWrap,roleWrap); group.append(row);
@@ -394,7 +394,7 @@
         $('psychNormDimension').replaceChildren(new Option('Total instrumen', ''),
             ...dims.map(item => new Option(item.code + ' · ' + item.name, item.id)));
         const sections = detail.sections || [];
-        $('psychItemSection').replaceChildren(new Option('Pilih Section', ''),
+        $('psychItemSection').replaceChildren(new Option('Pilih Bagian', ''),
             ...sections.map(item => new Option(item.name + ' · ' + item.section_type, item.id)));
         const wrapper = document.createElement('div');
         for (const section of sections) {
@@ -459,7 +459,7 @@
                     $('psychItemDimensionMap').value = JSON.stringify((item.dimension_map || []).map(row => ({dimension_id:Number(row.psych_dimension_id),weight_percent:Number(row.weight_percent)})));
                     syncOptionEditor(); syncDimensionMapEditor();
                     $('psychItemForm').scrollIntoView({behavior:'smooth',block:'start'});
-                    feedback('Konten item dimuat. Gunakan stable key yang sama untuk membuat revisi pada item ini.');
+                    feedback('Konten butir dimuat. Gunakan stable key yang sama untuk membuat revisi pada item ini.');
                 });
                 li.append(edit); list.append(li);
             }
@@ -705,8 +705,8 @@
             renderMediaPreview($('psychQuestionMediaPreview'), '');
             $('psychItemReverseScoring').value = '0'; $('psychRevisionNote').value = '';
             feedback(editing
-                ? 'Revisi item #' + data.psych_item_revision_id + ' tersimpan; revisi sebelumnya tetap ada.'
-                : 'Item #' + data.psych_item_id + ' berhasil ditambahkan.');
+                ? 'Revisi butir #' + data.psych_item_revision_id + ' tersimpan; revisi sebelumnya tetap ada.'
+                : 'Butir #' + data.psych_item_id + ' berhasil ditambahkan.');
         } catch (error) { feedback(error.message, true); }
     });
 
