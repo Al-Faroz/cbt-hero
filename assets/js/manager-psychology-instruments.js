@@ -42,6 +42,19 @@
         MOST_LEAST: 'Sesuai / Tidak Sesuai',
         TEXT: 'Isian',
     })[String(value || '').trim().toUpperCase()] || String(value || '—');
+    const updateItemTypeHelp = () => {
+        const help = {
+            SINGLE_CHOICE: 'Peserta memilih satu jawaban dari pilihan yang tersedia.',
+            MULTIPLE_CHOICE: 'Peserta dapat memilih lebih dari satu jawaban.',
+            LIKERT: 'Gunakan pilihan respons bertingkat sesuai skala instrumen, misalnya Sangat Tidak Sesuai sampai Sangat Sesuai.',
+            FORCED_CHOICE: 'Format V1: peserta memilih satu pernyataan dari beberapa pilihan; bukan pemeringkatan pasangan.',
+            SELECT_ONE: 'Peserta memilih tepat satu pilihan jawaban.',
+            MOST_LEAST: 'Peserta memilih satu pernyataan dengan tombol Sesuai dan satu dengan tombol Tidak Sesuai. Pernyataan yang sama tidak boleh dipilih dua kali.',
+            TEXT: 'Peserta mengisi jawaban dalam bentuk teks.',
+        };
+        const node = $('psychItemTypeHelp');
+        if (node) node.textContent = help[$('psychItemType').value] || 'Pilih format butir sesuai cara peserta memberikan respons.';
+    };
     const currentKegiatanId = () => Number($('psychKegiatan').value || 0);
     const selectedItemSectionType = () => {
         const section = (state.detail?.sections || []).find(item => Number(item.id) === Number($('psychItemSection').value));
@@ -743,6 +756,8 @@
         } catch (error) { feedback(error.message, true); }
     });
 
+    $('psychItemType').addEventListener('change', updateItemTypeHelp);
+    updateItemTypeHelp();
     syncOptionEditor();
     loadKegiatan().then(() => {
         const params = new URLSearchParams(window.location.search);
