@@ -240,3 +240,12 @@ Service hasil juga membatasi daftar peserta: role yang hanya memiliki permission
   - Finalize response exposes scores only when Attempt status is exactly `FINISHED`, in addition to the existing academic result-visibility setting.
 - Psychology score/progress remains hidden independently of Attempt status.
 - Static source review only; participant browser navigation and idempotent finalize replay still require runtime verification.
+
+
+### Participant boundary — runtime status metadata
+
+- Review of participant-facing routes confirmed that Attempt ownership is checked for workspace, finish page, and runtime APIs. SUPERSEDED Attempts cannot be resumed: workspace redirects to finish, finish redirects to the exam list, RESUME requires status ACTIVE, and revisions return an empty change set for non-ACTIVE Attempts.
+- The participant exam discovery query selects only the latest Attempt per participant/Jadwal, so a replacement Attempt supersedes the prior Attempt in the participant agenda. Historical snapshots remain outside the participant finish surface.
+- One remaining metadata leak was found in GET /api/attempt/{id}/status: it returned the internal scoring_status for Psychology Attempts. This status is not a score, but still reveals scoring progress.
+- Fixed in commit a4a084a: participant runtime status now returns NOT_APPLICABLE for Psychology scoring status while preserving the runtime fields needed by the exam client. Academic behavior is unchanged.
+- Static source review only; endpoint response assertions and participant navigation still require runtime verification.
