@@ -694,7 +694,7 @@ class PsychologyImportService
                     'stable_key' => trim((string) $stableKey),
                     'item_type' => $itemType,
                     'sequence_no' => trim((string) $sequence),
-                    'max_point' => trim((string) $maxPoint),
+                    'max_point' => str_replace(',', '.', trim((string) $maxPoint)),
                     'content_html' => trim((string) $content),
                     'options' => $this->parseWordOptions((string) $optionText),
                     'score_map' => $this->parseWordScoreMap((string) $scoreText),
@@ -780,8 +780,8 @@ class PsychologyImportService
                 if ($value === 'IGNORE') $role = 'IGNORE';
                 elseif (str_starts_with($value, 'REVERSE(')) {
                     $role = 'REVERSE';
-                    $points = (float) trim(substr($value, 8), '()');
-                } else $points = (float) $value;
+                    $points = (float) str_replace(',', '.', trim(substr($value, 8), '()'));
+                } else $points = (float) str_replace(',', '.', $value);
                 $result[] = ['option_key' => $optionKey, 'dimension_code' => $code, 'points' => $points, 'response_role' => $role];
             }
         }
@@ -797,7 +797,7 @@ class PsychologyImportService
             if (!preg_match('/^([A-Za-z0-9._-]{1,64})\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*%?$/u', $assignment, $match)) {
                 throw new RuntimeException('Alokasi dimensi harus memakai format: KODE_DIMENSI=100%.');
             }
-            $result[] = ['dimension_code' => strtoupper($match[1]), 'weight_percent' => (float) $match[2]];
+            $result[] = ['dimension_code' => strtoupper($match[1]), 'weight_percent' => (float) str_replace(',', '.', $match[2])];
         }
         return $result;
     }
