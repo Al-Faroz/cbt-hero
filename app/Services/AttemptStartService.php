@@ -330,6 +330,15 @@ class AttemptStartService
             if ($supersedes !== null) {
                 $db->table('attempt')->where('id', $supersedes)->where('status', 'FINISHED')
                     ->update(['status' => 'SUPERSEDED']);
+
+                // A superseded Attempt is historical only. Remove its official
+                // result pointer now; the replacement becomes official only
+                // after it finishes and writes its own snapshot.
+                $db->table('official_result_pointer')
+                    ->where('root_jadwal_id', $rootId)
+                    ->where('peserta_kegiatan_id', (int) $membership['id'])
+                    ->where('attempt_id', $supersedes)
+                    ->delete();
             }
 
             $ops->complete($db, $idempotencyKey, $attemptId);

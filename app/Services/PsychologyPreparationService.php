@@ -14,6 +14,10 @@ class PsychologyPreparationService
         $db = Database::connect();
         $context = $this->context($db, $jadwalId);
         if ($context === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+        $root = $db->table('jadwal')->select('results_finalized_at')
+            ->where('id', $this->rootId($context))->get()->getRowArray();
+        $resultsFinalized = $root === null || $root['results_finalized_at'] !== null
+            || ($context['results_finalized_at'] ?? null) !== null;
         $targets = $this->targets($db, $context);
         $fingerprint = $this->scheduleFingerprint($context);
         $ready = 0; $stale = 0; $failed = 0; $missing = 0;
@@ -41,7 +45,8 @@ class PsychologyPreparationService
             'stale' => $stale, 'failed' => $failed, 'missing' => $missing,
             'progress' => $total > 0 ? (int) floor($ready / $total * 100) : 0,
             'assignments_ready' => $allReady, 'preflight' => $preflight,
-            'can_start' => $versionReady && $allReady && $preflight['pass']
+            'results_finalized' => $resultsFinalized,
+            'can_start' => !$resultsFinalized && $versionReady && $allReady && $preflight['pass']
                 && (int) $context['durasi_seconds'] > 0
                 && strtotime((string) $context['batas_mulai_at']) > strtotime((string) $context['mulai_at']),
             'source_fingerprint' => $fingerprint,
@@ -65,12 +70,18 @@ class PsychologyPreparationService
 
         $db = Database::connect(); $db->transBegin();
         try {
+            // Lock root before child to serialize Preparation with START/finalization.
+            // Finalization uses the same root -> child order.
+            $preContext = $this->context($db, $jadwalId);
+            if ($preContext === null) { $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.'); }
+            $rootId = $this->rootId($preContext);
+            $root = $db->query('SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE', [$rootId])->getRowArray();
+            if ($root === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Jadwal utama tidak ditemukan.');
+            }
             $context = $this->context($db, $jadwalId, true);
             if ($context === null) { $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.'); }
-            if (!in_array($context['version_status'], ['READY', 'LOCKED'], true)
-                || trim((string) $context['version_fingerprint']) === '') {
-                $db->transRollback(); return $this->error(409, 'INSTRUMENT_NOT_READY', 'Versi instrumen harus READY sebelum Preparation.');
-            }
             $hash = hash('sha256', json_encode([
                 'jadwal_id' => $jadwalId, 'scope' => $scope, 'selected' => $selected,
                 'force' => $force, 'rebuild_only' => $rebuildOnly,
@@ -96,13 +107,42 @@ class PsychologyPreparationService
                 return $status;
             }
 
+            // Preserve completed idempotent acknowledgements even if the
+            // schedule was finalized after the original Preparation request.
+            // New operations still fail closed before any assignment is built.
+            if ($root['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal utama sudah FINAL. Preparation tidak dapat dijalankan.');
+            }
+            if (($context['results_finalized_at'] ?? null) !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Jadwal sudah FINAL. Preparation tidak dapat dijalankan.');
+            }
+            if (!in_array($context['version_status'], ['READY', 'LOCKED'], true)
+                || trim((string) $context['version_fingerprint']) === '') {
+                $db->transRollback();
+                return $this->error(409, 'INSTRUMENT_NOT_READY', 'Versi instrumen harus READY sebelum Preparation.');
+            }
+
             $targets = $this->targets($db, $context);
+            $invalidTargets = $this->invalidSusulanTargets($db, $context);
+            $invalidTargetIds = array_column($invalidTargets, 'peserta_kegiatan_id');
+            if ($scope === 'SELECTED' && array_intersect($selected, $invalidTargetIds)) {
+                $db->transRollback();
+                return $this->error(409, 'INVALID_SUSULAN_TARGET', 'Sebagian target Susulan sudah tidak memenuhi syarat. Batalkan atau perbaiki target pada halaman Susulan.');
+            }
+            $targets = array_diff_key($targets, array_flip($invalidTargetIds));
             if ($scope === 'SELECTED') {
                 $unknown = array_diff($selected, array_keys($targets));
                 if ($unknown) { $db->transRollback(); return $this->error(422, 'INVALID_TARGET', 'Sebagian peserta bukan target Jadwal ini.'); }
                 $targets = array_intersect_key($targets, array_flip($selected));
             }
-            if (!$targets) { $db->transRollback(); return $this->error(409, 'NO_TARGET', 'Belum ada peserta target untuk Preparation.'); }
+            if (!$targets) {
+                $db->transRollback();
+                return $this->error(409, $invalidTargetIds ? 'INVALID_SUSULAN_TARGET' : 'NO_TARGET',
+                    $invalidTargetIds ? 'Semua target Susulan sudah tidak memenuhi syarat. Batalkan atau perbaiki target pada halaman Susulan.'
+                        : 'Belum ada peserta target untuk Preparation.');
+            }
 
             $version = (new PsychologyInstrumentService())->lockForPreparation($db, (int) $context['psych_instrument_version_id']);
             $context['version_status'] = 'LOCKED';
@@ -254,8 +294,9 @@ class PsychologyPreparationService
                 'section_type' => (string) $row['section_type'], 'section_name' => (string) $row['section_name'],
                 'section_key' => (string) $row['section_key'], 'response_mode' => (string) $row['response_mode'],
                 'section_instructions' => (string) ($row['instructions_html'] ?? ''),
-                'runtime_question_type' => $row['response_mode'] === 'SINGLE_CHOICE' ? 'PG'
-                    : ($row['response_mode'] === 'MULTIPLE_CHOICE' ? 'PG_KOMPLEKS' : 'URAIAN'),
+                'runtime_question_type' => (string) $row['item_type'] === 'MOST_LEAST' ? 'MOST_LEAST'
+                    : ($row['response_mode'] === 'SINGLE_CHOICE' ? 'PG'
+                    : ($row['response_mode'] === 'MULTIPLE_CHOICE' ? 'PG_KOMPLEKS' : 'URAIAN')),
                 'item_type' => (string) $row['item_type'],
                 'scoring_model' => (string) ($version['scoring_model'] ?? 'MATRIX'),
                 'max_point' => (float) $row['max_point'], 'reverse_scoring' => (bool) $row['reverse_scoring'],
@@ -311,6 +352,84 @@ class PsychologyPreparationService
                   AND j.psych_instrument_version_id IS NOT NULL";
         if ($lock) $sql .= ' FOR UPDATE';
         return $db->query($sql, [$jadwalId])->getRowArray() ?: null;
+    }
+
+    private function invalidSusulanTargets($db, array $context): array
+    {
+        if (($context['jenis_jadwal'] ?? '') !== 'SUSULAN') return [];
+
+        $rootId = (int) ($context['parent_jadwal_id'] ?? 0);
+        $rows = $db->query(
+            "SELECT t.peserta_kegiatan_id, t.target_mode, t.supersede_attempt_id,
+                    pk.kegiatan_id, pk.status AS membership_status,
+                    p.id AS participant_id, p.status AS participant_status,
+                    EXISTS (
+                        SELECT 1 FROM attempt active_attempt
+                        WHERE active_attempt.peserta_id = pk.peserta_id
+                          AND active_attempt.status = 'ACTIVE'
+                          AND active_attempt.jadwal_id <> t.jadwal_id
+                    ) AS has_active_elsewhere,
+                    EXISTS (
+                        SELECT 1 FROM attempt history_attempt
+                        WHERE history_attempt.root_jadwal_id = ?
+                          AND history_attempt.peserta_kegiatan_id = t.peserta_kegiatan_id
+                    ) AS has_root_history,
+                    EXISTS (
+                        SELECT 1 FROM attempt replacement_attempt
+                        WHERE replacement_attempt.id = t.supersede_attempt_id
+                          AND replacement_attempt.root_jadwal_id = ?
+                          AND replacement_attempt.peserta_kegiatan_id = t.peserta_kegiatan_id
+                          AND replacement_attempt.status = 'FINISHED'
+                          AND NOT EXISTS (
+                              SELECT 1 FROM attempt newer_attempt
+                              WHERE newer_attempt.root_jadwal_id = replacement_attempt.root_jadwal_id
+                                AND newer_attempt.peserta_kegiatan_id = replacement_attempt.peserta_kegiatan_id
+                                AND newer_attempt.id > replacement_attempt.id
+                          )
+                    ) AS replacement_is_latest_finished
+             FROM jadwal_peserta_target t
+             JOIN peserta_kegiatan pk ON pk.id = t.peserta_kegiatan_id
+             LEFT JOIN peserta p ON p.id = pk.peserta_id
+             WHERE t.jadwal_id = ? AND t.status = 'TARGETED'
+               AND NOT EXISTS (
+                    SELECT 1 FROM attempt own_attempt
+                    WHERE own_attempt.jadwal_id = t.jadwal_id
+                      AND own_attempt.peserta_kegiatan_id = t.peserta_kegiatan_id
+               )
+             ORDER BY t.peserta_kegiatan_id ASC",
+            [$rootId, $rootId, (int) $context['id']]
+        )->getResultArray();
+
+        $invalid = [];
+        foreach ($rows as $row) {
+            $reason = null;
+            if ((int) $row['kegiatan_id'] !== (int) $context['kegiatan_id']) {
+                $reason = 'Membership peserta tidak lagi berada pada Kegiatan sumber.';
+            } elseif ($row['membership_status'] !== 'ACTIVE'
+                || $row['participant_id'] === null
+                || $row['participant_status'] !== 'ACTIVE') {
+                $reason = 'Peserta atau membership Kegiatan tidak aktif.';
+            } elseif ((int) $row['has_active_elsewhere'] === 1) {
+                $reason = 'Peserta sedang mempunyai Attempt ACTIVE pada Jadwal lain.';
+            } elseif ($row['target_mode'] === 'FIRST_ATTEMPT'
+                && (int) $row['has_root_history'] === 1) {
+                $reason = 'FIRST_ATTEMPT sudah mempunyai histori Attempt pada Jadwal utama.';
+            } elseif ($row['target_mode'] === 'REPLACEMENT'
+                && (int) $row['replacement_is_latest_finished'] !== 1) {
+                $reason = 'Attempt replacement bukan lagi Attempt FINISHED terbaru.';
+            } elseif (!in_array($row['target_mode'], ['FIRST_ATTEMPT', 'REPLACEMENT'], true)) {
+                $reason = 'Mode target Susulan tidak valid.';
+            }
+
+            if ($reason !== null) {
+                $invalid[] = [
+                    'peserta_kegiatan_id' => (int) $row['peserta_kegiatan_id'],
+                    'target_mode' => (string) $row['target_mode'],
+                    'reason' => $reason,
+                ];
+            }
+        }
+        return $invalid;
     }
 
     private function targets($db, array $context): array

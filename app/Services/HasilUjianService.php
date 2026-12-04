@@ -166,6 +166,7 @@ class HasilUjianService
                 ->join('jadwal AS rootj', 'rootj.id = orp.root_jadwal_id')
                 ->join('kegiatan AS k', 'k.id = rootj.kegiatan_id')
                 ->where('rs.result_type', 'ACADEMIC')
+                ->where('rootj.psych_instrument_id', null)
                 ->orderBy('k.id', 'DESC')
                 ->get()->getResultArray(),
             'jadwal' => $db->table('official_result_pointer AS orp')
@@ -177,6 +178,7 @@ class HasilUjianService
                 ->join('bank_soal AS b', 'b.id = rootj.bank_soal_id', 'left')
                 ->join('mata_pelajaran AS m', 'm.id = b.mapel_id', 'left')
                 ->where('rs.result_type', 'ACADEMIC')
+                ->where('rootj.psych_instrument_id', null)
                 ->orderBy('rootj.mulai_at', 'DESC')
                 ->get()->getResultArray(),
             'mapel' => $db->table('official_result_pointer AS orp')
@@ -187,6 +189,7 @@ class HasilUjianService
                 ->join('bank_soal AS b', 'b.id = rootj.bank_soal_id')
                 ->join('mata_pelajaran AS m', 'm.id = b.mapel_id')
                 ->where('rs.result_type', 'ACADEMIC')
+                ->where('rootj.psych_instrument_id', null)
                 ->orderBy('m.urutan', 'ASC')
                 ->orderBy('m.nama_mapel', 'ASC')
                 ->get()->getResultArray(),
@@ -195,7 +198,9 @@ class HasilUjianService
                 ->select('a.rombel_snapshot AS nama')
                 ->join('result_snapshot AS rs', 'rs.id = orp.result_snapshot_id')
                 ->join('attempt AS a', 'a.id = orp.attempt_id')
+                ->join('jadwal AS rootj', 'rootj.id = orp.root_jadwal_id')
                 ->where('rs.result_type', 'ACADEMIC')
+                ->where('rootj.psych_instrument_id', null)
                 ->orderBy('a.rombel_snapshot', 'ASC')
                 ->get()->getResultArray(),
         ]];
@@ -218,7 +223,9 @@ class HasilUjianService
             ->join('kegiatan AS k', 'k.id = rootj.kegiatan_id')
             ->join('bank_soal AS b', 'b.id = rootj.bank_soal_id', 'left')
             ->join('mata_pelajaran AS m', 'm.id = b.mapel_id', 'left')
-            ->where('rs.result_type', 'ACADEMIC');
+            ->where('rs.result_type', 'ACADEMIC')
+            ->where('a.status', 'FINISHED')
+            ->where('rootj.psych_instrument_id', null);
     }
 
     private function applyFilters($builder, array $query): void

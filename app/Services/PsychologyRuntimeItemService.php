@@ -8,7 +8,7 @@ class PsychologyRuntimeItemService
     {
         $rows = $db->table('prepared_assignment_item AS pai')
             ->select('pai.id AS item_id, pai.sequence_no, pai.psych_item_revision_id, pai.metadata_json, '
-                . 'pir.content_html, pir.item_type, pir.reverse_scoring')
+                . 'pir.content_html, pir.item_type')
             ->join('psych_item_revision AS pir', 'pir.id = pai.psych_item_revision_id')
             ->where('pai.prepared_assignment_id', $assignmentId)
             ->where('pai.psych_item_id IS NOT NULL', null, false)
@@ -19,7 +19,7 @@ class PsychologyRuntimeItemService
             $meta = json_decode((string) ($row['metadata_json'] ?? ''), true);
             $meta = is_array($meta) ? $meta : [];
             $type = (string) ($meta['runtime_question_type'] ?? '');
-            if (!in_array($type, ['PG', 'PG_KOMPLEKS', 'URAIAN'], true)) {
+            if (!in_array($type, ['PG', 'PG_KOMPLEKS', 'URAIAN', 'MOST_LEAST'], true)) {
                 $type = 'URAIAN';
             }
             $item = [
@@ -36,10 +36,9 @@ class PsychologyRuntimeItemService
                     'section_type' => (string) ($meta['section_type'] ?? ''),
                     'section_name' => (string) ($meta['section_name'] ?? ''),
                     'item_type' => (string) $row['item_type'],
-                    'reverse_scoring' => (bool) $row['reverse_scoring'],
                 ],
             ];
-            if (in_array($type, ['PG', 'PG_KOMPLEKS'], true)) {
+            if (in_array($type, ['PG', 'PG_KOMPLEKS', 'MOST_LEAST'], true)) {
                 $options = $db->table('psych_option')
                     ->select('option_key, content_html')
                     ->where('psych_item_revision_id', (int) $row['psych_item_revision_id'])

@@ -167,6 +167,7 @@
                                     <div class="col-md-3">
                                         <label class="cbt-form-label" for="psychItemType">Item Type</label>
                                         <input class="form-control" id="psychItemType" value="SINGLE_CHOICE" required>
+                                        <div class="form-text">Contoh: LIKERT, FORCED_CHOICE, SELECT_ONE, MOST_LEAST</div>
                                     </div>
                                     <div class="col-md-1">
                                         <label class="cbt-form-label" for="psychItemOrder">Urutan</label>
@@ -232,8 +233,29 @@
                 <div class="col-12">
                     <section class="manager-section-card">
                         <div class="card-body">
+                            <h2 class="fs-6 mb-2">Normalisasi Skor</h2>
+                            <p class="small text-secondary">Normalisasi opsional dan terpisah dari norma kategori. PERCENT_OF_MAX mengubah skor mentah menjadi skala 0–100 berdasarkan maksimum teoritis instrumen/dimensi.</p>
+                            <form id="psychScoringConfigForm" class="row g-2 align-items-end">
+                                <div class="col-md-6">
+                                    <label class="cbt-form-label" for="psychNormalizationFormula">Formula</label>
+                                    <select class="form-select" id="psychNormalizationFormula">
+                                        <option value="">Tidak digunakan</option>
+                                        <option value="PERCENT_OF_MAX">Persentase dari skor maksimum (0–100)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <button class="btn btn-outline-primary" type="submit" id="psychSaveScoringConfig">Simpan Kebijakan Scoring</button>
+                                </div>
+                            </form>
+                            <div class="small text-secondary mt-2">Kebijakan tersimpan pada versi instrumen dan menjadi bagian fingerprint. Hanya dapat diubah selama versi DRAFT dan belum terkunci.</div>
+                        </div>
+                    </section>
+                </div>
+                <div class="col-12">
+                    <section class="manager-section-card">
+                        <div class="card-body">
                             <h2 class="fs-6 mb-3">Norma Versi</h2>
-                            <p class="small text-secondary">Gunakan kunci populasi yang konsisten (huruf/angka/titik/garis bawah). Kosong berarti norma umum. Norma hanya dicatat pada versi; penerapan ke hasil tetap nonaktif sampai populasi peserta dapat dipastikan cocok.</p>
+                            <p class="small text-secondary">Gunakan kunci populasi yang konsisten (huruf/angka/titik/garis bawah). Kosong berarti norma umum. Hasil hanya memakai norma dengan kunci populasi yang sama persis; tidak ada fallback otomatis ke norma umum.</p>
                             <form id="psychNormForm" class="row g-2">
                                 <div class="col-md-2"><label class="cbt-form-label" for="psychNormDimension">Dimensi</label><select class="form-select" id="psychNormDimension"><option value="">Total</option></select></div>
                                 <div class="col-md-2"><label class="cbt-form-label" for="psychNormGroup">Kunci Populasi</label><input class="form-control" id="psychNormGroup" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" placeholder="MISAL: KELAS_7"></div>

@@ -79,13 +79,18 @@ class AttemptFinalizeService
                 return $this->error(409, 'SYNC_REVISION_AHEAD', 'Revisi sync client lebih baru daripada server.');
             }
 
-            $nowTs = time();
-            $deadlineTs = strtotime((string) $attempt['deadline_at']);
-            if ($reason === 'TIMEOUT' && $deadlineTs !== false && $nowTs + 2 < $deadlineTs) {
+            $now = $ownership->now();
+            $deadline = new \DateTimeImmutable(
+                (string) $attempt['deadline_at'],
+                $ownership->timezone()
+            );
+            // STRICT: TIMEOUT is accepted only at or after the authoritative
+            // server deadline. Do not introduce a client/network grace window.
+            if ($reason === 'TIMEOUT' && $now < $deadline) {
                 $db->transRollback();
                 return $this->error(409, 'TIMEOUT_TOO_EARLY', 'Waktu ujian belum habis.');
             }
-            if ($deadlineTs !== false && $nowTs > $deadlineTs) $reason = 'TIMEOUT';
+            if ($now > $deadline) $reason = 'TIMEOUT';
 
             $snapshot = $attempt['psych_instrument_id'] !== null
                 ? (new PsychologyScoringService())->snapshot($db, $attempt, true)
@@ -189,7 +194,8 @@ class AttemptFinalizeService
         $snapshot = $db->table('result_snapshot')
             ->where('attempt_id', (int) $attempt['id'])
             ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
-        $show = (int) $attempt['tampilkan_nilai_saat_selesai'] === 1
+        $show = (string) $attempt['status'] === 'FINISHED'
+            && (int) $attempt['tampilkan_nilai_saat_selesai'] === 1
             && $attempt['psych_instrument_id'] === null;
         $snapshotPayload = $snapshot === null
             ? []
@@ -209,7 +215,8 @@ class AttemptFinalizeService
             'click_score' => $show && $snapshot !== null ? $snapshot['click_score'] : null,
             'typed_score' => $show && $snapshot !== null ? $snapshot['typed_score'] : null,
             'final_score' => $show && $snapshot !== null ? $snapshot['final_score'] : null,
-            'typed_score_state' => $typedState,
+            // Psychological scoring progress is manager-only; do not expose it through participant finalization.
+            'typed_score_state' => $show ? $typedState : 'NOT_APPLICABLE',
             'redirect' => base_url('attempt/' . (int) $attempt['id'] . '/selesai'),
         ]];
     }

@@ -303,6 +303,7 @@ $routes->group(
         $routes->put('psychology/versions/(:num)/items/revise', $psychology . 'reviseItem/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/dimensions', $psychology . 'createDimension/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/norms', $psychology . 'saveNorm/$1', $examFilter);
+        $routes->put('psychology/versions/(:num)/scoring-config', $psychology . 'saveScoringConfig/$1', $examFilter);
         $routes->get('psychology/versions/(:num)/preflight', $psychology . 'preflight/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/publish', $psychology . 'publish/$1', $examFilter);
         $psychImport = 'Api\\Manager\\Psychology\\PsychologyImportController::';

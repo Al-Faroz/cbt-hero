@@ -23,11 +23,11 @@ class PsychologyResultService
         $rows = $db->table('official_result_pointer AS op')
             ->select('op.result_snapshot_id, op.attempt_id, a.nomor_peserta_snapshot, a.nama_snapshot, '
                 . 'a.rombel_snapshot, attempt_j.psych_instrument_version_id AS attempt_version_id, '
-                . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at')
+                . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at, rs.payload_json')
             ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id')
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
-            ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
+            ->where('op.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
             ->get()->getResultArray();
 
@@ -57,6 +57,16 @@ class PsychologyResultService
             && (string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] !== null
         ));
         $rawScores = array_map(static fn(array $row): float => (float) $row['final_score'], $completeRows);
+        $normalizedScores = [];
+        $normalizationStatuses = [];
+        foreach ($completeRows as $completeRow) {
+            $snapshotPayload = json_decode((string) ($completeRow['payload_json'] ?? ''), true);
+            $snapshotPayload = is_array($snapshotPayload) ? $snapshotPayload : [];
+            $normalizationStatuses[] = (string) ($snapshotPayload['normalization_status'] ?? 'NOT_CONFIGURED');
+            if (isset($snapshotPayload['total_normalized_score']) && is_numeric($snapshotPayload['total_normalized_score'])) {
+                $normalizedScores[] = (float) $snapshotPayload['total_normalized_score'];
+            }
+        }
         $summaryDimensions = [];
         $completeSnapshotIds = array_values(array_unique(array_map(
             static fn(array $row): int => (int) $row['result_snapshot_id'], $completeRows
@@ -64,7 +74,7 @@ class PsychologyResultService
         if ($completeSnapshotIds !== []) {
             $dimensionRows = $db->table('psych_dimension_result AS dr')
                 ->select('dr.psych_dimension_id, dr.dimension_code_snapshot AS code, '
-                    . 'dr.dimension_name_snapshot AS name, dr.raw_score')
+                    . 'dr.dimension_name_snapshot AS name, dr.raw_score, dr.normalized_score')
                 ->whereIn('dr.result_snapshot_id', $completeSnapshotIds)
                 ->orderBy('dr.sort_order', 'ASC')->get()->getResultArray();
             $byDimension = [];
@@ -73,11 +83,16 @@ class PsychologyResultService
                 $byDimension[$dimensionId]['code'] = (string) $dimensionRow['code'];
                 $byDimension[$dimensionId]['name'] = (string) $dimensionRow['name'];
                 $byDimension[$dimensionId]['scores'][] = (float) $dimensionRow['raw_score'];
+                if ($dimensionRow['normalized_score'] !== null) {
+                    $byDimension[$dimensionId]['normalized_scores'][] = (float) $dimensionRow['normalized_score'];
+                }
             }
             foreach ($byDimension as $dimension) {
                 $summaryDimensions[] = [
                     'code' => $dimension['code'], 'name' => $dimension['name'],
                     'statistics' => $this->descriptiveStatistics($dimension['scores']),
+                    'raw_score' => $this->descriptiveStatistics($dimension['scores']),
+                    'normalized_score' => $this->descriptiveStatistics($dimension['normalized_scores'] ?? []),
                 ];
             }
         }
@@ -87,6 +102,8 @@ class PsychologyResultService
             'pending_count' => count($rows) - count($completeRows),
             'version_mismatch_count' => $versionMismatchCount,
             'raw_score' => $this->descriptiveStatistics($rawScores),
+            'normalized_score' => $this->descriptiveStatistics($normalizedScores),
+            'normalization_status' => array_count_values($normalizationStatuses),
             'dimensions' => $summaryDimensions,
             'note' => 'Statistik deskriptif dari skor mentah; bukan norma, diagnosis, atau interpretasi klinis.',
         ];
@@ -95,6 +112,9 @@ class PsychologyResultService
             'VIEW_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT', 'Melihat daftar hasil psikologi Jadwal #' . $jadwalId,
             (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
             'jadwal', $jadwalId, null, ['result_count' => count($rows)]);
+
+        foreach ($rows as &$row) unset($row['payload_json']);
+        unset($row);
 
         // Summary permission must not disclose identifiable participant scores.
         // Keep aggregates calculated above, but only response-level permission
@@ -134,7 +154,7 @@ class PsychologyResultService
             ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id')
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
-            ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
+            ->where('op.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
             ->get()->getResultArray();
 
@@ -156,6 +176,7 @@ class PsychologyResultService
             foreach ($dimensionRows as $dimensionRow) {
                 $dimensionScoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']] = [
                     'raw_score' => $dimensionRow['raw_score'],
+                    'normalized_score' => $dimensionRow['normalized_score'],
                     'category' => $dimensionRow['category'],
                     'interpretation' => $dimensionRow['interpretation'],
                 ];
@@ -163,9 +184,10 @@ class PsychologyResultService
         }
 
         $stream = fopen('php://temp', 'r+');
-        $header = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah', 'Status Scoring', 'Final',
+        $header = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah', 'Skor Normalisasi Total', 'Status Normalisasi', 'Status Scoring', 'Final',
             'Kunci Populasi', 'Kategori Norma Total', 'Interpretasi Norma Total'];
         foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Skor Mentah)');
+        foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Skor Normalisasi)');
         foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Kategori)');
         foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Interpretasi)');
         fputcsv($stream, $header);
@@ -177,12 +199,14 @@ class PsychologyResultService
             $row = [
                 $this->csvSafe($result['nomor_peserta_snapshot']), $this->csvSafe($result['nama_snapshot']), $this->csvSafe($result['rombel_snapshot']),
                 $this->csvSafe($schedule['instrument_name']), $this->csvSafe($schedule['version_label']), $result['final_score'],
+                $payload['total_normalized_score'] ?? '', $this->csvSafe($payload['normalization_status'] ?? 'NOT_CONFIGURED'),
                 $result['scoring_status'], (int) $result['is_final'] === 1 ? 'FINAL' : 'PROVISIONAL',
                 $this->csvSafe($payload['population_key_snapshot'] ?? ''),
                 $this->csvSafe($totalNorm['category'] ?? ''),
                 $this->csvSafe($totalNorm['interpretation'] ?? ''),
             ];
             foreach ($dimensions as $dimension) $row[] = $scores[(int) $dimension['id']]['raw_score'] ?? '';
+            foreach ($dimensions as $dimension) $row[] = $scores[(int) $dimension['id']]['normalized_score'] ?? '';
             foreach ($dimensions as $dimension) $row[] = $this->csvSafe($scores[(int) $dimension['id']]['category'] ?? '');
             foreach ($dimensions as $dimension) $row[] = $this->csvSafe($scores[(int) $dimension['id']]['interpretation'] ?? '');
             fputcsv($stream, $row);
@@ -278,7 +302,7 @@ class PsychologyResultService
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
-            ->where('rs.id', $snapshotId)->where('rs.result_type', 'PSYCHOLOGY')->where('k.jenis', 'PSIKOLOGIS')
+            ->where('rs.id', $snapshotId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')->where('k.jenis', 'PSIKOLOGIS')
             ->where('root_j.jenis_jadwal', 'MAIN')->where('root_j.parent_jadwal_id', null)
             ->where('a.root_jadwal_id', 'root_j.id', false)
             ->get()->getRowArray();

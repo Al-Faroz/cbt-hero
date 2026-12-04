@@ -428,10 +428,13 @@
         wrapper.append(dimensionLine);
         syncItemSectionMode();
         syncDimensionMapEditor();
+        const scoringConfig = detail.config_json ? JSON.parse(detail.config_json) : {};
+        $('psychNormalizationFormula').value = scoringConfig?.scoring?.normalization?.formula || '';
+        $('psychSaveScoringConfig').disabled = state.version?.status !== 'DRAFT' || Boolean(detail.locked_at);
         const norms = detail.norms || [];
         const normLine = document.createElement('div');
         normLine.className = 'small text-secondary mt-3 fw-semibold';
-        normLine.textContent = 'Tabel norma versi (' + norms.length + ' baris) · belum diterapkan ke hasil';
+        normLine.textContent = 'Tabel norma versi (' + norms.length + ' baris) · exact population-key matching';
         wrapper.append(normLine);
         const normList = document.createElement('div');
         normList.className = 'table-responsive mt-1';
@@ -660,6 +663,24 @@
             feedback(editing
                 ? 'Revisi item #' + data.psych_item_revision_id + ' tersimpan; revisi sebelumnya tetap ada.'
                 : 'Item #' + data.psych_item_id + ' berhasil ditambahkan.');
+        } catch (error) { feedback(error.message, true); }
+    });
+
+    $('psychScoringConfigForm').addEventListener('submit', async event => {
+        event.preventDefault();
+        try {
+            const versionId = requireVersion();
+            if (state.version?.status !== 'DRAFT' || state.detail?.locked_at) {
+                throw new Error('Kebijakan scoring hanya dapat diubah pada versi DRAFT yang belum terkunci.');
+            }
+            const formula = $('psychNormalizationFormula').value;
+            await api(base + '/versions/' + versionId + '/scoring-config', 'PUT', {
+                scoring: {normalization: {formula}},
+            });
+            await selectVersion(versionId);
+            feedback(formula
+                ? 'Formula normalisasi PERCENT_OF_MAX disimpan pada versi instrumen.'
+                : 'Normalisasi skor dinonaktifkan pada versi instrumen.');
         } catch (error) { feedback(error.message, true); }
     });
 
