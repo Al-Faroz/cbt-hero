@@ -169,10 +169,10 @@
                         </div>
                     </section>
                 </div>
-                <div class="col-lg-6">
+                <div class="col-lg-6" id="psychWizardDimensions">
                     <section class="manager-section-card h-100">
                         <div class="card-body">
-                            <h2 class="fs-6 mb-3">Dimensi Pengukuran</h2>
+                            <h2 class="fs-6 mb-3">Tahap 2 — Dimensi Pengukuran</h2>
                             <form id="psychDimensionForm">
                                 <label class="cbt-form-label" for="psychDimensionCode">Kode Dimensi</label>
                                 <input class="form-control mb-2" id="psychDimensionCode" placeholder="KETELITIAN" required>
