@@ -150,19 +150,19 @@ class PsychologyImportService
                     $sequence = filter_var($payload['sequence_no'] ?? null, FILTER_VALIDATE_INT);
                     $itemType = strtoupper(trim((string) ($payload['item_type'] ?? '')));
                     $section = $sectionMap[$sectionKey] ?? null;
-                    if ($section === null) $errors[] = 'Section key tidak ditemukan pada versi ini.';
-                    if (!preg_match('/^[A-Za-z0-9._:-]{1,64}$/D', $stableKey)) $errors[] = 'Stable key tidak valid.';
+                    if ($section === null) $errors[] = 'Kode Bagian tidak ditemukan pada versi instrumen yang dipilih.';
+                    if (!preg_match('/^[A-Za-z0-9._:-]{1,64}$/D', $stableKey)) $errors[] = 'Kode Butir tidak valid.';
                     $stableKeyKey = mb_strtolower($stableKey, 'UTF-8');
-                    if ($stableKey !== '' && isset($seenKeys[$stableKeyKey])) $errors[] = 'Stable key duplikat dalam file.';
+                    if ($stableKey !== '' && isset($seenKeys[$stableKeyKey])) $errors[] = 'Kode Butir tercatat lebih dari satu kali dalam file.';
                     if ($stableKey !== '') $seenKeys[$stableKeyKey] = true;
-                    if ($sequence === false || $sequence < 1) $errors[] = 'Sequence number harus bilangan bulat positif.';
-                    elseif (isset($seenSequences[$sequence])) $errors[] = 'Sequence number duplikat dalam file.';
+                    if ($sequence === false || $sequence < 1) $errors[] = 'Urutan Butir harus berupa bilangan bulat positif.';
+                    elseif (isset($seenSequences[$sequence])) $errors[] = 'Urutan Butir tidak boleh sama dalam satu file.';
                     else $seenSequences[$sequence] = true;
                     if (!is_numeric($payload['max_point'] ?? null) || (float) $payload['max_point'] < 0)
-                        $errors[] = 'Max point harus angka non-negatif.';
+                        $errors[] = 'Skor Maksimum harus berupa angka nol atau lebih.';
                     if (trim((string) ($payload['content_html'] ?? '')) === '') $errors[] = 'Konten item wajib diisi.';
                     if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TEXT', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST'], true))
-                        $errors[] = 'Item type tidak didukung.';
+                        $errors[] = 'Format Butir tidak didukung.';
                     $options = $payload['options'] ?? [];
                     $scoreMap = $payload['score_map'] ?? [];
                     $dimensionMap = $payload['dimension_map'] ?? [];
@@ -191,25 +191,25 @@ class PsychologyImportService
                     if ($section !== null) {
                         if ($section['section_type'] === 'OBJECTIVE') {
                             if (!in_array((string) $section['response_mode'], ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)) {
-                                $errors[] = 'Response mode section OBJECTIVE tidak valid.';
+                                $errors[] = 'Cara menjawab pada Bagian Pilihan Respons tidak valid.';
                             }
                             if ((string) $section['response_mode'] === 'MULTIPLE_CHOICE'
                                 && $itemType !== 'MULTIPLE_CHOICE') {
-                                $errors[] = 'Section MULTIPLE_CHOICE hanya menerima item MULTIPLE_CHOICE.';
+                                $errors[] = 'Bagian Pilih Lebih dari Satu hanya menerima format tersebut.';
                             }
                             if ((string) $section['response_mode'] === 'SINGLE_CHOICE'
                                 && !in_array($itemType, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST'], true)) {
-                                $errors[] = 'Item pada section SINGLE_CHOICE harus bertipe pilihan tunggal yang didukung.';
+                                $errors[] = 'Bagian Pilih Satu hanya menerima format butir pilihan tunggal yang didukung.';
                             }
                             if (in_array($itemType, ['LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST'], true)
                                 && (string) $section['response_mode'] !== 'SINGLE_CHOICE') {
-                                $errors[] = 'Item ' . $itemType . ' harus menggunakan response mode SINGLE_CHOICE.';
+                                $errors[] = 'Format Butir ' . $itemType . ' harus berada pada Bagian dengan cara menjawab Pilih Satu.';
                             }
                             if ($itemType === 'MOST_LEAST' && (int) ($payload['reverse_scoring'] ?? 0) === 1) {
-                                $errors[] = 'MOST_LEAST tidak boleh menggunakan reverse_scoring tingkat item.';
+                                $errors[] = 'Format Sesuai / Tidak Sesuai tidak menggunakan pembalikan skor tingkat butir.';
                             }
                             if (!$options) $errors[] = 'Section OBJECTIVE memerlukan opsi.';
-                            if ($itemType === 'MOST_LEAST' && count($options) < 2) $errors[] = 'MOST_LEAST memerlukan minimal dua opsi.';
+                            if ($itemType === 'MOST_LEAST' && count($options) < 2) $errors[] = 'Format Sesuai / Tidak Sesuai memerlukan sedikitnya dua pernyataan.';
                             if ($itemType === 'TEXT') $errors[] = 'Item TEXT tidak sesuai untuk section OBJECTIVE.';
                             $optionKeys = [];
                             foreach ($options as $option) {
@@ -220,7 +220,7 @@ class PsychologyImportService
                                 $optionKeys[$keyNormalized] = true;
                             }
                             if ($itemType === 'MOST_LEAST' && (string) $version['scoring_model'] !== 'MATRIX') {
-                                $errors[] = 'MOST_LEAST hanya didukung pada model scoring MATRIX.';
+                                $errors[] = 'Format Sesuai / Tidak Sesuai memerlukan model penskoran MATRIX.';
                             }
                             if ((string) $version['scoring_model'] === 'MATRIX') {
                                 if (!$scoreMap || !$dimensions) $errors[] = 'Model MATRIX memerlukan matriks skor dan dimensi.';
@@ -292,14 +292,14 @@ class PsychologyImportService
                                 }
                                 if (is_numeric($payload['max_point'] ?? null)
                                     && abs($maximum - (float) $payload['max_point']) > 0.0001)
-                                    $errors[] = 'Max Point harus sama dengan skor maksimum teoretis matriks (' . $maximum . ').';
+                                    $errors[] = 'Skor Maksimum harus sama dengan skor maksimum teoretis matriks (' . $maximum . ').';
                             } elseif ($scoreMap) {
                                 $errors[] = 'Model MANUAL tidak menerima matriks skor otomatis.';
                             }
                         } elseif ($section['section_type'] === 'WRITTEN') {
                             if ($itemType !== 'TEXT' || (string) $section['response_mode'] !== 'TEXT')
-                                $errors[] = 'Section WRITTEN hanya menerima item type dan response mode TEXT.';
-                            if ($options || $scoreMap) $errors[] = 'Section WRITTEN tidak menerima opsi atau scoring matrix objektif.';
+                                $errors[] = 'Bagian Isian / Uraian hanya menerima format Isian dengan cara menjawab Isian Teks.';
+                            if ($options || $scoreMap) $errors[] = 'Bagian Isian / Uraian tidak menggunakan pilihan respons atau matriks skor objektif.';
                         } else $errors[] = 'Jenis section tidak didukung untuk import.';
                     }
                     $dimensionSum = 0.0; $dimensionSeen = [];
@@ -317,10 +317,10 @@ class PsychologyImportService
                         $errors[] = 'Total bobot alokasi dimensi harus tepat 100%.';
                     $existing = $db->table('psych_item')->where('psych_instrument_id', (int) $version['psych_instrument_id'])
                         ->where('stable_key', $stableKey)->countAllResults();
-                    if ($existing > 0) $errors[] = 'Stable key sudah digunakan pada instrumen ini.';
+                    if ($existing > 0) $errors[] = 'Kode Butir sudah digunakan pada instrumen ini.';
                     $existingSequence = $db->table('psych_version_item')->where('psych_instrument_version_id', $versionId)
                         ->where('sequence_no', (int) $sequence)->countAllResults();
-                    if ($existingSequence > 0) $errors[] = 'Sequence number sudah digunakan pada versi ini.';
+                    if ($existingSequence > 0) $errors[] = 'Urutan Butir sudah digunakan pada versi ini.';
                 }
                 $status = $errors ? 'INVALID' : 'VALID';
                 $errors ? $invalid++ : $valid++;
