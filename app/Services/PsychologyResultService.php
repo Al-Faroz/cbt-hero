@@ -27,7 +27,7 @@ class PsychologyResultService
             ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id')
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
-            ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
+            ->where('op.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
             ->get()->getResultArray();
 
@@ -154,7 +154,7 @@ class PsychologyResultService
             ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id')
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
-            ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
+            ->where('op.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
             ->get()->getResultArray();
 
@@ -302,7 +302,7 @@ class PsychologyResultService
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
-            ->where('rs.id', $snapshotId)->where('rs.result_type', 'PSYCHOLOGY')->where('k.jenis', 'PSIKOLOGIS')
+            ->where('rs.id', $snapshotId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')->where('k.jenis', 'PSIKOLOGIS')
             ->where('root_j.jenis_jadwal', 'MAIN')->where('root_j.parent_jadwal_id', null)
             ->where('a.root_jadwal_id', 'root_j.id', false)
             ->get()->getRowArray();
