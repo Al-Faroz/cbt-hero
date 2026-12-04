@@ -16,6 +16,11 @@ class PsychologyImportService
         'section_key', 'stable_key', 'item_type', 'sequence_no', 'max_point',
         'content_html', 'options_json', 'score_map_json', 'dimension_map_json',
     ];
+    private const WORD_HEADERS = [
+        'kode bagian', 'kode butir', 'format butir', 'urutan', 'skor maksimum',
+        'pernyataan / pertanyaan', 'pilihan respons', 'matriks skor per dimensi',
+        'alokasi dimensi', 'pembalikan skor',
+    ];
     private const MAX_FILE = 5 * 1024 * 1024;
     private const MAX_ROWS = 200;
     private const MAX_UNCOMPRESSED = 30 * 1024 * 1024;
@@ -520,14 +525,21 @@ class PsychologyImportService
         foreach ($xp->query('./*[local-name()="tr"]', $table) as $tr) {
             $cells = [];
             foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) {
-                $text = '';
-                foreach ($xp->query('.//*[local-name()="t"]', $tc) as $part) $text .= $part->textContent;
-                $cells[] = trim($text);
+                $paragraphs = [];
+                foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
+                    $line = '';
+                    foreach ($xp->query('.//*[local-name()="t"] | .//*[local-name()="br"]', $paragraph) as $part) {
+                        if ($part->localName === 'br') $line .= "\n";
+                        else $line .= $part->textContent;
+                    }
+                    $paragraphs[] = $line;
+                }
+                $cells[] = trim(implode("\n", $paragraphs));
             }
             $rows[] = $cells;
             if (count($rows) > self::MAX_ROWS + 1) throw new RuntimeException('Maksimal 200 item per file.');
         }
-        return $this->rowsToPayload($rows);
+        return $this->rowsToPayload($rows, true);
     }
 
     private function parseXlsx(ZipArchive $zip): array
@@ -581,29 +593,59 @@ class PsychologyImportService
         return $this->rowsToPayload($rows);
     }
 
-    private function rowsToPayload(array $rows): array
+    private function rowsToPayload(array $rows, bool $wordDocument = false): array
     {
-        if (!$rows || count($rows[0]) !== count(self::HEADERS)
-            || array_map('strtolower', $rows[0]) !== self::HEADERS)
-            throw new RuntimeException('Header tabel harus sama persis dengan kontrak template Psikologi Batch 5I.');
+        if (!$rows) throw new RuntimeException('Tabel item tidak ditemukan.');
+        $header = array_map(static fn($value) => mb_strtolower(trim((string) $value), 'UTF-8'), $rows[0]);
+        $humanWord = $wordDocument && $header === self::WORD_HEADERS;
+        if (!$humanWord && ($header !== self::HEADERS)) {
+            throw new RuntimeException($wordDocument
+                ? 'Header Word tidak sesuai. Gunakan Template Word Instrumen Psikologi terbaru.'
+                : 'Header Excel harus sama persis dengan kontrak template Psikologi.');
+        }
+
         $result = [];
         foreach (array_slice($rows, 1) as $index => $values) {
-            if (count($values) > count(self::HEADERS)
-                && array_filter(array_slice($values, count(self::HEADERS)), static fn($value) => trim((string) $value) !== ''))
+            $expected = $humanWord ? count(self::WORD_HEADERS) : count(self::HEADERS);
+            if (count($values) > $expected
+                && array_filter(array_slice($values, $expected), static fn($value) => trim((string) $value) !== '')) {
                 throw new RuntimeException('Kolom tambahan pada tabel tidak didukung (baris ' . ($index + 2) . ').');
-            $values = array_pad(array_slice($values, 0, count(self::HEADERS)), count(self::HEADERS), '');
-            if (!array_filter($values, static fn($value) => trim((string) $value) !== '')) continue;
-            $data = array_combine(self::HEADERS, $values);
-            foreach (['options_json' => 'options', 'score_map_json' => 'score_map', 'dimension_map_json' => 'dimension_map'] as $from => $to) {
-                $raw = trim((string) $data[$from]);
-                if ($raw === '') $data[$to] = [];
-                else {
-                    $decoded = json_decode($raw, true);
-                    if (!is_array($decoded)) throw new RuntimeException('JSON ' . $from . ' pada baris ' . ($index + 2) . ' tidak valid.');
-                    $data[$to] = $decoded;
-                }
-                unset($data[$from]);
             }
+            $values = array_pad(array_slice($values, 0, $expected), $expected, '');
+            if (!array_filter($values, static fn($value) => trim((string) $value) !== '')) continue;
+
+            if ($humanWord) {
+                [$sectionKey, $stableKey, $typeLabel, $sequence, $maxPoint, $content, $optionText, $scoreText, $dimensionText, $reverseText] = $values;
+                $itemType = $this->wordItemType((string) $typeLabel);
+                if ($itemType === null) {
+                    throw new RuntimeException('Format Butir tidak dikenali pada baris ' . ($index + 2) . '. Pilih Likert, Forced-Choice, Pilih Satu, Sesuai / Tidak Sesuai, Pilihan Tunggal, Pilih Lebih dari Satu, atau Isian.');
+                }
+                $data = [
+                    'section_key' => trim((string) $sectionKey),
+                    'stable_key' => trim((string) $stableKey),
+                    'item_type' => $itemType,
+                    'sequence_no' => trim((string) $sequence),
+                    'max_point' => trim((string) $maxPoint),
+                    'content_html' => trim((string) $content),
+                    'options' => $this->parseWordOptions((string) $optionText),
+                    'score_map' => $this->parseWordScoreMap((string) $scoreText),
+                    'dimension_map' => $this->parseWordDimensionMap((string) $dimensionText),
+                    'reverse_scoring' => in_array(mb_strtolower(trim((string) $reverseText), 'UTF-8'), ['ya', 'yes', '1', 'true'], true) ? 1 : 0,
+                ];
+            } else {
+                $data = array_combine(self::HEADERS, $values);
+                foreach (['options_json' => 'options', 'score_map_json' => 'score_map', 'dimension_map_json' => 'dimension_map'] as $from => $to) {
+                    $raw = trim((string) $data[$from]);
+                    if ($raw === '') $data[$to] = [];
+                    else {
+                        $decoded = json_decode($raw, true);
+                        if (!is_array($decoded)) throw new RuntimeException('JSON ' . $from . ' pada baris ' . ($index + 2) . ' tidak valid.');
+                        $data[$to] = $decoded;
+                    }
+                    unset($data[$from]);
+                }
+            }
+
             $data['content_html'] = $this->safeTextHtml((string) $data['content_html']);
             foreach ($data['options'] as &$option) {
                 if (is_array($option) && isset($option['content_html']))
@@ -614,6 +656,80 @@ class PsychologyImportService
             if (count($result) > self::MAX_ROWS) throw new RuntimeException('Maksimal 200 item per file.');
         }
         if (!$result) throw new RuntimeException('Tidak ada baris item pada file.');
+        return $result;
+    }
+
+    private function wordItemType(string $label): ?string
+    {
+        return match (mb_strtolower(trim($label), 'UTF-8')) {
+            'pilihan tunggal' => 'SINGLE_CHOICE',
+            'pilih lebih dari satu' => 'MULTIPLE_CHOICE',
+            'likert' => 'LIKERT',
+            'forced-choice', 'forced choice' => 'FORCED_CHOICE',
+            'pilih satu' => 'SELECT_ONE',
+            'sesuai / tidak sesuai', 'sesuai/tidak sesuai' => 'MOST_LEAST',
+            'isian' => 'TEXT',
+            default => null,
+        };
+    }
+
+    private function parseWordOptions(string $source): array
+    {
+        $options = [];
+        foreach (preg_split('/\R/u', trim($source)) ?: [] as $index => $line) {
+            $line = trim($line);
+            if ($line === '') continue;
+            if (preg_match('/^([A-Za-z0-9_-]{1,64})\s*[.)|:-]\s*(.+)$/u', $line, $match)) {
+                $key = strtoupper($match[1]);
+                $content = trim($match[2]);
+            } else {
+                $key = chr(65 + count($options));
+                $content = $line;
+            }
+            if ($content !== '') $options[] = ['option_key' => $key, 'content_html' => $content];
+        }
+        return $options;
+    }
+
+    private function parseWordScoreMap(string $source): array
+    {
+        $result = [];
+        foreach (preg_split('/\R/u', trim($source)) ?: [] as $line) {
+            $line = trim($line);
+            if ($line === '') continue;
+            if (!preg_match('/^([A-Za-z0-9_-]{1,64})\s*[|:]\s*(.+)$/u', $line, $match)) {
+                throw new RuntimeException('Matriks skor harus memakai format: A | KODE_DIMENSI=1; KODE_DIMENSI_LAIN=0.');
+            }
+            $optionKey = strtoupper($match[1]);
+            foreach (preg_split('/\s*;\s*/u', trim($match[2])) ?: [] as $assignment) {
+                if (!preg_match('/^([A-Za-z0-9._-]{1,64})\s*=\s*(IGNORE|REVERSE\s*\(\s*[0-9]+(?:\.[0-9]+)?\s*\)|[0-9]+(?:\.[0-9]+)?)$/iu', trim($assignment), $rule)) {
+                    throw new RuntimeException('Aturan matriks skor tidak dikenali: ' . $assignment);
+                }
+                $code = strtoupper($rule[1]);
+                $value = strtoupper(str_replace(' ', '', $rule[2]));
+                $role = 'SELECT'; $points = 0.0;
+                if ($value === 'IGNORE') $role = 'IGNORE';
+                elseif (str_starts_with($value, 'REVERSE(')) {
+                    $role = 'REVERSE';
+                    $points = (float) trim(substr($value, 8), '()');
+                } else $points = (float) $value;
+                $result[] = ['option_key' => $optionKey, 'dimension_code' => $code, 'points' => $points, 'response_role' => $role];
+            }
+        }
+        return $result;
+    }
+
+    private function parseWordDimensionMap(string $source): array
+    {
+        $result = [];
+        foreach (preg_split('/[;\r\n]+/u', trim($source)) ?: [] as $assignment) {
+            $assignment = trim($assignment);
+            if ($assignment === '') continue;
+            if (!preg_match('/^([A-Za-z0-9._-]{1,64})\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*%?$/u', $assignment, $match)) {
+                throw new RuntimeException('Alokasi dimensi harus memakai format: KODE_DIMENSI=100%.');
+            }
+            $result[] = ['dimension_code' => strtoupper($match[1]), 'weight_percent' => (float) $match[2]];
+        }
         return $result;
     }
 
