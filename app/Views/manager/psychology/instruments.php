@@ -157,7 +157,7 @@
                             <form id="psychItemForm">
                                 <div class="row g-2">
                                     <div class="col-md-3">
-                                        <label class="cbt-form-label" for="psychItemSection">Section</label>
+                                        <label class="cbt-form-label" for="psychItemSection">Bagian</label>
                                         <select class="form-select" id="psychItemSection" required><option value="">Buat section dahulu</option></select>
                                     </div>
                                     <div class="col-md-3">
@@ -166,8 +166,16 @@
                                     </div>
                                     <div class="col-md-3">
                                         <label class="cbt-form-label" for="psychItemType">Format Butir</label>
-                                        <input class="form-control" id="psychItemType" value="SINGLE_CHOICE" required>
-                                        <div class="form-text">Contoh: LIKERT, FORCED_CHOICE, SELECT_ONE, MOST_LEAST</div>
+                                        <select class="form-select" id="psychItemType" required>
+                                            <option value="SINGLE_CHOICE">Pilihan Tunggal</option>
+                                            <option value="MULTIPLE_CHOICE">Pilih Lebih dari Satu</option>
+                                            <option value="LIKERT">Likert</option>
+                                            <option value="FORCED_CHOICE">Forced-Choice</option>
+                                            <option value="SELECT_ONE">Pilih Satu</option>
+                                            <option value="MOST_LEAST">Sesuai / Tidak Sesuai</option>
+                                            <option value="TEXT">Isian</option>
+                                        </select>
+                                        <div class="form-text" id="psychItemTypeHelp">Pilih format butir sesuai cara peserta memberikan respons.</div>
                                     </div>
                                     <div class="col-md-1">
                                         <label class="cbt-form-label" for="psychItemOrder">Urutan</label>
