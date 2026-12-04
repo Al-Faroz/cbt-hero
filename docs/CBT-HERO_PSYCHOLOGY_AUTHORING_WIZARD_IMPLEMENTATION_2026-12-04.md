@@ -139,3 +139,17 @@ Pemeriksaan source yang dilakukan belum merupakan runtime test atau acceptance t
 ### Status
 - Perubahan Word-only server-side dan penghapusan route generik telah ditulis pada branch PR #14.
 - Belum menjalankan PHP lint, JS check, uji upload DOCX/XLSX, dan round-trip parser. PR tetap Draft.
+
+## Batch 5O — penguatan validasi matriks dan alokasi dimensi
+
+- Validasi staging sekarang mewajibkan grid MATRIX lengkap: setiap pilihan harus memiliki aturan untuk setiap dimensi versi, bukan hanya pada MOST_LEAST.
+- Butir MATRIX wajib memiliki alokasi dimensi.
+- Butir Isian pada model MANUAL wajib memiliki alokasi dimensi.
+- Validasi jumlah bobot alokasi tetap mensyaratkan total 100% bila mapping disediakan.
+- Kesesuaian tipe butir dengan section response mode, opsi unik, kode dimensi yang terdaftar, dan aturan MOST_LEAST tetap diperiksa sebelum commit.
+
+### Batas audit format Word
+Parser DOCX saat ini mengambil teks dari node Word `w:t` dan pemisah baris. Ia belum mengonversi run formatting (bold/italic/underline), hyperlink, gambar/media, atau properti bidi/RTL menjadi representasi HTML yang dipertahankan. Konten sel selanjutnya dilewatkan ke sanitasi teks, sehingga format kaya tidak boleh diklaim sudah didukung. Implementasi rich text/media memerlukan renderer DOCX terkontrol dan sanitasi allowlist sebelum masuk normalized item contract; belum diterapkan pada perubahan ini.
+
+### Verifikasi
+Source ditinjau statis; lint PHP, uji parser DOCX, dan uji database belum dijalankan.
