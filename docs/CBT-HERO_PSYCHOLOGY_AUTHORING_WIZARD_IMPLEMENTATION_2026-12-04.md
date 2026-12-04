@@ -202,3 +202,27 @@ Perubahan renderer ditulis pada branch PR #14. Status ini adalah implementasi so
 ### Batas dan verifikasi
 - Import Word tetap melalui staging/validation dan commit yang memanggil jalur penyimpanan item; kontrak section/type kini diperiksa kembali saat penyimpanan.
 - Belum dijalankan PHP lint, JS check, atau runtime acceptance. Pemeriksaan ini adalah perubahan source; perlu fixture untuk setiap kombinasi jenis Bagian, response mode, dan tipe butir sebelum dianggap PASS.
+
+## Penguatan validasi scoring pada jalur create/revise Manual Editor
+
+Pemeriksaan lanjutan menemukan bahwa kontrak section/type dan pemeriksaan opsi unik sebelumnya belum benar-benar simetris: jalur revise belum memanggil pemeriksaan kontrak yang sama, sementara create memiliki blok pemeriksaan yang terduplikasi. Keduanya telah dirapikan.
+
+Kedua jalur create dan revise sekarang menjalankan validasi scoring sebelum menulis revisi:
+- Model MANUAL menolak payload matriks agar matriks MATRIX tidak tersimpan sebagai konfigurasi yang tampak aktif tetapi diabaikan engine.
+- Model MATRIX mensyaratkan pilihan respons dan minimal satu dimensi versi.
+- Grid harus lengkap untuk setiap kombinasi pilihan × dimensi versi.
+- Tuple pilihan-dimensi duplikat, pilihan/dimensi di luar versi, role yang tidak dikenal, serta nilai poin non-finite/negatif ditolak.
+- MOST_LEAST hanya menerima role SELECT/IGNORE, tidak menerima reverse scoring, dan tetap memeriksa theoretical maximum sesuai kontrak.
+- Reverse item-level hanya untuk SINGLE_CHOICE; reverse item-level dan role REVERSE tidak boleh digunakan bersamaan.
+- MATRIX objective tidak menerima dimension allocation map terpisah karena dimensi scoring berasal dari matriks.
+- Skor maksimum pada create/revise harus sama dengan theoretical maximum berdasarkan aturan scoring yang saat ini dipakai preflight/engine.
+
+Validasi ini berjalan pada service bersama, sehingga jalur Manual Editor dan Word import yang menggunakan createItem/reviseItem memperoleh pemeriksaan domain yang sama. Preflight versi tetap menjadi pemeriksaan ulang atas data tersimpan sebelum publikasi.
+
+### Catatan kontrak nilai negatif
+
+Audit lama mencatat nilai negatif sebagai keputusan domain yang belum difinalkan, sedangkan scoring runtime saat ini menolak poin negatif. Implementasi authoring mengikuti perilaku runtime yang fail-closed dan menolak nilai negatif; ini bukan keputusan psikometri baru bahwa instrumen tidak boleh menggunakan penalti. Semantik nilai negatif tetap perlu keputusan eksplisit pada master scoring contract sebelum fitur tersebut diaktifkan.
+
+### Verifikasi
+
+Perubahan baru ditinjau statis melalui source PR. PHP lint, unit/contract test, fixture DOCX, transaksi DB, dan runtime acceptance belum dijalankan. Jangan menyebut validasi ini PASS sebelum pengujian tersebut dilakukan.
