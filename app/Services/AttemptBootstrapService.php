@@ -119,6 +119,9 @@ class AttemptBootstrapService
         $ownership = new AttemptOwnershipService();
         $attempt = $ownership->owned($db, $participantId, $attemptId);
         if ($attempt === null) return $this->error(404, 'NOT_FOUND', 'Attempt tidak ditemukan.');
+        if ($attempt['status'] !== 'ACTIVE') {
+            return $this->error(409, 'ATTEMPT_NOT_ACTIVE', 'Media hanya tersedia selama Attempt aktif.');
+        }
 
         $row = $db->table('prepared_assignment_media AS pam')
             ->select('ma.*')->join('media_assets AS ma', 'ma.id = pam.media_asset_id')
