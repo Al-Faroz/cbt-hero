@@ -86,7 +86,7 @@
                                 <div class="text-secondary mt-1">Catatan: Template Excel saat ini masih menggunakan format teknis. Template Word disiapkan dengan susunan isian yang lebih mudah dipahami. Bagian dan dimensi harus sudah tersedia pada versi yang dipilih.</div>
                             </details>
                             <div class="small d-flex flex-wrap gap-3">
-                                <a href="<?= esc(base_url('manager/api/psychology/import-template/xlsx'), 'attr') ?>">Template Excel</a>
+                                <a id="psychExcelTemplateLink" class="disabled" aria-disabled="true" href="#">Template Excel (lengkapi Bagian & Dimensi)</a>
                                 <a id="psychWordTemplateLink" class="disabled" aria-disabled="true" href="#">Template Word (pilih versi DRAFT)</a>
                             </div>
                         </div>
