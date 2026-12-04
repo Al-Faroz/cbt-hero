@@ -308,3 +308,26 @@ Commit `67c65fc` memindahkan pemeriksaan status FINAL root/child dan kesiapan ve
 - [x] Preparation baru tetap diblokir setelah root/child FINAL.
 - [ ] Lint lokal `PsychologyPreparationService.php`.
 - [ ] Uji replay key sama setelah finalisasi dan key sama dengan payload berbeda pada MariaDB.
+
+
+## Follow-up — official result wajib berasal dari Attempt FINISHED
+
+### Temuan
+Official pointer normalnya dibuat saat snapshot Attempt disimpan dan dihapus saat Attempt lama diganti. Namun query daftar hasil, detail snapshot, dan ekspor sebelumnya hanya memercayai keberadaan pointer; ketiganya belum memeriksa status Attempt yang ditunjuk. Jika terjadi inkonsistensi data pointer di luar alur transaksi normal, Attempt berstatus SUPERSEDED masih berpotensi terbaca sebagai hasil resmi.
+
+### Perbaikan
+Commit `ddd943a` menambahkan syarat `attempt.status = FINISHED` pada:
+- daftar hasil Psikologi dan agregatnya;
+- detail snapshot hasil;
+- ekspor CSV.
+
+Dengan demikian, official pointer dan status lifecycle Attempt harus sama-sama valid. Snapshot historis tetap tersimpan untuk audit, tetapi tidak disajikan sebagai hasil resmi setelah Attempt menjadi SUPERSEDED.
+
+### Pemeriksaan lintas batas
+- [x] Result list hanya membaca pointer milik Attempt FINISHED.
+- [x] Detail hanya membuka snapshot resmi milik Attempt FINISHED.
+- [x] CSV hanya mengekspor pointer milik Attempt FINISHED.
+- [x] Replacement tetap menghapus pointer lama secara transaksional.
+- [x] Snapshot historis tidak dihapus.
+- [ ] Lint lokal `PsychologyResultService.php`.
+- [ ] Uji MariaDB: pointer valid pada FINISHED, pointer sengaja stale pada SUPERSEDED, dan pointer baru setelah replacement FINISHED.
