@@ -689,7 +689,7 @@ class PsychologyImportService
         $cellHtml = static function ($tc) use ($xp): string {
             $paragraphs = [];
             foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
-                $rtl = $xp->query('./*[local-name()="pPr"]/*[local-name()="bidi"]', $paragraph)->length > 0;
+                $rtl = $xp->query('./*[local-name()="pPr"]/*[local-name()="bidi"] | .//*[local-name()="rPr"]/*[local-name()="rtl"]', $paragraph)->length > 0;
                 $parts = [];
                 foreach ($xp->query('./*[local-name()="r"] | ./*[local-name()="hyperlink"]/*[local-name()="r"]', $paragraph) as $run) {
                     $text = '';
