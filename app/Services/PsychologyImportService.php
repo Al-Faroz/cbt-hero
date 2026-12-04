@@ -118,11 +118,17 @@ class PsychologyImportService
         $sections = $db->table('psych_section')->where('psych_instrument_version_id', $versionId)->get()->getResultArray();
         $sectionMap = [];
         foreach ($sections as $section) $sectionMap[$section['section_key']] = $section;
-        $dimensions = array_map('intval', array_column(
-            $db->table('psych_version_dimension')->select('psych_dimension_id')
-                ->where('psych_instrument_version_id', $versionId)->get()->getResultArray(),
-            'psych_dimension_id'
-        ));
+        $dimensionRows = $db->table('psych_version_dimension AS pvd')
+            ->select('pvd.psych_dimension_id, pd.code')
+            ->join('psych_dimension AS pd', 'pd.id = pvd.psych_dimension_id')
+            ->where('pvd.psych_instrument_version_id', $versionId)->get()->getResultArray();
+        $dimensions = [];
+        $dimensionCodeMap = [];
+        foreach ($dimensionRows as $dimensionRow) {
+            $dimensionId = (int) $dimensionRow['psych_dimension_id'];
+            $dimensions[] = $dimensionId;
+            $dimensionCodeMap[mb_strtoupper((string) $dimensionRow['code'], 'UTF-8')] = $dimensionId;
+        }
 
         $rows = $db->table('psych_import_staging_items')->where('psych_import_job_id', $jobId)
             ->orderBy('row_no')->get()->getResultArray();
@@ -160,8 +166,28 @@ class PsychologyImportService
                     $options = $payload['options'] ?? [];
                     $scoreMap = $payload['score_map'] ?? [];
                     $dimensionMap = $payload['dimension_map'] ?? [];
-                    if (!is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap))
-                        $errors[] = 'Options, score map, dan dimension map harus berupa array.';
+                    if (!is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)) {
+                        $errors[] = 'Pilihan respons, matriks skor, dan alokasi dimensi harus berupa daftar yang valid.';
+                    } else {
+                        foreach ($scoreMap as &$scoreRule) {
+                            if (is_array($scoreRule) && !isset($scoreRule['dimension_id']) && isset($scoreRule['dimension_code'])) {
+                                $code = mb_strtoupper(trim((string) $scoreRule['dimension_code']), 'UTF-8');
+                                $scoreRule['dimension_id'] = $dimensionCodeMap[$code] ?? 0;
+                                unset($scoreRule['dimension_code']);
+                            }
+                        }
+                        unset($scoreRule);
+                        foreach ($dimensionMap as &$dimensionRule) {
+                            if (is_array($dimensionRule) && !isset($dimensionRule['dimension_id']) && isset($dimensionRule['dimension_code'])) {
+                                $code = mb_strtoupper(trim((string) $dimensionRule['dimension_code']), 'UTF-8');
+                                $dimensionRule['dimension_id'] = $dimensionCodeMap[$code] ?? 0;
+                                unset($dimensionRule['dimension_code']);
+                            }
+                        }
+                        unset($dimensionRule);
+                        $payload['score_map'] = $scoreMap;
+                        $payload['dimension_map'] = $dimensionMap;
+                    }
                     if ($section !== null) {
                         if ($section['section_type'] === 'OBJECTIVE') {
                             if (!in_array((string) $section['response_mode'], ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)) {
@@ -301,6 +327,9 @@ class PsychologyImportService
                 $db->table('psych_import_staging_items')->where('id', (int) $row['id'])->update([
                     'validation_status' => $status,
                     'errors_json' => $errors ? json_encode(array_values(array_unique($errors)), JSON_UNESCAPED_UNICODE) : null,
+                    'payload_json' => is_array($payload)
+                        ? json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
+                        : $row['payload_json'],
                 ]);
             }
             $db->table('psych_import_jobs')->where('id', $jobId)->update([
