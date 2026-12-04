@@ -476,7 +476,7 @@ class PsychologyInstrumentService
                 $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Item tidak termasuk versi instrumen ini.');
             }
             if ($section['section_type'] === 'OBJECTIVE' && !$options) {
-                $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Section objektif memerlukan opsi respons.');
+                $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Bagian Pilihan Respons memerlukan pilihan jawaban.');
             }
             $latest = (int) $db->table('psych_item_revision')->selectMax('revision_no', 'latest')
                 ->where('psych_item_id', $itemId)->get()->getRowArray()['latest'];
@@ -757,9 +757,9 @@ class PsychologyInstrumentService
         }
         $seen = [];
         foreach ($items as $item) {
-            if ($item['item_status'] !== 'ACTIVE') $errors[] = 'Item #' . $item['psych_item_id'] . ' tidak aktif.';
-            if (trim((string) $item['content_html']) === '') $errors[] = 'Konten item #' . $item['psych_item_id'] . ' kosong.';
-            if (isset($seen[(int) $item['sequence_no']])) $errors[] = 'Urutan item duplikat.';
+            if ($item['item_status'] !== 'ACTIVE') $errors[] = 'Butir #' . $item['psych_item_id'] . ' tidak aktif.';
+            if (trim((string) $item['content_html']) === '') $errors[] = 'Konten butir #' . $item['psych_item_id'] . ' kosong.';
+            if (isset($seen[(int) $item['sequence_no']])) $errors[] = 'Urutan butir duplikat.';
             $seen[(int) $item['sequence_no']] = true;
             $itemType = strtoupper((string) $item['item_type']);
             if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE'], true)
@@ -784,17 +784,17 @@ class PsychologyInstrumentService
             $mapRows = $db->table('psych_version_item_dimension')
                 ->where('psych_version_item_id', (int) $item['id'])->get()->getResultArray();
             if (!$mapRows && ($item['section_type'] === 'WRITTEN' || (string) $version['scoring_model'] === 'MANUAL')) {
-                $warnings[] = 'Item #' . $item['psych_item_id'] . ' belum dialokasikan ke dimensi; skornya tidak akan menambah skor dimensi.';
+                $warnings[] = 'Butir #' . $item['psych_item_id'] . ' belum dialokasikan ke dimensi; skornya tidak akan menambah skor dimensi.';
             }
             if ($mapRows) {
                 $mapTotal = array_sum(array_map(static fn(array $row): float => (float) $row['weight_percent'], $mapRows));
-                if (abs($mapTotal - 100.0) > 0.001) $errors[] = 'Bobot alokasi dimensi item #' . $item['psych_item_id'] . ' harus 100%.';
+                if (abs($mapTotal - 100.0) > 0.001) $errors[] = 'Bobot alokasi dimensi butir #' . $item['psych_item_id'] . ' harus 100%.';
                 foreach ($mapRows as $mapRow) {
                     if (!in_array((int) $mapRow['psych_dimension_id'], $versionDimensionIds, true)) {
-                        $errors[] = 'Alokasi item #' . $item['psych_item_id'] . ' menunjuk dimensi di luar versi instrumen.';
+                        $errors[] = 'Alokasi butir #' . $item['psych_item_id'] . ' menunjuk dimensi di luar versi instrumen.';
                     }
                     if ((float) $mapRow['weight_percent'] < 0 || (float) $mapRow['weight_percent'] > 100) {
-                        $errors[] = 'Bobot alokasi dimensi item #' . $item['psych_item_id'] . ' harus antara 0–100%.';
+                        $errors[] = 'Bobot alokasi dimensi butir #' . $item['psych_item_id'] . ' harus antara 0–100%.';
                     }
                 }
             }
@@ -806,7 +806,7 @@ class PsychologyInstrumentService
                     ->get()->getResultArray();
                 foreach ($matrixDimensions as $matrixDimension) {
                     if (!in_array((int) $matrixDimension['psych_dimension_id'], $versionDimensionIds, true)) {
-                        $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' menunjuk dimensi di luar versi instrumen.';
+                        $errors[] = 'Matriks butir #' . $item['psych_item_id'] . ' menunjuk dimensi di luar versi instrumen.';
                     }
                 }
             }
@@ -840,12 +840,12 @@ class PsychologyInstrumentService
                 $hasReverseRole = (bool) array_filter($matrixRows,
                     static fn(array $row): bool => (string) $row['response_role'] === 'REVERSE');
                 if ((int) ($revision['reverse_scoring'] ?? 0) === 1 && $hasReverseRole) {
-                    $errors[] = 'Item #' . $item['psych_item_id']
+                    $errors[] = 'Butir #' . $item['psych_item_id']
                         . ' tidak boleh memakai Pembalikan Skor tingkat butir dan pilihan sekaligus.';
                 }
                 foreach ($matrixRows as $matrixRow) {
                     if (!is_numeric($matrixRow['points']) || (float) $matrixRow['points'] < 0) {
-                        $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki poin negatif/tidak valid.';
+                        $errors[] = 'Matriks butir #' . $item['psych_item_id'] . ' memiliki poin negatif/tidak valid.';
                     }
                 }
                 if (strtoupper((string) $item['item_type']) === 'MOST_LEAST' && $hasReverseRole) {
@@ -874,15 +874,15 @@ class PsychologyInstrumentService
                     $dimensionId = (int) ($matrixRow['psych_dimension_id'] ?? 0);
                     $role = (string) $matrixRow['response_role'];
                     if (!isset($validOptionIds[$optionId])) {
-                        $errors[] = 'Matriks item #' . $item['psych_item_id']
+                        $errors[] = 'Matriks butir #' . $item['psych_item_id']
                             . ' menunjuk opsi yang bukan bagian dari revisi item.';
                     }
                     if (!in_array($role, ['SELECT', 'IGNORE', 'REVERSE'], true)) {
-                        $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki response role tidak dikenal.';
+                        $errors[] = 'Matriks butir #' . $item['psych_item_id'] . ' memiliki response role tidak dikenal.';
                     }
                     $tuple = $optionId . ':' . $dimensionId;
                     if (isset($seenMatrixTuples[$tuple])) {
-                        $errors[] = 'Matriks item #' . $item['psych_item_id']
+                        $errors[] = 'Matriks butir #' . $item['psych_item_id']
                             . ' memiliki aturan ganda untuk opsi dan dimensi yang sama.';
                     }
                     $seenMatrixTuples[$tuple] = true;
@@ -899,14 +899,14 @@ class PsychologyInstrumentService
                 foreach ($optionRows as $option) {
                     $optionId = (int) $option['id'];
                     if (!isset($optionDimensionRows[$optionId])) {
-                        $errors[] = 'Opsi ' . $optionId . ' pada item #' . $item['psych_item_id'] . ' belum memiliki aturan skor.';
+                        $errors[] = 'Pilihan ' . $optionId . ' pada butir #' . $item['psych_item_id'] . ' belum memiliki aturan skor.';
                         continue;
                     }
                     if (strtoupper((string) $item['item_type']) === 'MOST_LEAST') {
                         foreach ($versionDimensionIds as $requiredDimensionId) {
                             if (!isset($optionDimensionRows[$optionId][$requiredDimensionId])) {
-                                $errors[] = 'MOST_LEAST #' . $item['psych_item_id']
-                                    . ' harus memiliki matriks untuk setiap kombinasi opsi dan dimensi.';
+                                $errors[] = 'Butir Sesuai / Tidak Sesuai #' . $item['psych_item_id']
+                                    . ' harus memiliki aturan skor untuk setiap kombinasi pernyataan dan dimensi.';
                             }
                         }
                     }
