@@ -660,7 +660,15 @@ class PsychologyImportService
     {
         $xml = $zip->getFromName('word/document.xml');
         if ($xml === false) throw new RuntimeException('Konten DOCX tidak ditemukan.');
-        $xp = new DOMXPath($this->xmlDocument($xml));
+        $document = $this->xmlDocument($xml);
+        $xp = new DOMXPath($document);
+
+        // Do not silently discard embedded pictures. Image import needs a deliberate
+        // media extraction + staging lifecycle; reject until that lifecycle is wired.
+        if ($xp->query('//*[local-name()="drawing" or local-name()="pict" or local-name()="imagedata"]')->length > 0) {
+            throw new RuntimeException('Dokumen berisi gambar tertanam. Impor gambar dari Word belum tersedia; hapus gambar atau gunakan referensi media yang didukung.');
+        }
+
         $tables = $xp->query('//*[local-name()="body"]/*[local-name()="tbl"]');
         if ($tables->length < 1) throw new RuntimeException('Blok butir Word tidak ditemukan.');
         if ($tables->length > self::MAX_ROWS) throw new RuntimeException('Maksimal 200 blok butir per file.');
