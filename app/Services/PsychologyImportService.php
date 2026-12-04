@@ -489,16 +489,34 @@ class PsychologyImportService
                     'Pernyataan / Pertanyaan', 'Pilihan Respons', 'Matriks Skor per Dimensi',
                     'Alokasi Dimensi', 'Pembalikan Skor',
                 ];
-                $widths = [1100, 1100, 1400, 600, 900, 2200, 2200, 2800, 1700, 900];
-                $grid = '';
-                $headerCells = '';
-                $blankCells = '';
-                foreach ($headers as $index => $header) {
-                    $grid .= '<w:gridCol w:w="' . $widths[$index] . '"/>';
-                    $headerCells .= '<w:tc><w:tcPr><w:tcW w:w="' . $widths[$index] . '" w:type="dxa"/>'
+                $fieldWidths = [3600, 13200];
+                $grid = '<w:gridCol w:w="' . $fieldWidths[0] . '"/><w:gridCol w:w="' . $fieldWidths[1] . '"/>';
+                $blockTables = '';
+                $fieldLabels = [
+                    'Kode Bagian', 'Kode Butir', 'Format Butir', 'Urutan', 'Skor Maksimum',
+                    'Pernyataan / Pertanyaan', 'Pilihan Respons', 'Matriks Skor per Dimensi',
+                    'Alokasi Dimensi', 'Pembalikan Skor',
+                ];
+                for ($block = 1; $block <= 5; $block++) {
+                    $blockRows = '<w:tr><w:trPr><w:cantSplit/></w:trPr>'
+                        . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[0] . '" w:type="dxa"/>'
                         . '<w:shd w:fill="274B63"/></w:tcPr><w:p><w:r><w:rPr><w:b/><w:color w:val="FFFFFF"/></w:rPr><w:t>'
-                        . $xmlText($header) . '</w:t></w:r></w:p></w:tc>';
-                    $blankCells .= '<w:tc><w:tcPr><w:tcW w:w="' . $widths[$index] . '" w:type="dxa"/></w:tcPr><w:p/></w:tc>';
+                        . 'Butir ' . $block . '</w:t></w:r></w:p></w:tc>'
+                        . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[1] . '" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>';
+                    foreach ($fieldLabels as $index => $label) {
+                        $fill = $index % 2 === 0 ? 'F3F6F9' : 'FFFFFF';
+                        $blockRows .= '<w:tr><w:trPr><w:cantSplit/></w:trPr>'
+                            . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[0] . '" w:type="dxa"/><w:shd w:fill="' . $fill . '"/></w:tcPr>'
+                            . '<w:p><w:r><w:rPr><w:b/><w:color w:val="344054"/></w:rPr><w:t>' . $xmlText($label)
+                            . '</w:t></w:r></w:p></w:tc>'
+                            . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[1] . '" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>';
+                    }
+                    $blockTables .= '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/>'
+                        . '<w:tblBorders><w:top w:val="single" w:sz="6" w:color="CDD5DF"/><w:left w:val="single" w:sz="6" w:color="CDD5DF"/>'
+                        . '<w:bottom w:val="single" w:sz="6" w:color="CDD5DF"/><w:right w:val="single" w:sz="6" w:color="CDD5DF"/>'
+                        . '<w:insideH w:val="single" w:sz="4" w:color="D8DEE8"/><w:insideV w:val="single" w:sz="4" w:color="D8DEE8"/></w:tblBorders>'
+                        . '</w:tblPr><w:tblGrid>' . $grid . '</w:tblGrid>' . $blockRows . '</w:tbl>'
+                        . '<w:p><w:pPr><w:spacing w:after="120"/></w:pPr></w:p>';
                 }
                 $instructions = [
                     ['Template Word Instrumen Psikologi', true, 30],
@@ -510,7 +528,7 @@ class PsychologyImportService
                     ['5. Untuk butir MOST_LEAST (Sesuai / Tidak Sesuai), matriks harus memuat setiap kombinasi pilihan dan dimensi. Pilihan yang sama tidak boleh dipilih sebagai Sesuai dan Tidak Sesuai.', false, 18],
                     ['6. Alokasi Dimensi bersifat opsional. Gunakan format KETELITIAN=50%; MOTIVASI=50%. Jika diisi, total bobot harus 100%.', false, 18],
                     ['7. Pembalikan Skor diisi Ya atau Tidak. Gunakan hanya untuk format dan cara respons yang mendukung pembalikan skor.', false, 18],
-                    ['8. Jangan mengubah judul kolom. Jangan mengisi kode JSON atau HTML. Isi tabel, unggah ke CBT-HERO, periksa hasil validasi dan pratinjau, lalu lakukan commit secara eksplisit.', false, 18],
+                    ['8. Template menyediakan lima blok butir. Salin seluruh tabel Butir untuk menambah butir berikutnya. Jangan mengubah label di kolom kiri. Hindari kode JSON dan HTML.', false, 18],\n                    ['9. Unggah ke CBT-HERO, periksa hasil validasi dan pratinjau, lalu lakukan commit secara eksplisit. Template Word ini tidak mengubah bagian, dimensi, atau kebijakan penskoran versi.', false, 18],
                     ['Contoh Format Butir', true, 20],
                     ['Pilihan Tunggal: peserta memilih satu jawaban. Pilih Lebih dari Satu: peserta dapat memilih beberapa jawaban.', false, 18],
                     ['Likert: gunakan kategori respons sesuai skala yang dipakai instrumen. Forced-Choice V1: peserta memilih satu pernyataan, bukan melakukan ranking pasangan.', false, 18],
@@ -522,13 +540,7 @@ class PsychologyImportService
                         . ($bold ? '<w:b/>' : '') . '<w:color w:val="243247"/><w:sz w:val="' . $size . '"/></w:rPr><w:t xml:space="preserve">'
                         . $xmlText($text) . '</w:t></w:r></w:p>';
                 }
-                $body .= '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/>'
-                    . '<w:tblBorders><w:top w:val="single" w:sz="6" w:color="CDD5DF"/><w:left w:val="single" w:sz="6" w:color="CDD5DF"/>'
-                    . '<w:bottom w:val="single" w:sz="6" w:color="CDD5DF"/><w:right w:val="single" w:sz="6" w:color="CDD5DF"/>'
-                    . '<w:insideH w:val="single" w:sz="4" w:color="D8DEE8"/><w:insideV w:val="single" w:sz="4" w:color="D8DEE8"/></w:tblBorders>'
-                    . '</w:tblPr><w:tblGrid>' . $grid . '</w:tblGrid><w:tr>' . $headerCells . '</w:tr>';
-                for ($row = 0; $row < 5; $row++) $body .= '<w:tr><w:trPr><w:cantSplit/></w:trPr>' . $blankCells . '</w:tr>';
-                $body .= '</w:tbl>';
+                $body .= $blockTables;
                 $doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                     . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
                     . $body . '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'
@@ -591,25 +603,31 @@ class PsychologyImportService
         if ($xml === false) throw new RuntimeException('Konten DOCX tidak ditemukan.');
         $xp = new DOMXPath($this->xmlDocument($xml));
         $tables = $xp->query('//*[local-name()="body"]/*[local-name()="tbl"]');
-        if ($tables->length !== 1) throw new RuntimeException('DOCX harus memiliki tepat satu tabel data impor.');
-        $table = $tables->item(0);
-        $rows = [];
-        foreach ($xp->query('./*[local-name()="tr"]', $table) as $tr) {
-            $cells = [];
-            foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) {
-                $paragraphs = [];
-                foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
-                    $line = '';
-                    foreach ($xp->query('.//*[local-name()="t"] | .//*[local-name()="br"]', $paragraph) as $part) {
-                        if ($part->localName === 'br') $line .= "\n";
-                        else $line .= $part->textContent;
+        if ($tables->length < 1) throw new RuntimeException('Blok butir Word tidak ditemukan.');
+        if ($tables->length > self::MAX_ROWS) throw new RuntimeException('Maksimal 200 blok butir per file.');
+        $fieldIndex = array_flip(self::WORD_HEADERS);
+        $rows = [self::WORD_HEADERS];
+        foreach ($tables as $table) {
+            $values = array_fill(0, count(self::WORD_HEADERS), '');
+            foreach ($xp->query('./*[local-name()="tr"]', $table) as $tr) {
+                $cells = [];
+                foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) {
+                    $paragraphs = [];
+                    foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
+                        $line = '';
+                        foreach ($xp->query('.//*[local-name()="t"] | .//*[local-name()="br"]', $paragraph) as $part) {
+                            if ($part->localName === 'br') $line .= "\n";
+                            else $line .= $part->textContent;
+                        }
+                        $paragraphs[] = $line;
                     }
-                    $paragraphs[] = $line;
+                    $cells[] = trim(implode("\n", $paragraphs));
                 }
-                $cells[] = trim(implode("\n", $paragraphs));
+                if (count($cells) < 2) continue;
+                $label = mb_strtolower(trim($cells[0]), 'UTF-8');
+                if (isset($fieldIndex[$label])) $values[$fieldIndex[$label]] = trim($cells[1]);
             }
-            $rows[] = $cells;
-            if (count($rows) > self::MAX_ROWS + 1) throw new RuntimeException('Maksimal 200 item per file.');
+            $rows[] = $values;
         }
         return $this->rowsToPayload($rows, true);
     }
