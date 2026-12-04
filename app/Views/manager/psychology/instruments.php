@@ -117,11 +117,30 @@
                 </div>
             </section>
 
-            <div class="row g-3">
-                <div class="col-lg-6">
+            <section class="manager-section-card mb-3" id="psychAuthoringWizard">
+                <div class="card-body">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <h2 class="fs-6 mb-1">Penyusunan Instrumen — Wizard</h2>
+                            <div class="small text-secondary">Ikuti tahap secara berurutan. Data tersimpan pada versi DRAFT yang dipilih.</div>
+                        </div>
+                        <span class="badge text-bg-info" id="psychWizardProgress">Tahap 1 dari 4</span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Tahap penyusunan instrumen">
+                        <button type="button" class="btn btn-primary btn-sm" data-psych-wizard="1">1. Bagian</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" data-psych-wizard="2">2. Dimensi</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" data-psych-wizard="3">3. Penskoran</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" data-psych-wizard="4">4. Ringkasan</button>
+                    </div>
+                    <div class="small text-secondary mb-2" id="psychWizardHint">Tentukan bagian, cara menjawab, petunjuk, dan jumlah butir yang direncanakan.</div>
+                    <div id="psychWizardSummary" class="d-none"></div>
+                </div>
+            </section>
+            <div class="row g-3" id="psychAuthoringSetup">
+                <div class="col-lg-6" id="psychWizardSections">
                     <section class="manager-section-card h-100">
                         <div class="card-body">
-                            <h2 class="fs-6 mb-3">Bagian Instrumen</h2>
+                            <h2 class="fs-6 mb-3">Tahap 1 — Bagian Instrumen</h2>
                             <form id="psychSectionForm">
                                 <label class="cbt-form-label" for="psychSectionKey">Kode Bagian</label>
                                 <input class="form-control mb-2" id="psychSectionKey" placeholder="OBJEKTIF_1" required>
@@ -302,6 +321,12 @@
                     </section>
                 </div>
             </div>
+            <section class="manager-section-card mt-3" id="psychWizardItems">
+                <div class="card-body">
+                    <h2 class="fs-6 mb-2">Penyusunan Butir dan Impor Word</h2>
+                    <p class="small text-secondary mb-0">Setelah struktur Bagian, Dimensi, dan penskoran siap, lanjutkan penyusunan butir melalui Editor Manual atau Template Word.</p>
+                </div>
+            </section>
 
             <section class="manager-section-card mt-3">
                 <div class="card-body">
