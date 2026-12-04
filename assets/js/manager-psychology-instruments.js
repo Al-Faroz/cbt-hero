@@ -33,6 +33,15 @@
             throw new Error($(id).id + ': ' + error.message);
         }
     };
+    const itemTypeLabel = value => ({
+        SINGLE_CHOICE: 'Pilihan Tunggal',
+        MULTIPLE_CHOICE: 'Pilih Lebih dari Satu',
+        LIKERT: 'Likert',
+        FORCED_CHOICE: 'Forced-Choice',
+        SELECT_ONE: 'Pilih Satu',
+        MOST_LEAST: 'Sesuai / Tidak Sesuai',
+        TEXT: 'Isian',
+    })[String(value || '').trim().toUpperCase()] || String(value || '—');
     const currentKegiatanId = () => Number($('psychKegiatan').value || 0);
     const selectedItemSectionType = () => {
         const section = (state.detail?.sections || []).find(item => Number(item.id) === Number($('psychItemSection').value));
@@ -119,7 +128,7 @@
         rows.className = 'table table-sm table-bordered align-middle';
         const thead = document.createElement('thead');
         const header = document.createElement('tr');
-        ['Baris','Section','Stable Key','Tipe','Status','Temuan','Aksi'].forEach(label => {
+        ['Baris','Bagian','Kode Butir','Format Butir','Status','Temuan','Aksi'].forEach(label => {
             const th = document.createElement('th'); th.textContent = label; header.append(th);
         });
         thead.append(header); rows.append(thead);
@@ -127,7 +136,7 @@
         for (const item of data.items || []) {
             const payload = item.payload || {};
             const tr = document.createElement('tr');
-            [item.row_no, payload.section_key || '', payload.stable_key || '', payload.item_type || '', item.validation_status || '',
+            [item.row_no, payload.section_key || '', payload.stable_key || '', itemTypeLabel(payload.item_type), item.validation_status || '',
                 (item.errors || []).join(' ')].forEach(value => {
                 const td = document.createElement('td'); td.textContent = String(value); tr.append(td);
             });
@@ -367,7 +376,7 @@
             for (const item of section.items || []) {
                 const li = document.createElement('li');
                 const summary = document.createElement('div');
-                summary.textContent = item.stable_key + ' · ' + item.item_type + ' · revisi #' + item.current_revision_no
+                summary.textContent = item.stable_key + ' · ' + itemTypeLabel(item.item_type) + ' · revisi #' + item.current_revision_no
                     + ' · ' + (item.options || []).length + ' opsi'
                     + ((item.dimension_map || []).length ? ' · dimensi ' + item.dimension_map.map(map => map.dimension_code + ' ' + map.weight_percent + '%').join(', ') : '');
                 li.append(summary);
