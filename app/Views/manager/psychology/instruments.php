@@ -3,7 +3,7 @@
 <section class="manager-page-header">
     <div>
         <div class="manager-page-kicker">Master Ujian</div>
-        <h1 class="manager-page-title">Instrumen Psikologis</h1>
+        <h1 class="manager-page-title">Instrumen Psikologi</h1>
         <p class="manager-page-description">Kelola instrumen, bagian, dimensi, butir, penskoran, dan norma. Versi yang sudah digunakan dalam Preparation tidak dapat diubah.</p>
     </div>
 </section>
@@ -13,7 +13,7 @@
         <div class="col-xl-4">
             <section class="manager-section-card h-100">
                 <div class="card-body">
-                    <h2 class="fs-6 mb-3">Kegiatan Psikologis</h2>
+                    <h2 class="fs-6 mb-3">Kegiatan Psikologi</h2>
                     <label class="cbt-form-label" for="psychKegiatan">Pilih Kegiatan</label>
                     <select class="form-select" id="psychKegiatan"><option value="">Memuat kegiatan...</option></select>
                     <div class="cbt-inline-feedback mt-2" id="psychFeedback" role="status" aria-live="polite"></div>
@@ -35,7 +35,7 @@
                 <div class="border-top card-body">
                     <h2 class="fs-6 mb-2">Daftar Instrumen</h2>
                     <div id="psychInstrumentList" class="d-grid gap-2">
-                        <span class="text-secondary small">Pilih Kegiatan Psikologis.</span>
+                        <span class="text-secondary small">Pilih Kegiatan Psikologi.</span>
                     </div>
                 </div>
             </section>
