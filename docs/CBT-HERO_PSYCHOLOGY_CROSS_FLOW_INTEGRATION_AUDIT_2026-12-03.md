@@ -229,3 +229,14 @@ Service hasil juga membatasi daftar peserta: role yang hanya memiliki permission
 - Combined with the replacement-start pointer deletion, the official result remains absent during an unfinished replacement and moves to the replacement only when its result snapshot is written.
 - Static source review only; concurrent manager rescore/replacement and finalization transaction behavior still require database runtime tests.
 
+
+
+### Participant boundary — superseded Attempt finish surface
+
+- A final review found that the participant finish page accepted every non-ACTIVE Attempt and loaded its latest snapshot. Since a replaced Attempt has status `SUPERSEDED`, a participant who opened its old finish URL could still see its historical academic score when result visibility was enabled.
+- The finalize API's idempotent response also reused the ordinary finished response for `SUPERSEDED`, which could expose the old academic score on a replay request.
+- Fixed in commits `b232e71` and `0225009`:
+  - Participant finish page redirects `SUPERSEDED` Attempts to the exam list; historical result remains manager-side history.
+  - Finalize response exposes scores only when Attempt status is exactly `FINISHED`, in addition to the existing academic result-visibility setting.
+- Psychology score/progress remains hidden independently of Attempt status.
+- Static source review only; participant browser navigation and idempotent finalize replay still require runtime verification.
