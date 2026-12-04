@@ -224,6 +224,7 @@ class HasilUjianService
             ->join('bank_soal AS b', 'b.id = rootj.bank_soal_id', 'left')
             ->join('mata_pelajaran AS m', 'm.id = b.mapel_id', 'left')
             ->where('rs.result_type', 'ACADEMIC')
+            ->where('a.status', 'FINISHED')
             ->where('rootj.psych_instrument_id', null);
     }
 
