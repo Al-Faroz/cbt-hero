@@ -453,7 +453,7 @@ class PsychologyImportService
         if ($format === 'docx' && $versionId !== null) {
             $db = Database::connect();
             $templateVersion = $db->table('psych_instrument_version')
-                ->select('id, version_label, status, locked_at, scoring_model')
+                ->select('id, version_label, status, locked_at, scoring_model, config_json')
                 ->where('id', $versionId)->get()->getRowArray();
             if ($templateVersion === null) return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
             if ($templateVersion['status'] !== 'DRAFT' || $templateVersion['locked_at'] !== null)
@@ -534,6 +534,20 @@ class PsychologyImportService
                         . '</w:t></w:r></w:p>';
                     for ($sectionItem = 1; $sectionItem <= $sectionCount; $sectionItem++) {
                         $block++;
+                        $defaultType = match ($templateSection['response_mode']) {
+                            'MULTIPLE_CHOICE' => 'Pilih Lebih dari Satu',
+                            'TEXT' => 'Isian',
+                            default => 'Pilihan Tunggal',
+                        };
+                        $safeSectionKey = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) $templateSection['section_key']) ?: 'BAGIAN';
+                        $fieldValues = [
+                            (string) $templateSection['section_key'],
+                            $safeSectionKey . '_' . str_pad((string) $sectionItem, 3, '0', STR_PAD_LEFT),
+                            $defaultType,
+                            (string) $block,
+                            '1',
+                            '', '', '', '', 'Tidak',
+                        ];
                         $blockRows .= '<w:tr><w:trPr><w:cantSplit/></w:trPr>'
                         . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[0] . '" w:type="dxa"/>'
                         . '<w:shd w:fill="274B63"/></w:tcPr><w:p><w:r><w:rPr><w:b/><w:color w:val="FFFFFF"/></w:rPr><w:t>'
@@ -545,7 +559,8 @@ class PsychologyImportService
                             . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[0] . '" w:type="dxa"/><w:shd w:fill="' . $fill . '"/></w:tcPr>'
                             . '<w:p><w:r><w:rPr><w:b/><w:color w:val="344054"/></w:rPr><w:t>' . $xmlText($label)
                             . '</w:t></w:r></w:p></w:tc>'
-                            . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[1] . '" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>';
+                            . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[1] . '" w:type="dxa"/></w:tcPr>'
+                            . '<w:p><w:r><w:t xml:space="preserve">' . $xmlText((string) ($fieldValues[$index] ?? '')) . '</w:t></w:r></w:p></w:tc></w:tr>';
                     }
                     }
                     $blockTables .= '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/>'
@@ -562,7 +577,7 @@ class PsychologyImportService
                     ['2. Format Butir harus ditulis persis: Pilihan Tunggal, Pilih Lebih dari Satu, Likert, Forced-Choice, Pilih Satu, Sesuai / Tidak Sesuai, atau Isian.', false, 18],
                     ['3. Pilihan Respons: tulis satu pilihan per baris, misalnya A. Sangat Tidak Sesuai lalu B. Tidak Sesuai. Untuk butir Isian, kosongkan kolom ini.', false, 18],
                     ['4. Matriks Skor per Dimensi: satu baris per pilihan, dengan format A | KETELITIAN=0; MOTIVASI=1. Gunakan Kode Dimensi yang sudah dibuat pada versi. Untuk pilihan yang diabaikan, tulis KODE_DIMENSI=IGNORE. Untuk pembalikan pada tingkat pilihan yang didukung, gunakan KODE_DIMENSI=REVERSE(1).', false, 18],
-                    ['5. Untuk butir Sesuai / Tidak Sesuai, matriks harus memuat setiap kombinasi pilihan dan dimensi. Pilihan yang sama tidak boleh dipilih sebagai Sesuai dan Tidak Sesuai.', false, 18],
+                    ['5. Untuk butir Sesuai / Tidak Sesuai (MOST_LEAST), isi matriks untuk pilihan yang berperan sebagai Paling Sesuai (Most). Sistem menghitung skor Paling Tidak Sesuai (Least) sebagai komplemen sesuai aturan penskoran instrumen; jangan membuat matriks Least terpisah.', false, 18],
                     ['6. Alokasi Dimensi bersifat opsional. Gunakan format KETELITIAN=50%; MOTIVASI=50%. Jika diisi, total bobot harus 100%.', false, 18],
                     ['7. Pembalikan Skor diisi Ya atau Tidak. Gunakan hanya untuk format dan cara respons yang mendukung pembalikan skor.', false, 18],
                     ['8. Jumlah blok disesuaikan dengan rencana butir pada setiap Bagian. Satu blok tabel untuk satu butir; jangan mengubah label di kolom kiri. Hindari kode JSON dan HTML.', false, 18],
