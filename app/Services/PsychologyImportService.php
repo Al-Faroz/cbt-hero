@@ -459,7 +459,7 @@ class PsychologyImportService
             if ($templateVersion['status'] !== 'DRAFT' || $templateVersion['locked_at'] !== null)
                 return $this->error(423, 'VERSION_LOCKED', 'Template Word hanya tersedia untuk versi DRAFT yang belum terkunci.');
             $templateSections = $db->table('psych_section')
-                ->select('section_key, name, section_type, response_mode')
+                ->select('section_key, name, section_type, response_mode, metadata_json')
                 ->where('psych_instrument_version_id', $versionId)->orderBy('sort_order', 'ASC')
                 ->get()->getResultArray();
             $templateDimensions = $db->table('psych_version_dimension AS pvd')
@@ -467,6 +467,17 @@ class PsychologyImportService
                 ->join('psych_dimension AS pd', 'pd.id = pvd.psych_dimension_id')
                 ->where('pvd.psych_instrument_version_id', $versionId)
                 ->orderBy('pvd.sort_order', 'ASC')->get()->getResultArray();
+            if (!$templateSections || !$templateDimensions)
+                return $this->error(422, 'TEMPLATE_STRUCTURE_INCOMPLETE',
+                    'Sebelum mengunduh Template Word, tambahkan minimal satu Bagian dan satu Dimensi Pengukuran.');
+            $plannedTotal = 0;
+            foreach ($templateSections as $section) {
+                $meta = json_decode((string) ($section['metadata_json'] ?? ''), true);
+                $plannedTotal += max(1, min(200, (int) ($meta['planned_item_count'] ?? 5)));
+            }
+            if ($plannedTotal > 200)
+                return $this->error(422, 'TEMPLATE_ITEM_LIMIT',
+                    'Jumlah butir yang direncanakan melebihi batas impor 200 butir per file.');
         }
         $path = tempnam(sys_get_temp_dir(), 'psych_import_');
         if ($path === false) return $this->error(500, 'TEMPLATE_FAILED', 'Template tidak dapat dibuat.');
@@ -513,8 +524,17 @@ class PsychologyImportService
                     'Pernyataan / Pertanyaan', 'Pilihan Respons', 'Matriks Skor per Dimensi',
                     'Alokasi Dimensi', 'Pembalikan Skor',
                 ];
-                for ($block = 1; $block <= 5; $block++) {
-                    $blockRows = '<w:tr><w:trPr><w:cantSplit/></w:trPr>'
+                $block = 0;
+                foreach ($templateSections as $templateSection) {
+                    $meta = json_decode((string) ($templateSection['metadata_json'] ?? ''), true);
+                    $sectionCount = max(1, min(200, (int) ($meta['planned_item_count'] ?? 5)));
+                    $blockRows = '';
+                    $blockTables .= '<w:p><w:pPr><w:spacing w:before="160" w:after="100"/></w:pPr><w:r><w:rPr><w:b/><w:color w:val="274B63"/><w:sz w:val="24"/></w:rPr><w:t>'
+                        . $xmlText('Bagian ' . $templateSection['section_key'] . ' — ' . $templateSection['name'] . ' (' . $sectionCount . ' butir)')
+                        . '</w:t></w:r></w:p>';
+                    for ($sectionItem = 1; $sectionItem <= $sectionCount; $sectionItem++) {
+                        $block++;
+                        $blockRows .= '<w:tr><w:trPr><w:cantSplit/></w:trPr>'
                         . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[0] . '" w:type="dxa"/>'
                         . '<w:shd w:fill="274B63"/></w:tcPr><w:p><w:r><w:rPr><w:b/><w:color w:val="FFFFFF"/></w:rPr><w:t>'
                         . 'Butir ' . $block . '</w:t></w:r></w:p></w:tc>'
@@ -527,12 +547,13 @@ class PsychologyImportService
                             . '</w:t></w:r></w:p></w:tc>'
                             . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[1] . '" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>';
                     }
-                    $blockTables .= '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/>'
-                        . '<w:tblBorders><w:top w:val="single" w:sz="6" w:color="CDD5DF"/><w:left w:val="single" w:sz="6" w:color="CDD5DF"/>'
-                        . '<w:bottom w:val="single" w:sz="6" w:color="CDD5DF"/><w:right w:val="single" w:sz="6" w:color="CDD5DF"/>'
-                        . '<w:insideH w:val="single" w:sz="4" w:color="D8DEE8"/><w:insideV w:val="single" w:sz="4" w:color="D8DEE8"/></w:tblBorders>'
-                        . '</w:tblPr><w:tblGrid>' . $grid . '</w:tblGrid>' . $blockRows . '</w:tbl>'
-                        . '<w:p><w:pPr><w:spacing w:after="120"/></w:pPr></w:p>';
+                        $blockTables .= '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/>'
+                            . '<w:tblBorders><w:top w:val="single" w:sz="6" w:color="CDD5DF"/><w:left w:val="single" w:sz="6" w:color="CDD5DF"/>'
+                            . '<w:bottom w:val="single" w:sz="6" w:color="CDD5DF"/><w:right w:val="single" w:sz="6" w:color="CDD5DF"/>'
+                            . '<w:insideH w:val="single" w:sz="4" w:color="D8DEE8"/><w:insideV w:val="single" w:sz="4" w:color="D8DEE8"/></w:tblBorders>'
+                            . '</w:tblPr><w:tblGrid>' . $grid . '</w:tblGrid>' . $blockRows . '</w:tbl>'
+                            . '<w:p><w:pPr><w:spacing w:after="120"/></w:pPr></w:p>';
+                    }
                 }
                 $instructions = [
                     ['Template Word Instrumen Psikologi', true, 30],
@@ -544,7 +565,7 @@ class PsychologyImportService
                     ['5. Untuk butir Sesuai / Tidak Sesuai, matriks harus memuat setiap kombinasi pilihan dan dimensi. Pilihan yang sama tidak boleh dipilih sebagai Sesuai dan Tidak Sesuai.', false, 18],
                     ['6. Alokasi Dimensi bersifat opsional. Gunakan format KETELITIAN=50%; MOTIVASI=50%. Jika diisi, total bobot harus 100%.', false, 18],
                     ['7. Pembalikan Skor diisi Ya atau Tidak. Gunakan hanya untuk format dan cara respons yang mendukung pembalikan skor.', false, 18],
-                    ['8. Template menyediakan lima blok butir. Salin seluruh tabel Butir untuk menambah butir berikutnya. Jangan mengubah label di kolom kiri. Hindari kode JSON dan HTML.', false, 18],
+                    ['8. Jumlah blok disesuaikan dengan rencana butir pada setiap Bagian. Satu blok tabel untuk satu butir; jangan mengubah label di kolom kiri. Hindari kode JSON dan HTML.', false, 18],
                     ['9. Unggah ke CBT-HERO, periksa hasil validasi dan pratinjau, lalu lakukan commit secara eksplisit. Template Word ini tidak mengubah bagian, dimensi, atau kebijakan penskoran versi.', false, 18],
                     ['Contoh Format Butir', true, 20],
                     ['Pilihan Tunggal: peserta memilih satu jawaban. Pilih Lebih dari Satu: peserta dapat memilih beberapa jawaban.', false, 18],
@@ -569,7 +590,7 @@ class PsychologyImportService
                             'TEXT' => 'Isian teks',
                             default => (string) $section['response_mode'],
                         };
-                        $context[] = ['Bagian: ' . $section['section_key'] . ' — ' . $section['name'] . ' (' . $kind . '; ' . $mode . ')', false, 17];
+                        $context[] = ['Bagian: ' . $section['section_key'] . ' — ' . $section['name'] . ' (' . $kind . '; ' . $mode . '; ' . max(1, min(200, (int) ((json_decode((string) ($section['metadata_json'] ?? ''), true)['planned_item_count'] ?? 5)))) . ' butir direncanakan)', false, 17];
                     }
                     foreach ($templateDimensions as $dimension) {
                         $context[] = ['Dimensi: ' . $dimension['code'] . ' — ' . $dimension['name'], false, 17];
