@@ -398,7 +398,7 @@
             for (const item of section.items || []) {
                 const li = document.createElement('li');
                 const summary = document.createElement('div');
-                summary.textContent = item.stable_key + ' · ' + itemTypeLabel(item.item_type) + ' · revisi #' + item.current_revision_no
+                summary.textContent = 'Kode Butir: ' + item.stable_key + ' · ' + itemTypeLabel(item.item_type) + ' · revisi #' + item.current_revision_no
                     + ' · ' + (item.options || []).length + ' opsi'
                     + ((item.dimension_map || []).length ? ' · dimensi ' + item.dimension_map.map(map => map.dimension_code + ' ' + map.weight_percent + '%').join(', ') : '');
                 li.append(summary);
@@ -456,7 +456,7 @@
         if (!sections.length) wrapper.textContent = 'Belum ada bagian instrumen.';
         const dimensionLine = document.createElement('div');
         dimensionLine.className = 'small text-secondary mt-3';
-        dimensionLine.textContent = 'Dimensi (gunakan ID ini pada matriks/alokasi): ' + dims.map(item => '#' + item.id + ' ' + item.code + ' — ' + item.name).join(', ');
+        dimensionLine.textContent = 'Kode Dimensi: ' + dims.map(item => item.code + ' — ' + item.name).join(', ');
         wrapper.append(dimensionLine);
         syncItemSectionMode();
         syncDimensionMapEditor();
@@ -466,7 +466,7 @@
         const norms = detail.norms || [];
         const normLine = document.createElement('div');
         normLine.className = 'small text-secondary mt-3 fw-semibold';
-        normLine.textContent = 'Tabel norma versi (' + norms.length + ' baris) · exact population-key matching';
+        normLine.textContent = 'Tabel norma versi (' + norms.length + ' baris) · pencocokan kunci populasi yang sama persis';
         wrapper.append(normLine);
         const normList = document.createElement('div');
         normList.className = 'table-responsive mt-1';
