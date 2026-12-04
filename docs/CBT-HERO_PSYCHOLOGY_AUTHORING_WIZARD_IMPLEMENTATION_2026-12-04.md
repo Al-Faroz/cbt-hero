@@ -153,3 +153,14 @@ Parser DOCX saat ini mengambil teks dari node Word `w:t` dan pemisah baris. Ia b
 
 ### Verifikasi
 Source ditinjau statis; lint PHP, uji parser DOCX, dan uji database belum dijalankan.
+
+## Batch 5O — penyelarasan Word-only dan preflight MATRIX
+
+- Parser XLSX yang sudah tidak memiliki jalur pemanggil dihapus dari PsychologyImportService, termasuk helper khusus pembacaan kolom spreadsheet. Tidak mengubah Bank Soal Akademik maupun ekspor laporan.
+- DOCX yang mengandung gambar tertanam sekarang ditolak dengan pesan eksplisit. Parser sebelumnya hanya mengambil teks sehingga gambar berisiko hilang tanpa pemberitahuan. Penolakan ini bersifat sementara sampai ekstraksi gambar, staging media, relasi revisi, dan rollback terintegrasi.
+- Teks Unicode, termasuk huruf Arab, tetap dibaca sebagai teks. Namun styling Word, hyperlink, gambar, dan properti arah paragraf RTL belum dipertahankan; dukungan rich text/RTL belum boleh diklaim.
+- Preflight Editor Manual kini mewajibkan kelengkapan grid MATRIX untuk setiap kombinasi opsi × dimensi, sejalan dengan validasi staging Word.
+- Koreksi konsistensi: MATRIX menggunakan dimensi pada scoring matrix; tidak mewajibkan dimension allocation map terpisah. Map tersebut bukan jalur alokasi skor MATRIX.
+
+### Verifikasi
+Perubahan ditinjau statis. PHP lint, uji DOCX Arab/format, uji media, dan runtime database belum dijalankan.
