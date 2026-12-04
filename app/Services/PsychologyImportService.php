@@ -442,11 +442,32 @@ class PsychologyImportService
         }
     }
 
-    public function template(string $format): array
+    public function template(string $format, ?int $versionId = null): array
     {
         if (!in_array($format, ['xlsx', 'docx'], true))
             return $this->error(404, 'NOT_FOUND', 'Format template tidak didukung.');
         if (!class_exists(ZipArchive::class)) return $this->error(503, 'DEPENDENCY_MISSING', 'Ekstensi PHP zip diperlukan.');
+        $templateVersion = null;
+        $templateSections = [];
+        $templateDimensions = [];
+        if ($format === 'docx' && $versionId !== null) {
+            $db = Database::connect();
+            $templateVersion = $db->table('psych_instrument_version')
+                ->select('id, version_label, status, locked_at, scoring_model')
+                ->where('id', $versionId)->get()->getRowArray();
+            if ($templateVersion === null) return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
+            if ($templateVersion['status'] !== 'DRAFT' || $templateVersion['locked_at'] !== null)
+                return $this->error(423, 'VERSION_LOCKED', 'Template Word hanya tersedia untuk versi DRAFT yang belum terkunci.');
+            $templateSections = $db->table('psych_section')
+                ->select('section_key, name, section_type, response_mode')
+                ->where('psych_instrument_version_id', $versionId)->orderBy('sort_order', 'ASC')
+                ->get()->getResultArray();
+            $templateDimensions = $db->table('psych_version_dimension AS pvd')
+                ->select('pd.code, pd.name')
+                ->join('psych_dimension AS pd', 'pd.id = pvd.psych_dimension_id')
+                ->where('pvd.psych_instrument_version_id', $versionId)
+                ->orderBy('pvd.sort_order', 'ASC')->get()->getResultArray();
+        }
         $path = tempnam(sys_get_temp_dir(), 'psych_import_');
         if ($path === false) return $this->error(500, 'TEMPLATE_FAILED', 'Template tidak dapat dibuat.');
         $zip = new ZipArchive();
@@ -535,6 +556,26 @@ class PsychologyImportService
                     ['Likert: gunakan kategori respons sesuai skala yang dipakai instrumen. Forced-Choice V1: peserta memilih satu pernyataan, bukan melakukan ranking pasangan.', false, 18],
                     ['Pilih Satu: peserta memilih tepat satu jawaban. Sesuai / Tidak Sesuai: pilih satu pernyataan untuk masing-masing kategori. Isian: peserta memberikan jawaban teks.', false, 18],
                 ];
+                if ($templateVersion !== null) {
+                    $context = [
+                        ['Versi Instrumen: ' . $templateVersion['version_label'] . ' · Model Penskoran: ' . ($templateVersion['scoring_model'] === 'MATRIX' ? 'Matriks' : 'Manual'), false, 18],
+                        ['Gunakan kode bagian dan dimensi yang tersedia di bawah ini. Jangan membuat kode baru pada file Word.', false, 18],
+                    ];
+                    foreach ($templateSections as $section) {
+                        $kind = $section['section_type'] === 'OBJECTIVE' ? 'Pilihan Respons' : 'Isian / Uraian';
+                        $mode = match ($section['response_mode']) {
+                            'SINGLE_CHOICE' => 'Pilih satu',
+                            'MULTIPLE_CHOICE' => 'Pilih lebih dari satu',
+                            'TEXT' => 'Isian teks',
+                            default => (string) $section['response_mode'],
+                        };
+                        $context[] = ['Bagian: ' . $section['section_key'] . ' — ' . $section['name'] . ' (' . $kind . '; ' . $mode . ')', false, 17];
+                    }
+                    foreach ($templateDimensions as $dimension) {
+                        $context[] = ['Dimensi: ' . $dimension['code'] . ' — ' . $dimension['name'], false, 17];
+                    }
+                    array_splice($instructions, 2, 0, $context);
+                }
                 $body = '';
                 foreach ($instructions as [$text, $bold, $size]) {
                     $body .= '<w:p><w:pPr><w:spacing w:after="100"/></w:pPr><w:r><w:rPr>'
@@ -557,7 +598,10 @@ class PsychologyImportService
                     . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
                     . '</Relationships>');
                 $zip->addFromString('word/document.xml', $doc);
-                $filename = 'template_import_instrumen_psikologi.docx';
+                $suffix = $templateVersion !== null
+                    ? '_' . (preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) $templateVersion['version_label']) ?: 'versi')
+                    : '';
+                $filename = 'template_import_instrumen_psikologi' . $suffix . '.docx';
                 $mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
             }
             $zip->close();
