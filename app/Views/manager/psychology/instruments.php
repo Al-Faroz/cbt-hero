@@ -48,6 +48,7 @@
                             <option value="MATRIX">Matriks — pilihan respons dinilai otomatis, isian dinilai manual</option>
                             <option value="MANUAL">Manual — semua butir dinilai manual</option>
                         </select>
+                        <div class="form-text mb-2">Matriks: penyusun menentukan nilai setiap pilihan respons pada dimensi terkait. Manual: penilaian dilakukan oleh penilai berwenang. Pilihan model tidak ditentukan otomatis oleh kategori instrumen.</div>
                         <label class="cbt-form-label" for="psychNotes">Catatan</label>
                         <textarea class="form-control mb-3" id="psychNotes" rows="2"></textarea>
                         <button class="btn btn-cbt-primary w-100" type="submit">Buat Instrumen</button>
@@ -89,15 +90,8 @@
                         <div>
                             <h2 class="fs-6 mb-1">Impor Butir Instrumen</h2>
                             <p class="small text-secondary mb-2">Impor hanya ke versi DRAFT. Bagian instrumen dan dimensi harus sudah tersedia. Atur jumlah butir pada setiap bagian agar Template Word menyiapkan blok sesuai kebutuhan. Gunakan Template Word untuk pengisian yang lebih mudah dibaca; data penskoran tetap diperiksa pada tahap pratinjau.</p>
-                            <details class="small mb-2">
-                                <summary>Detail teknis format Excel</summary>
-                                <div class="mt-2"><code>options_json</code>: <code>[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]</code></div>
-                                <div><code>score_map_json</code>: <code>[{"option_key":"A","dimension_id":1,"points":0,"response_role":"SELECT"},{"option_key":"B","dimension_id":1,"points":1,"response_role":"SELECT"}]</code></div>
-                                <div><code>dimension_map_json</code>: <code>[{"dimension_id":1,"weight_percent":100}]</code></div>
-                                <div class="text-secondary mt-1">Catatan: Template Excel saat ini masih menggunakan format teknis. Template Word disiapkan dengan susunan isian yang lebih mudah dipahami. Bagian dan dimensi harus sudah tersedia pada versi yang dipilih.</div>
-                            </details>
+                            <p class="small text-secondary mb-2">Template Psikologi V1 menggunakan Word (.docx). Matriks skor MATRIX diisi oleh penyusun pada tabel yang disediakan; sistem tidak menebak nilai berdasarkan teks atau kategori.</p>
                             <div class="small d-flex flex-wrap gap-3">
-                                <a id="psychExcelTemplateLink" class="disabled" aria-disabled="true" href="#">Template Excel (lengkapi Bagian & Dimensi)</a>
                                 <a id="psychWordTemplateLink" class="disabled" aria-disabled="true" href="#">Template Word (pilih versi DRAFT)</a>
                             </div>
                         </div>
@@ -105,8 +99,8 @@
                     </div>
                     <form id="psychImportForm" class="row g-2 align-items-end mt-2">
                         <div class="col-md-8">
-                            <label class="cbt-form-label" for="psychImportFile">File Excel / Word</label>
-                            <input class="form-control" type="file" id="psychImportFile" accept=".xlsx,.docx" required>
+                            <label class="cbt-form-label" for="psychImportFile">File Template Word (.docx)</label>
+                            <input class="form-control" type="file" id="psychImportFile" accept=".docx" required>
                         </div>
                         <div class="col-md-4">
                             <button class="btn btn-outline-primary w-100" type="submit" id="psychImportUpload" disabled>Unggah & Validasi</button>
