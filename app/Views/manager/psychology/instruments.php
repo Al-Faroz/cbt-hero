@@ -77,7 +77,7 @@
                             </details>
                             <div class="small d-flex flex-wrap gap-3">
                                 <a href="<?= esc(base_url('manager/api/psychology/import-template/xlsx'), 'attr') ?>">Template Excel</a>
-                                <a href="<?= esc(base_url('manager/api/psychology/import-template/docx'), 'attr') ?>">Template Word</a>
+                                <a id="psychWordTemplateLink" class="disabled" aria-disabled="true" href="#">Template Word (pilih versi DRAFT)</a>
                             </div>
                         </div>
                         <span class="badge text-bg-warning">Maks. 200 butir / 5 MB</span>
