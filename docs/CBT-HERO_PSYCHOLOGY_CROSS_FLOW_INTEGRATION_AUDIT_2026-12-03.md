@@ -249,3 +249,11 @@ Service hasil juga membatasi daftar peserta: role yang hanya memiliki permission
 - One remaining metadata leak was found in GET /api/attempt/{id}/status: it returned the internal scoring_status for Psychology Attempts. This status is not a score, but still reveals scoring progress.
 - Fixed in commit a4a084a: participant runtime status now returns NOT_APPLICABLE for Psychology scoring status while preserving the runtime fields needed by the exam client. Academic behavior is unchanged.
 - Static source review only; endpoint response assertions and participant navigation still require runtime verification.
+
+
+### Participant boundary — media dari Attempt nonaktif
+
+- Pemeriksaan endpoint media menemukan bahwa ownership dan keanggotaan media pada Prepared Assignment sudah divalidasi, tetapi status Attempt belum diperiksa. URL media lama masih dapat dipanggil oleh pemilik Attempt setelah Attempt FINISHED atau SUPERSEDED.
+- Fixed in commit b0c3307: layanan media hanya melayani Attempt berstatus ACTIVE. Attempt nonaktif menerima ATTEMPT_NOT_ACTIVE; media pada Attempt aktif yang sedang pause tetap dapat diakses untuk mendukung pemulihan sesi.
+- Answer Sync dan Bootstrap sudah mensyaratkan ACTIVE; RESUME juga menolak status non-ACTIVE. Pemeriksaan ini menyelaraskan akses media dengan batas lifecycle yang sama.
+- Static source review only; perlu verifikasi HTTP 409 untuk FINISHED/SUPERSEDED dan HTTP 200 untuk ACTIVE yang memiliki media pada uji runtime.
