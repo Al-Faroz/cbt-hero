@@ -143,7 +143,7 @@
                 const fix=document.createElement('button');fix.type='button';fix.className='btn btn-outline-secondary btn-sm py-0';
                 fix.textContent='Perbaiki';fix.addEventListener('click',()=>{
                     if(index===0){$('psychIdentityEditForm')?.scrollIntoView({behavior:'smooth',block:'center'});$('psychIdentityCategory')?.focus();}
-                    else setWizardStep(index===1?1:index===2?2:3);
+                    else setWizardStep(index===1?1:index===2?2:1);
                 });
                 line.append(fix);
             }
