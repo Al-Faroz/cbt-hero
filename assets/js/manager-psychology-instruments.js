@@ -67,8 +67,15 @@
     const updateWordTemplateLink = () => {
         const link = $('psychWordTemplateLink');
         if (!link) return;
+        const sections = state.detail?.sections || [];
+        const dimensions = state.detail?.dimensions || [];
+        const plannedTotal = sections.reduce((sum, section) => {
+            let metadata = {};
+            try { metadata = JSON.parse(section.metadata_json || '{}'); } catch (_) {}
+            return sum + Math.max(1, Math.min(200, Number(metadata.planned_item_count || 5)));
+        }, 0);
         const available = Boolean(state.version && state.version.status === 'DRAFT' && !state.detail?.locked_at
-            && (state.detail?.sections || []).length > 0 && (state.detail?.dimensions || []).length > 0);
+            && sections.length > 0 && dimensions.length > 0 && plannedTotal <= 200);
         if (available) {
             link.href = base + '/versions/' + encodeURIComponent(state.version.id) + '/import-template/docx';
             link.classList.remove('disabled');
@@ -79,8 +86,20 @@
             link.classList.add('disabled');
             link.setAttribute('aria-disabled', 'true');
             link.textContent = state.version?.status === 'DRAFT' && !state.detail?.locked_at
-                ? 'Template Word (lengkapi Bagian & Dimensi)'
+                ? (plannedTotal > 200 ? 'Template Word (jumlah butir melebihi 200)' : 'Template Word (lengkapi Bagian & Dimensi)')
                 : 'Template Word (pilih versi DRAFT)';
+        }
+        const excelLink = $('psychExcelTemplateLink');
+        if (excelLink) {
+            if (available) {
+                excelLink.href = base + '/import-template/xlsx';
+                excelLink.classList.remove('disabled');
+                excelLink.setAttribute('aria-disabled', 'false');
+            } else {
+                excelLink.href = '#';
+                excelLink.classList.add('disabled');
+                excelLink.setAttribute('aria-disabled', 'true');
+            }
         }
     };
     const currentKegiatanId = () => Number($('psychKegiatan').value || 0);
