@@ -8,6 +8,16 @@
     </div>
 </section>
 
+<div class="manager-section-card mb-3">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <div class="fw-semibold">Panduan Penyusunan Instrumen Psikologi</div>
+            <div class="small text-secondary">Pelajari bagian, dimensi, format butir, penskoran, dan alur impor sebelum mulai menyusun.</div>
+        </div>
+        <a class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener" href="<?= esc(base_url('manager/master-ujian/psikologi/panduan'), 'attr') ?>">Buka Poster Panduan A4</a>
+    </div>
+</div>
+
 <div id="psychInstrumentApp" data-api="<?= esc(base_url('manager/api/psychology'), 'attr') ?>">
     <div class="row g-3">
         <div class="col-xl-4">
