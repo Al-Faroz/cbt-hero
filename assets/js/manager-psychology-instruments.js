@@ -104,6 +104,26 @@
         addRow('Rencana butir',String(totalPlanned) + ' (sudah dibuat: ' + totalItems + ')');
         addRow('Model penskoran',detail.scoring_model === 'MANUAL' ? 'Manual' : detail.scoring_model === 'MATRIX' ? 'Matriks' : 'Belum diatur');
         table.append(rows);rows.append(body);host.append(table);
+        if (state.version?.status === 'DRAFT' && !detail.locked_at) {
+            const identityCard=document.createElement('section'); identityCard.className='border rounded p-3 mb-3';
+            const identityTitle=document.createElement('h3'); identityTitle.className='fs-6'; identityTitle.textContent='Perbarui Identitas Instrumen';
+            const identityForm=document.createElement('form'); identityForm.className='row g-2'; identityForm.id='psychIdentityEditForm';
+            identityForm.innerHTML='<div class="col-md-5"><label class="form-label small" for="psychIdentityCategory">Kategori</label><select class="form-select form-select-sm" id="psychIdentityCategory" required><option value="">Pilih kategori</option><option value="KEPRIBADIAN">Kepribadian</option><option value="MINAT">Minat</option><option value="SIKAP">Sikap</option><option value="MOTIVASI">Motivasi</option><option value="GAYA_KEBIASAAN_BELAJAR">Gaya dan Kebiasaan Belajar</option></select></div><div class="col-md-7"><label class="form-label small" for="psychIdentityPurpose">Tujuan / Kegunaan</label><textarea class="form-control form-control-sm" id="psychIdentityPurpose" rows="2" maxlength="2000" required></textarea></div><div class="col-12"><button class="btn btn-outline-primary btn-sm" type="submit">Simpan Identitas</button><span class="small text-secondary ms-2">Hanya tersedia selama versi masih DRAFT dan belum terkunci.</span></div>';
+            identityForm.querySelector('#psychIdentityCategory').value=detail.identity?.category || '';
+            identityForm.querySelector('#psychIdentityPurpose').value=detail.identity?.purpose || '';
+            identityForm.addEventListener('submit',async event=>{
+                event.preventDefault();
+                try {
+                    await api(base+'/versions/'+requireVersion()+'/identity','PUT',{
+                        category:identityForm.querySelector('#psychIdentityCategory').value,
+                        purpose:identityForm.querySelector('#psychIdentityPurpose').value.trim()
+                    });
+                    await selectVersion(requireVersion());
+                    feedback('Identitas instrumen berhasil diperbarui.');
+                } catch(error) { feedback(error.message,true); }
+            });
+            identityCard.append(identityTitle,identityForm); host.append(identityCard);
+        }
         dimensions.forEach(dimension=>{
             const p=document.createElement('p');p.className='small mb-1';
             p.textContent='Dimensi '+dimension.code+' · '+dimension.name;
@@ -115,7 +135,20 @@
             p.textContent=section.name+' · '+sectionTypeLabel(section.section_type)+' · rencana '+(meta.planned_item_count||5)+' butir · '+(section.items||[]).length+' sudah dibuat';
             host.append(p);
         });
-        checks.forEach(check=>{const p=document.createElement('p');p.className='small mb-1 '+(check.ok?'text-success':'text-danger');p.textContent=(check.ok?'✓ ':'• ')+check.label;host.append(p);});
+        checks.forEach((check,index)=>{
+            const line=document.createElement('div');line.className='d-flex flex-wrap align-items-center gap-2 small mb-2';
+            const status=document.createElement('span');status.className=check.ok?'text-success':'text-danger';
+            status.textContent=(check.ok?'✓ ':'• ')+check.label;line.append(status);
+            if(!check.ok){
+                const fix=document.createElement('button');fix.type='button';fix.className='btn btn-outline-secondary btn-sm py-0';
+                fix.textContent='Perbaiki';fix.addEventListener('click',()=>{
+                    if(index===0){$('psychIdentityEditForm')?.scrollIntoView({behavior:'smooth',block:'center'});$('psychIdentityCategory')?.focus();}
+                    else setWizardStep(index===1?1:index===2?2:3);
+                });
+                line.append(fix);
+            }
+            host.append(line);
+        });
         const ready=checks.every(x=>x.ok);
         const note=document.createElement('div');note.className='alert '+(ready?'alert-success':'alert-warning')+' py-2 mt-2 mb-0 small';
         note.textContent=ready?'Struktur dasar siap. Lanjutkan penyusunan butir melalui Editor Manual atau Template Word.':'Lengkapi hal yang belum terpenuhi pada tahap terkait sebelum membuat template atau melanjutkan preflight.';
