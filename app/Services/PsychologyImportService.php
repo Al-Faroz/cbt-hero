@@ -722,57 +722,6 @@ class PsychologyImportService
         return $this->rowsToPayload($rows, true);
     }
 
-    private function parseXlsx(ZipArchive $zip): array
-    {
-        $workbookXml = $zip->getFromName('xl/workbook.xml');
-        if ($workbookXml === false) throw new RuntimeException('Workbook Excel tidak ditemukan.');
-        $workbook = new DOMXPath($this->xmlDocument($workbookXml));
-        $sheets = $workbook->query('//*[local-name()="sheets"]/*[local-name()="sheet"]');
-        if ($sheets->length !== 1 || $sheets->item(0)->getAttribute('name') !== 'ITEMS')
-            throw new RuntimeException('Workbook harus memiliki satu sheet bernama ITEMS.');
-        $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
-        if ($xml === false) throw new RuntimeException('Sheet pertama Excel tidak ditemukan.');
-        $shared = [];
-        $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
-        if ($sharedXml !== false) {
-            $sx = new DOMXPath($this->xmlDocument($sharedXml));
-            foreach ($sx->query('//*[local-name()="si"]') as $si) {
-                $value = '';
-                foreach ($sx->query('.//*[local-name()="t"]', $si) as $part) $value .= $part->textContent;
-                $shared[] = $value;
-            }
-        }
-        $xp = new DOMXPath($this->xmlDocument($xml));
-        $rows = [];
-        foreach ($xp->query('//*[local-name()="sheetData"]/*[local-name()="row"]') as $row) {
-            $cells = array_fill(0, count(self::HEADERS), '');
-            foreach ($xp->query('./*[local-name()="c"]', $row) as $cell) {
-                $ref = $cell->getAttribute('r');
-                if (!preg_match('/^([A-Z]+)[0-9]+$/D', $ref, $match)) continue;
-                if ($xp->query('./*[local-name()="f"]', $cell)->length) throw new RuntimeException('Formula Excel tidak boleh digunakan.');
-                $col = $this->columnIndex($match[1]) - 1;
-                if ($col < 0) continue;
-                if ($col >= count(self::HEADERS)) {
-                    $extraValue = (string) ($xp->query('./*[local-name()="v"]', $cell)->item(0)?->textContent ?? '');
-                    if (trim($extraValue) !== '') throw new RuntimeException('Kolom di luar header template tidak boleh berisi data.');
-                    continue;
-                }
-                $type = $cell->getAttribute('t');
-                $value = '';
-                if ($type === 's') {
-                    $index = (int) $xp->query('./*[local-name()="v"]', $cell)->item(0)?->textContent;
-                    $value = (string) ($shared[$index] ?? '');
-                } elseif ($type === 'inlineStr') {
-                    foreach ($xp->query('.//*[local-name()="t"]', $cell) as $part) $value .= $part->textContent;
-                } else $value = (string) ($xp->query('./*[local-name()="v"]', $cell)->item(0)?->textContent ?? '');
-                $cells[$col] = trim($value);
-            }
-            $rows[] = $cells;
-            if (count($rows) > self::MAX_ROWS + 1) throw new RuntimeException('Maksimal 200 item per file.');
-        }
-        return $this->rowsToPayload($rows);
-    }
-
     private function rowsToPayload(array $rows, bool $wordDocument = false): array
     {
         if (!$rows) throw new RuntimeException('Tabel item tidak ditemukan.');
@@ -919,13 +868,6 @@ class PsychologyImportService
         if ($value === '') return '';
         $escaped = htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         return '<p>' . nl2br($escaped, false) . '</p>';
-    }
-
-    private function columnIndex(string $letters): int
-    {
-        $index = 0;
-        foreach (str_split($letters) as $letter) $index = ($index * 26) + ord($letter) - 64;
-        return $index;
     }
 
     private function xmlDocument(string $source): DOMDocument
