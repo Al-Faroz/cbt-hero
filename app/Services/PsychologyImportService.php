@@ -489,7 +489,7 @@ class PsychologyImportService
                     'Pernyataan / Pertanyaan', 'Pilihan Respons', 'Matriks Skor per Dimensi',
                     'Alokasi Dimensi', 'Pembalikan Skor',
                 ];
-                $fieldWidths = [3600, 13200];
+                $fieldWidths = [3200, 12000];
                 $grid = '<w:gridCol w:w="' . $fieldWidths[0] . '"/><w:gridCol w:w="' . $fieldWidths[1] . '"/>';
                 $blockTables = '';
                 $fieldLabels = [
