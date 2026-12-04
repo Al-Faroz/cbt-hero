@@ -87,6 +87,54 @@ class PsychologyInstrumentService
         }
     }
 
+    public function updateIdentity(int $versionId, array $payload, array $actor): array
+    {
+        $category = trim($this->scalar($payload['category'] ?? ''));
+        $purpose = trim($this->scalar($payload['purpose'] ?? ''));
+        $allowedCategories = ['KEPRIBADIAN', 'MINAT', 'SIKAP', 'MOTIVASI', 'GAYA_KEBIASAAN_BELAJAR'];
+        if ($versionId < 1 || !in_array($category, $allowedCategories, true)
+            || $purpose === '' || mb_strlen($purpose) > 2000) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Kategori dan tujuan instrumen wajib diisi dengan benar.');
+        }
+
+        $db = Database::connect();
+        $db->transBegin();
+        try {
+            $version = $db->query(
+                'SELECT v.*, i.nama AS instrument_name FROM psych_instrument_version v '
+                . 'INNER JOIN psych_instrument i ON i.id = v.psych_instrument_id WHERE v.id = ? FOR UPDATE',
+                [$versionId]
+            )->getRowArray();
+            if ($version === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
+            }
+            if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'VERSION_LOCKED', 'Identitas hanya dapat diubah pada versi DRAFT yang belum terkunci.');
+            }
+            $config = json_decode((string) ($version['config_json'] ?? ''), true);
+            if (!is_array($config)) $config = [];
+            $previous = is_array($config['identity'] ?? null) ? $config['identity'] : [];
+            $config['identity'] = ['category' => $category, 'purpose' => $purpose];
+            $db->table('psych_instrument_version')->where('id', $versionId)->update([
+                'config_json' => json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            ]);
+            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+                'UPDATE_PSYCH_INSTRUMENT_IDENTITY', 'MASTER_UJIAN',
+                'Memperbarui identitas instrumen ' . $version['instrument_name'],
+                (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+                'psych_instrument_version', $versionId, $previous, $config['identity']);
+            if ($db->transStatus() === false || $db->transCommit() === false)
+                throw new RuntimeException('Commit identitas instrumen gagal.');
+            return ['ok' => true, 'status' => 200, 'data' => ['identity' => $config['identity']]];
+        } catch (Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Update Psychology identity failed: {message}', ['message' => $e->getMessage()]);
+            return $this->error(409, 'STATE_CONFLICT', 'Identitas instrumen tidak dapat diperbarui.');
+        }
+    }
+
     public function createVersion(int $instrumentId, array $payload, array $actor): array
     {
         $label = trim($this->scalar($payload['version_label'] ?? ''));
