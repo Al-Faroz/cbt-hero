@@ -465,26 +465,6 @@ class PsychologyInstrumentService
                 }
                 $optionKeys[$optionKey] = true;
             }
-            $itemContractError = $this->itemSectionContractError(
-                $section, $itemType, (string) $version['scoring_model'], $dimensionMap
-            );
-            if ($itemContractError !== null) {
-                $db->transRollback();
-                return $this->error(422, 'ITEM_CONTRACT_INVALID', $itemContractError);
-            }
-            $optionKeys = [];
-            foreach ($options as $option) {
-                if (!is_array($option)) {
-                    $db->transRollback();
-                    return $this->error(422, 'OPTIONS_INVALID', 'Format pilihan respons tidak valid.');
-                }
-                $optionKey = strtoupper(trim($this->scalar($option['option_key'] ?? '')));
-                if ($optionKey === '' || isset($optionKeys[$optionKey])) {
-                    $db->transRollback();
-                    return $this->error(422, 'OPTIONS_DUPLICATE', 'Kode pilihan respons wajib unik dalam satu butir.');
-                }
-                $optionKeys[$optionKey] = true;
-            }
             $db->table('psych_item')->insert([
                 'psych_instrument_id' => (int) $version['psych_instrument_id'],
                 'stable_key' => $stableKey, 'current_revision_no' => 1,
@@ -595,6 +575,26 @@ class PsychologyInstrumentService
             }
             if ($section['section_type'] === 'OBJECTIVE' && !$options) {
                 $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Bagian Pilihan Respons memerlukan pilihan jawaban.');
+            }
+            $itemContractError = $this->itemSectionContractError(
+                $section, $itemType, (string) $version['scoring_model'], $dimensionMap
+            );
+            if ($itemContractError !== null) {
+                $db->transRollback();
+                return $this->error(422, 'ITEM_CONTRACT_INVALID', $itemContractError);
+            }
+            $optionKeys = [];
+            foreach ($options as $option) {
+                if (!is_array($option)) {
+                    $db->transRollback();
+                    return $this->error(422, 'OPTIONS_INVALID', 'Format pilihan respons tidak valid.');
+                }
+                $optionKey = strtoupper(trim($this->scalar($option['option_key'] ?? '')));
+                if ($optionKey === '' || isset($optionKeys[$optionKey])) {
+                    $db->transRollback();
+                    return $this->error(422, 'OPTIONS_DUPLICATE', 'Kode pilihan respons wajib unik dalam satu butir.');
+                }
+                $optionKeys[$optionKey] = true;
             }
             $latest = (int) $db->table('psych_item_revision')->selectMax('revision_no', 'latest')
                 ->where('psych_item_id', $itemId)->get()->getRowArray()['latest'];
