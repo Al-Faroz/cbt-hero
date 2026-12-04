@@ -311,7 +311,6 @@ $routes->group(
         $routes->post('psychology/versions/(:num)/publish', $psychology . 'publish/$1', $examFilter);
         $psychImport = 'Api\\Manager\\Psychology\\PsychologyImportController::';
         $routes->get('psychology/versions/(:num)/import-template/docx', $psychImport . 'template/docx/$1', $examFilter);
-        $routes->get('psychology/import-template/(:segment)', $psychImport . 'template/$1', $examFilter);
         $routes->get('psychology/versions/(:num)/imports', $psychImport . 'index/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/imports', $psychImport . 'upload/$1', $examFilter);
         $routes->get('psychology/versions/(:num)/imports/(:num)', $psychImport . 'show/$1/$2', $examFilter);
