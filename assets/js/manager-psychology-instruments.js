@@ -128,6 +128,7 @@
             const node=$(id); if(node) node.hidden=!isSummary && index+1!==activeWizardStep;
         });
         const summary=$('psychWizardSummary'); if(summary) summary.classList.toggle('d-none',!isSummary);
+        ['psychImportPanel','psychWizardManualEditor','psychWizardItems'].forEach(id=>{const node=$(id);if(node)node.hidden=!isSummary;});
         const hint=$('psychWizardHint'); if(hint) hint.textContent=wizardSteps[activeWizardStep].hint;
         $('psychWizardProgress').textContent='Tahap '+activeWizardStep+' dari 4 · '+wizardSteps[activeWizardStep].label;
         document.querySelectorAll('[data-psych-wizard]').forEach(button=>{
