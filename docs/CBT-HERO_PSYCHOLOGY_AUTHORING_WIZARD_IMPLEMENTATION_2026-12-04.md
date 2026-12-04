@@ -164,3 +164,24 @@ Source ditinjau statis; lint PHP, uji parser DOCX, dan uji database belum dijala
 
 ### Verifikasi
 Perubahan ditinjau statis. PHP lint, uji DOCX Arab/format, uji media, dan runtime database belum dijalankan.
+
+
+## Pembaruan lanjutan — renderer teks Word aman (4 Desember 2026)
+
+- Parser per-item DOCX sekarang membangun HTML terbatas untuk konten pernyataan/pertanyaan dari WordprocessingML, bukan menyalin HTML dari dokumen.
+- Run teks di-escape menggunakan UTF-8 HTML escaping sebelum tag presentasi ditambahkan.
+- Formatting yang dipertahankan pada konten utama: bold, italic, underline, superscript, subscript, line break, tab, serta arah RTL dari properti paragraph bidi atau run rtl.
+- Paragraf RTL diberi atribut `dir="rtl"` dan alignment kanan.
+- Konten sel non-konten (kode, format, matriks, alokasi) tetap dibaca sebagai teks biasa. Pilihan respons masih diproses sebagai teks biasa.
+- Hyperlink tidak dijadikan link aktif; teks run yang dapat dibaca tetap dipertahankan. Gambar embedded tetap ditolak secara eksplisit sampai alur media staging/commit/rollback siap.
+- HTML yang dibentuk hanya menggunakan tag/atribut yang ditentukan parser. Ini bukan dukungan penuh seluruh fitur Word.
+
+### Batas yang masih tersisa
+- Rich text untuk pilihan respons belum dipertahankan.
+- Gambar, caption/alt text, dan media relationship belum diimpor.
+- Hyperlink aktif tidak dipertahankan.
+- Belum ada DOCX fixture test untuk kombinasi bold/italic/underline, Arabic RTL, superscript/subscript, atau round-trip hasil preview.
+- PHP lint dan runtime acceptance tetap wajib sebelum perubahan dinyatakan PASS.
+
+### Status teknis
+Perubahan renderer ditulis pada branch PR #14. Status ini adalah implementasi source, bukan bukti bahwa parsing sudah lulus runtime.
