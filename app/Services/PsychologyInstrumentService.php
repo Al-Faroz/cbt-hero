@@ -20,9 +20,12 @@ class PsychologyInstrumentService
             ->where('pi.kegiatan_id', $kegiatanId)->orderBy('pi.nama', 'ASC')->get()->getResultArray();
         foreach ($items as &$item) {
             $item['versions'] = $db->table('psych_instrument_version')
-                ->select('id, version_no, version_label, status, fingerprint, locked_at, created_at')
+                ->select('id, version_no, version_label, status, fingerprint, locked_at, created_at, config_json')
                 ->where('psych_instrument_id', (int) $item['id'])
                 ->orderBy('version_no', 'DESC')->get()->getResultArray();
+            $latestConfig = json_decode((string) ($item['versions'][0]['config_json'] ?? ''), true);
+            $item['category'] = $latestConfig['identity']['category'] ?? null;
+            $item['purpose'] = $latestConfig['identity']['purpose'] ?? null;
         }
         unset($item);
         return ['ok' => true, 'status' => 200, 'data' => ['kegiatan' => $kegiatan, 'items' => $items]];
@@ -33,8 +36,13 @@ class PsychologyInstrumentService
         $name = trim($this->scalar($payload['nama'] ?? null));
         $notes = trim($this->scalar($payload['notes'] ?? null));
         $model = strtoupper(trim($this->scalar($payload['scoring_model'] ?? 'MATRIX')));
+        $category = trim($this->scalar($payload['category'] ?? ''));
+        $purpose = trim($this->scalar($payload['purpose'] ?? ''));
+        $allowedCategories = ['KEPRIBADIAN', 'MINAT', 'SIKAP', 'MOTIVASI', 'GAYA_KEBIASAAN_BELAJAR'];
         if ($kegiatanId < 1 || $name === '' || mb_strlen($name) > 180
             || !in_array($model, ['MATRIX', 'MANUAL'], true)
+            || !in_array($category, $allowedCategories, true)
+            || $purpose === '' || mb_strlen($purpose) > 2000
             || mb_strlen($notes) > 10000) {
             return $this->error(422, 'VALIDATION_FAILED', 'Nama instrumen, model scoring, atau catatan belum valid.');
         }
@@ -59,6 +67,9 @@ class PsychologyInstrumentService
             $db->table('psych_instrument_version')->insert([
                 'psych_instrument_id' => $instrumentId, 'version_no' => 1,
                 'version_label' => 'v1', 'status' => 'DRAFT', 'scoring_model' => $model,
+                'config_json' => json_encode(['identity' => [
+                    'category' => $category, 'purpose' => $purpose,
+                ]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 'created_by' => (int) ($actor['user_id'] ?? 0) ?: null,
             ]);
             $versionId = (int) $db->insertID();
@@ -222,6 +233,8 @@ class PsychologyInstrumentService
             unset($versionItem);
         }
         unset($section);
+        $versionConfig = json_decode((string) ($version['config_json'] ?? ''), true);
+        $version['identity'] = is_array($versionConfig['identity'] ?? null) ? $versionConfig['identity'] : [];
         $version['sections'] = $sections;
         $version['dimensions'] = $db->table('psych_version_dimension AS vd')
             ->select('d.id, d.psych_instrument_id, '
