@@ -1,8 +1,8 @@
 <?php
 
-namespace App\\Controllers\\Manager\\Psychology;
+namespace App\Controllers\Manager\Psychology;
 
-use App\\Controllers\\BaseController;
+use App\Controllers\BaseController;
 
 class GuideController extends BaseController
 {
