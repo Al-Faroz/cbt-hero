@@ -33,6 +33,53 @@
             throw new Error($(id).id + ': ' + error.message);
         }
     };
+    const itemTypeLabel = value => ({
+        SINGLE_CHOICE: 'Pilihan Tunggal',
+        MULTIPLE_CHOICE: 'Pilih Lebih dari Satu',
+        LIKERT: 'Likert',
+        FORCED_CHOICE: 'Forced-Choice',
+        SELECT_ONE: 'Pilih Satu',
+        MOST_LEAST: 'Sesuai / Tidak Sesuai',
+        TEXT: 'Isian',
+    })[String(value || '').trim().toUpperCase()] || String(value || '—');
+    const sectionTypeLabel = value => ({
+        OBJECTIVE: 'Pilihan Respons',
+        WRITTEN: 'Isian / Uraian',
+    })[String(value || '').trim().toUpperCase()] || String(value || '—');
+    const responseModeLabel = value => ({
+        SINGLE_CHOICE: 'Pilih satu',
+        MULTIPLE_CHOICE: 'Pilih lebih dari satu',
+        TEXT: 'Isian teks',
+    })[String(value || '').trim().toUpperCase()] || String(value || '—');
+    const updateItemTypeHelp = () => {
+        const help = {
+            SINGLE_CHOICE: 'Peserta memilih satu jawaban dari pilihan yang tersedia.',
+            MULTIPLE_CHOICE: 'Peserta dapat memilih lebih dari satu jawaban.',
+            LIKERT: 'Gunakan pilihan respons bertingkat sesuai skala instrumen, misalnya Sangat Tidak Sesuai sampai Sangat Sesuai.',
+            FORCED_CHOICE: 'Format V1: peserta memilih satu pernyataan dari beberapa pilihan; bukan pemeringkatan pasangan.',
+            SELECT_ONE: 'Peserta memilih tepat satu pilihan jawaban.',
+            MOST_LEAST: 'Peserta memilih satu pernyataan dengan tombol Sesuai dan satu dengan tombol Tidak Sesuai. Pernyataan yang sama tidak boleh dipilih dua kali.',
+            TEXT: 'Peserta mengisi jawaban dalam bentuk teks.',
+        };
+        const node = $('psychItemTypeHelp');
+        if (node) node.textContent = help[$('psychItemType').value] || 'Pilih format butir sesuai cara peserta memberikan respons.';
+    };
+    const updateWordTemplateLink = () => {
+        const link = $('psychWordTemplateLink');
+        if (!link) return;
+        const available = Boolean(state.version && state.version.status === 'DRAFT' && !state.detail?.locked_at);
+        if (available) {
+            link.href = base + '/versions/' + encodeURIComponent(state.version.id) + '/import-template/docx';
+            link.classList.remove('disabled');
+            link.setAttribute('aria-disabled', 'false');
+            link.textContent = 'Template Word';
+        } else {
+            link.href = '#';
+            link.classList.add('disabled');
+            link.setAttribute('aria-disabled', 'true');
+            link.textContent = 'Template Word (pilih versi DRAFT)';
+        }
+    };
     const currentKegiatanId = () => Number($('psychKegiatan').value || 0);
     const selectedItemSectionType = () => {
         const section = (state.detail?.sections || []).find(item => Number(item.id) === Number($('psychItemSection').value));
@@ -100,6 +147,7 @@
             $(id).disabled = !state.instrument || (id !== 'psychNewVersion' && !state.version);
         $('psychVersion').disabled = !state.instrument;
         $('psychImportUpload').disabled = !enabled;
+        updateWordTemplateLink();
     };
 
     const renderImportJob = data => {
@@ -110,7 +158,7 @@
         const job = state.importJob;
         const summary = document.createElement('div');
         summary.className = 'small mb-2';
-        summary.textContent = 'Job #' + job.id + ' · ' + job.original_filename + ' · ' + job.status
+        summary.textContent = 'Impor #' + job.id + ' · ' + job.original_filename + ' · ' + job.status
             + ' · Valid: ' + job.valid_rows + ' · Tidak valid: ' + job.invalid_rows;
         host.append(summary);
         const table = document.createElement('div');
@@ -119,7 +167,7 @@
         rows.className = 'table table-sm table-bordered align-middle';
         const thead = document.createElement('thead');
         const header = document.createElement('tr');
-        ['Baris','Section','Stable Key','Tipe','Status','Temuan','Aksi'].forEach(label => {
+        ['Baris','Bagian','Kode Butir','Format Butir','Status','Temuan','Aksi'].forEach(label => {
             const th = document.createElement('th'); th.textContent = label; header.append(th);
         });
         thead.append(header); rows.append(thead);
@@ -127,7 +175,7 @@
         for (const item of data.items || []) {
             const payload = item.payload || {};
             const tr = document.createElement('tr');
-            [item.row_no, payload.section_key || '', payload.stable_key || '', payload.item_type || '', item.validation_status || '',
+            [item.row_no, payload.section_key || '', payload.stable_key || '', itemTypeLabel(payload.item_type), item.validation_status || '',
                 (item.errors || []).join(' ')].forEach(value => {
                 const td = document.createElement('td'); td.textContent = String(value); tr.append(td);
             });
@@ -316,7 +364,7 @@
                 pointsWrap.append(points);
                 const roleWrap = document.createElement('div'); roleWrap.className = 'col-6 col-md-5';
                 const role = document.createElement('select'); role.className = 'form-select form-select-sm'; role.setAttribute('aria-label','Peran skor ' + dim.name);
-                [['SELECT','Dipilih'],['REVERSE','Reverse'],['IGNORE','Abaikan']].forEach(([value,labelText]) => role.add(new Option(labelText,value)));
+                [['SELECT','Dipilih'],['REVERSE','Dibalik'],['IGNORE','Abaikan']].forEach(([value,labelText]) => role.add(new Option(labelText,value)));
                 role.value = score?.response_role || 'SELECT';
                 role.addEventListener('change', () => { score.response_role = role.value; $('psychItemScoreMap').value = JSON.stringify(rows); });
                 roleWrap.append(role); row.append(label,pointsWrap,roleWrap); group.append(row);
@@ -350,24 +398,24 @@
         $('psychNormDimension').replaceChildren(new Option('Total instrumen', ''),
             ...dims.map(item => new Option(item.code + ' · ' + item.name, item.id)));
         const sections = detail.sections || [];
-        $('psychItemSection').replaceChildren(new Option('Pilih Section', ''),
-            ...sections.map(item => new Option(item.name + ' · ' + item.section_type, item.id)));
+        $('psychItemSection').replaceChildren(new Option('Pilih Bagian', ''),
+            ...sections.map(item => new Option(item.name + ' · ' + sectionTypeLabel(item.section_type), item.id)));
         const wrapper = document.createElement('div');
         for (const section of sections) {
             const card = document.createElement('div');
             card.className = 'border rounded p-3 mb-2';
             const title = document.createElement('div');
             title.className = 'fw-semibold';
-            title.textContent = section.sort_order + '. ' + section.name + ' · ' + section.section_type + ' · ' + section.response_mode;
+            title.textContent = section.sort_order + '. ' + section.name + ' · ' + sectionTypeLabel(section.section_type) + ' · ' + responseModeLabel(section.response_mode);
             const sub = document.createElement('div');
             sub.className = 'small text-secondary';
-            sub.textContent = (section.items || []).length + ' item';
+            sub.textContent = (section.items || []).length + ' butir';
             const list = document.createElement('ol');
             list.className = 'small mb-0 mt-2';
             for (const item of section.items || []) {
                 const li = document.createElement('li');
                 const summary = document.createElement('div');
-                summary.textContent = item.stable_key + ' · ' + item.item_type + ' · revisi #' + item.current_revision_no
+                summary.textContent = 'Kode Butir: ' + item.stable_key + ' · ' + itemTypeLabel(item.item_type) + ' · revisi #' + item.current_revision_no
                     + ' · ' + (item.options || []).length + ' opsi'
                     + ((item.dimension_map || []).length ? ' · dimensi ' + item.dimension_map.map(map => map.dimension_code + ' ' + map.weight_percent + '%').join(', ') : '');
                 li.append(summary);
@@ -415,16 +463,17 @@
                     $('psychItemDimensionMap').value = JSON.stringify((item.dimension_map || []).map(row => ({dimension_id:Number(row.psych_dimension_id),weight_percent:Number(row.weight_percent)})));
                     syncOptionEditor(); syncDimensionMapEditor();
                     $('psychItemForm').scrollIntoView({behavior:'smooth',block:'start'});
-                    feedback('Konten item dimuat. Gunakan stable key yang sama untuk membuat revisi pada item ini.');
+                    updateItemTypeHelp();
+                    feedback('Konten butir dimuat. Gunakan Kode Butir yang sama untuk membuat revisi.');
                 });
                 li.append(edit); list.append(li);
             }
             card.append(title, sub, list); wrapper.append(card);
         }
-        if (!sections.length) wrapper.textContent = 'Belum ada section.';
+        if (!sections.length) wrapper.textContent = 'Belum ada bagian instrumen.';
         const dimensionLine = document.createElement('div');
         dimensionLine.className = 'small text-secondary mt-3';
-        dimensionLine.textContent = 'Dimensi (gunakan ID ini pada matriks/alokasi): ' + dims.map(item => '#' + item.id + ' ' + item.code + ' — ' + item.name).join(', ');
+        dimensionLine.textContent = 'Kode Dimensi: ' + dims.map(item => item.code + ' — ' + item.name).join(', ');
         wrapper.append(dimensionLine);
         syncItemSectionMode();
         syncDimensionMapEditor();
@@ -434,7 +483,7 @@
         const norms = detail.norms || [];
         const normLine = document.createElement('div');
         normLine.className = 'small text-secondary mt-3 fw-semibold';
-        normLine.textContent = 'Tabel norma versi (' + norms.length + ' baris) · exact population-key matching';
+        normLine.textContent = 'Tabel norma versi (' + norms.length + ' baris) · pencocokan kunci populasi yang sama persis';
         wrapper.append(normLine);
         const normList = document.createElement('div');
         normList.className = 'table-responsive mt-1';
@@ -560,7 +609,7 @@
             });
             await selectVersion(versionId); $('psychSectionForm').reset();
             $('psychSectionOrder').value = '1'; $('psychResponseMode').value = 'SINGLE_CHOICE';
-            feedback('Section ditambahkan.');
+            feedback('Bagian instrumen ditambahkan.');
         } catch (error) { feedback(error.message, true); }
     });
 
@@ -661,8 +710,8 @@
             renderMediaPreview($('psychQuestionMediaPreview'), '');
             $('psychItemReverseScoring').value = '0'; $('psychRevisionNote').value = '';
             feedback(editing
-                ? 'Revisi item #' + data.psych_item_revision_id + ' tersimpan; revisi sebelumnya tetap ada.'
-                : 'Item #' + data.psych_item_id + ' berhasil ditambahkan.');
+                ? 'Revisi butir #' + data.psych_item_revision_id + ' tersimpan; revisi sebelumnya tetap ada.'
+                : 'Butir #' + data.psych_item_id + ' berhasil ditambahkan.');
         } catch (error) { feedback(error.message, true); }
     });
 
@@ -734,6 +783,10 @@
         } catch (error) { feedback(error.message, true); }
     });
 
+    $('psychItemType').addEventListener('change', updateItemTypeHelp);
+    updateItemTypeHelp();
+    $('psychItemType').addEventListener('change', updateItemTypeHelp);
+    updateItemTypeHelp();
     syncOptionEditor();
     loadKegiatan().then(() => {
         const params = new URLSearchParams(window.location.search);

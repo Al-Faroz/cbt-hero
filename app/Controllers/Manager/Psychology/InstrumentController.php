@@ -10,7 +10,7 @@ class InstrumentController extends BaseController
     {
         return view('manager/psychology/instruments', [
             'auth' => session()->get('manager_auth'),
-            'pageTitle' => 'Instrumen Psikologis',
+            'pageTitle' => 'Instrumen Psikologi',
             'pageSubtitle' => 'Master Ujian',
             'activeMenu' => 'exam-psychology',
         ]);

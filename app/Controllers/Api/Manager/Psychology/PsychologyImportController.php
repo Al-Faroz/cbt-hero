@@ -16,9 +16,9 @@ class PsychologyImportController extends BaseController
         return $this->respond((new PsychologyImportService())->jobs((int) $versionId));
     }
 
-    public function template(string $format)
+    public function template(string $format, ?string $versionId = null)
     {
-        $result = (new PsychologyImportService())->template($format);
+        $result = (new PsychologyImportService())->template($format, $versionId !== null ? (int) $versionId : null);
         if (!($result['ok'] ?? false))
             return $this->apiError($result['code'], $result['message'], $result['status']);
         $data = $result['data'];

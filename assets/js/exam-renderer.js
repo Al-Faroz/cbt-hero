@@ -137,7 +137,7 @@
         wrap.className = 'exam-options exam-most-least';
         const hint = document.createElement('div');
         hint.className = 'exam-question-hint';
-        hint.textContent = 'Pilih satu pernyataan yang paling menggambarkan Anda (Most) dan satu yang paling tidak menggambarkan Anda (Least). Pilihan harus berbeda.';
+        hint.textContent = 'Pilih satu pernyataan yang Sesuai dengan diri Anda dan satu pernyataan yang Tidak Sesuai dengan diri Anda. Pilihan harus berbeda.';
         wrap.append(hint);
 
         const current = {
@@ -150,7 +150,7 @@
             group.className = 'mb-3';
             const label = document.createElement('label');
             label.className = 'form-label fw-semibold';
-            label.textContent = role === 'most' ? 'MOST — Paling menggambarkan saya' : 'LEAST — Paling tidak menggambarkan saya';
+            label.textContent = role === 'most' ? 'Sesuai' : 'Tidak Sesuai';
             const select = document.createElement('select');
             select.className = 'form-select';
             select.append(new Option('Pilih pernyataan', ''));
