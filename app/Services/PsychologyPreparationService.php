@@ -14,6 +14,10 @@ class PsychologyPreparationService
         $db = Database::connect();
         $context = $this->context($db, $jadwalId);
         if ($context === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+        $root = $db->table('jadwal')->select('results_finalized_at')
+            ->where('id', $this->rootId($context))->get()->getRowArray();
+        $resultsFinalized = $root === null || $root['results_finalized_at'] !== null
+            || ($context['results_finalized_at'] ?? null) !== null;
         $targets = $this->targets($db, $context);
         $fingerprint = $this->scheduleFingerprint($context);
         $ready = 0; $stale = 0; $failed = 0; $missing = 0;
@@ -41,7 +45,8 @@ class PsychologyPreparationService
             'stale' => $stale, 'failed' => $failed, 'missing' => $missing,
             'progress' => $total > 0 ? (int) floor($ready / $total * 100) : 0,
             'assignments_ready' => $allReady, 'preflight' => $preflight,
-            'can_start' => $versionReady && $allReady && $preflight['pass']
+            'results_finalized' => $resultsFinalized,
+            'can_start' => !$resultsFinalized && $versionReady && $allReady && $preflight['pass']
                 && (int) $context['durasi_seconds'] > 0
                 && strtotime((string) $context['batas_mulai_at']) > strtotime((string) $context['mulai_at']),
             'source_fingerprint' => $fingerprint,
@@ -65,8 +70,22 @@ class PsychologyPreparationService
 
         $db = Database::connect(); $db->transBegin();
         try {
+            // Lock root before child to serialize Preparation with START/finalization.
+            // Finalization uses the same root -> child order.
+            $preContext = $this->context($db, $jadwalId);
+            if ($preContext === null) { $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.'); }
+            $rootId = $this->rootId($preContext);
+            $root = $db->query('SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE', [$rootId])->getRowArray();
+            if ($root === null || $root['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal utama sudah FINAL. Preparation tidak dapat dijalankan.');
+            }
             $context = $this->context($db, $jadwalId, true);
             if ($context === null) { $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.'); }
+            if (($context['results_finalized_at'] ?? null) !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Jadwal sudah FINAL. Preparation tidak dapat dijalankan.');
+            }
             if (!in_array($context['version_status'], ['READY', 'LOCKED'], true)
                 || trim((string) $context['version_fingerprint']) === '') {
                 $db->transRollback(); return $this->error(409, 'INSTRUMENT_NOT_READY', 'Versi instrumen harus READY sebelum Preparation.');
