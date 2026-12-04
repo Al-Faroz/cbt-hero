@@ -414,7 +414,7 @@ class PsychologyImportService
                     'content_html' => (string) $payload['content_html'],
                     'sequence_no' => (int) $payload['sequence_no'],
                     'max_point' => $payload['max_point'],
-                    'reverse_scoring' => false,
+                    'reverse_scoring' => (bool) ($payload['reverse_scoring'] ?? false),
                     'options' => $payload['options'] ?? [],
                     'score_map' => $payload['score_map'] ?? [],
                     'dimension_map' => $payload['dimension_map'] ?? [],
