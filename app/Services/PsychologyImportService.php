@@ -556,6 +556,11 @@ class PsychologyImportService
                     ['Likert: gunakan kategori respons sesuai skala yang dipakai instrumen. Forced-Choice V1: peserta memilih satu pernyataan, bukan melakukan ranking pasangan.', false, 18],
                     ['Pilih Satu: peserta memilih tepat satu jawaban. Sesuai / Tidak Sesuai: pilih satu pernyataan untuk masing-masing kategori. Isian: peserta memberikan jawaban teks.', false, 18],
                 ];
+                if ($templateVersion !== null && $templateVersion['scoring_model'] === 'MANUAL') {
+                    $instructions[5] = ['Model Penskoran Manual: kosongkan kolom Matriks Skor per Dimensi. Butir pilihan akan dinilai secara manual.', false, 18];
+                    $instructions[6] = ['Format Sesuai / Tidak Sesuai memerlukan model penskoran Matriks; jangan gunakan format tersebut pada versi Manual ini.', false, 18];
+                    $instructions[8] = ['Pembalikan Skor tidak diterapkan otomatis pada model Manual. Isi Tidak pada kolom Pembalikan Skor.', false, 18];
+                }
                 if ($templateVersion !== null) {
                     $context = [
                         ['Versi Instrumen: ' . $templateVersion['version_label'] . ' · Model Penskoran: ' . ($templateVersion['scoring_model'] === 'MATRIX' ? 'Matriks' : 'Manual'), false, 18],
