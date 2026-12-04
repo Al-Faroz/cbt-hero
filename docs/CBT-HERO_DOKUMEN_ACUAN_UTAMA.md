@@ -1,7 +1,7 @@
 # CBT-HERO — DOKUMEN ACUAN UTAMA
 
-**Versi:** 1.5  
-**Tanggal revisi:** 25 November 2026  
+**Versi:** 1.6  
+**Tanggal revisi:** 4 Desember 2026  
 **Status:** **BASELINE FINAL / SINGLE SOURCE OF TRUTH**  
 **Platform:** CodeIgniter 4  
 **Ruang lingkup:** CBT akademik + tes psikologis berbasis inventori/psychometric questionnaire  
@@ -39,6 +39,7 @@ Untuk menjaga implementasi tetap konsisten tanpa memecah sumber kebenaran, Dokum
 - `CBT-HERO_DATABASE_ERD_FINAL.md` — schema database, constraint, index, transaction boundary, dan ERD final;
 - `CBT-HERO_AUTH_SECURITY_SESSION_FINAL.md` — authentication, session, credential, authorization, CSRF, security boundary, dan Attempt/client protection;
 - `CBT-HERO_ROUTES_API_FINAL.md` — route UI/API, method, actor, ownership, request/response, idempotency, transaction boundary, error code, dan acceptance contract;
+- `CBT-HERO_PSYCHOLOGY_AUTHORING_REDESIGN_SPEC.md` — acuan turunan normatif untuk alur authoring psikologi, template Word tunggal, matriks skor, import, dan acceptance operator/guru;
 - `CBT-HERO_IMPLEMENTATION_SPEC_ROADMAP_FINAL.md` — urutan implementasi phase-by-phase, dependency, layer, komponen, checkpoint PASS, critical path, dan Definition of Done;
 - `CBT-HERO_SCHEMA_v1.0.sql` — baseline DDL yang harus mengikuti dokumen Database & ERD;
 - `CBT-HERO_DOC_SYNC_AUDIT_2026-09-29.md` — snapshot audit sinkronisasi implementasi vs dokumen, termasuk gap, status deferred, dan pekerjaan yang belum selesai. Dokumen ini bersifat audit/status, bukan sumber requirement baru.
@@ -833,13 +834,14 @@ Word, object, dan executable tidak disimpan. Preview tetap memakai shared render
 
 Bank Akademik dan Instrumen Psikologis sama-sama mempunyai **manual editor** untuk membuat/memperbaiki item tanpa import ulang.
 
-Instrumen psikologis mendukung:
+Instrumen Psikologis V1 mendukung:
 
-- Excel import;
-- Word import;
-- manual editor.
+- Word (.docx) sebagai satu-satunya format template dan import file;
+- Manual Editor sebagai jalur penyusunan dan perbaikan langsung.
 
-Alasannya: item psikologis juga dapat membutuhkan gambar/rich content.
+**Excel import tidak termasuk cakupan Tes Psikologi V1** dan tidak boleh ditampilkan sebagai pilihan template/import pada UI Psikologi. Keputusan ini tidak menghapus template/import Excel pada Bank Soal Akademik maupun ekspor laporan hasil Psikologi yang memang diperlukan.
+
+Word dipilih sebagai format utama karena mendukung pengisian naratif dan rich content yang lebih akrab bagi penyusun instrumen. Kedua jalur (Word dan Manual Editor) wajib memakai normalized item contract, scoring contract, validasi domain, dan shared renderer yang sama.
 
 ## 15.4 Shared Renderer
 
@@ -1954,13 +1956,15 @@ Yang berbeda:
 
 ## 39.1 Scope V1 Psikologis
 
-V1 fokus pada inventory/psychometric questionnaire seperti:
+V1 fokus pada inventory/psychometric questionnaire untuk peserta didik dengan kategori:
 
-- personality/self-report;
-- minat/RIASEC-like;
-- attitude;
-- motivation;
-- workstyle.
+- Kepribadian (personality/self-report);
+- Minat (interest/RIASEC-like);
+- Sikap (attitude);
+- Motivasi (motivation);
+- Gaya dan Kebiasaan Belajar (learning preferences/study habits).
+
+Istilah **Workstyle** tidak digunakan sebagai kategori V1. Kategori merupakan identitas/tujuan instrumen, bukan tipe item atau model scoring.
 
 Bukan engine khusus untuk:
 
@@ -1978,17 +1982,21 @@ Tes kemampuan kognitif benar/salah dapat menggunakan engine akademik.
 - SELECT_ONE;
 - MOST_LEAST.
 
+Satu instrumen boleh mencampur tipe item sesuai kontrak runtime dan scoring. Forced Choice V1 adalah pemilihan satu opsi (bukan pairwise/ranking); MOST_LEAST memakai dua pilihan berbeda dengan payload `{most, least}`.
+
 ## 39.3 Model Data Psikologis
 
 Mendukung:
 
 - dimensi;
-- normal/reverse scoring;
+- normal/reverse scoring sesuai batas tipe item;
 - option → dimension scoring matrix;
 - norms;
 - category;
 - interpretation;
 - profile chart.
+
+Untuk model MATRIX, nilai setiap sel matriks merupakan keputusan penyusun instrumen dan harus diisi/ditetapkan secara eksplisit. Sistem hanya menyimpan, menghitung, dan memvalidasi berdasarkan kontrak; sistem tidak menebak skor dari teks pernyataan, arah positif/negatif, kategori, atau label respons. Model MANUAL tidak menampilkan matriks respons MATRIX.
 
 Tidak ada konsep benar/salah akademik sebagai default.
 
