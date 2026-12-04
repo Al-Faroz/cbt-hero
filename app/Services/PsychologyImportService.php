@@ -35,9 +35,9 @@ class PsychologyImportService
 
         $name = $file?->getClientName() ?? '';
         $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-        if ($file === null || !$file->isValid() || !in_array($extension, ['xlsx', 'docx'], true)
+        if ($file === null || !$file->isValid() || $extension !== 'docx'
             || $file->getSize() < 100 || $file->getSize() > self::MAX_FILE) {
-            return $this->error(422, 'VALIDATION_FAILED', 'Pilih file XLSX/DOCX valid dengan ukuran maksimal 5 MB.');
+            return $this->error(422, 'VALIDATION_FAILED', 'Pilih file Template Word (.docx) yang valid dengan ukuran maksimal 5 MB.');
         }
 
         try {
@@ -264,10 +264,12 @@ class PsychologyImportService
                                         $optionTotals[$optionKey] = (float) ($optionTotals[$optionKey] ?? 0) + $points;
                                     }
                                 }
-                                if ($itemType === 'MOST_LEAST') {
-                                    foreach (array_keys($optionKeys) as $key) foreach ($dimensions as $dimensionId) {
-                                        if (!isset($matrixTuples[$key . ':' . $dimensionId]))
-                                            $errors[] = 'Butir Sesuai / Tidak Sesuai harus memiliki aturan skor untuk setiap kombinasi pernyataan dan dimensi.';
+                                // MATRIX V1 is a complete option × dimension grid for every objective item.
+                                foreach (array_keys($optionKeys) as $key) foreach ($dimensions as $dimensionId) {
+                                    if (!isset($matrixTuples[$key . ':' . $dimensionId])) {
+                                        $errors[] = $itemType === 'MOST_LEAST'
+                                            ? 'Butir Sesuai / Tidak Sesuai harus memiliki aturan skor untuk setiap kombinasi pernyataan dan dimensi.'
+                                            : 'Matriks harus memiliki aturan untuk setiap kombinasi pilihan dan dimensi.';
                                     }
                                 }
                                 if ($itemType === 'MOST_LEAST') {
@@ -315,6 +317,10 @@ class PsychologyImportService
                     }
                     if ($dimensionMap && abs($dimensionSum - 100.0) > 0.001)
                         $errors[] = 'Total bobot alokasi dimensi harus tepat 100%.';
+                    if ($dimensionMap && count($dimensionMap) !== count($dimensionSeen))
+                        $errors[] = 'Setiap alokasi dimensi harus menunjuk tepat satu dimensi yang terdaftar.';
+                    if ($itemType === 'TEXT' && (string) $version['scoring_model'] === 'MANUAL' && !$dimensionMap)
+                        $errors[] = 'Butir Isian pada model MANUAL wajib memiliki alokasi dimensi.';
                     $existing = $db->table('psych_item')->where('psych_instrument_id', (int) $version['psych_instrument_id'])
                         ->where('stable_key', $stableKey)->countAllResults();
                     if ($existing > 0) $errors[] = 'Kode Butir sudah digunakan pada instrumen ini.';
@@ -444,16 +450,16 @@ class PsychologyImportService
 
     public function template(string $format, ?int $versionId = null): array
     {
-        if (!in_array($format, ['xlsx', 'docx'], true))
+        if ($format !== 'docx')
             return $this->error(404, 'NOT_FOUND', 'Format template tidak didukung.');
         if (!class_exists(ZipArchive::class)) return $this->error(503, 'DEPENDENCY_MISSING', 'Ekstensi PHP zip diperlukan.');
         $templateVersion = null;
         $templateSections = [];
         $templateDimensions = [];
-        if ($format === 'docx' && $versionId !== null) {
+        if ($versionId !== null) {
             $db = Database::connect();
             $templateVersion = $db->table('psych_instrument_version')
-                ->select('id, version_label, status, locked_at, scoring_model')
+                ->select('id, version_label, status, locked_at, scoring_model, config_json')
                 ->where('id', $versionId)->get()->getRowArray();
             if ($templateVersion === null) return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
             if ($templateVersion['status'] !== 'DRAFT' || $templateVersion['locked_at'] !== null)
@@ -485,36 +491,7 @@ class PsychologyImportService
         try {
             if ($zip->open($path, ZipArchive::OVERWRITE) !== true)
                 throw new RuntimeException('Arsip template tidak dapat dibuat.');
-            if ($format === 'xlsx') {
-                $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-                    . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-                    . '<Default Extension="xml" ContentType="application/xml"/>'
-                    . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-                    . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-                    . '</Types>');
-                $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                    . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
-                    . '</Relationships>');
-                $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-                    . '<sheets><sheet name="ITEMS" sheetId="1" r:id="rId1"/></sheets></workbook>');
-                $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                    . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-                    . '</Relationships>');
-                $cells = '';
-                foreach (self::HEADERS as $index => $header) {
-                    $column = chr(65 + $index);
-                    $cells .= '<c r="' . $column . '1" t="inlineStr"><is><t>' . htmlspecialchars($header, ENT_XML1) . '</t></is></c>';
-                }
-                $zip->addFromString('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">'
-                    . $cells . '</row></sheetData></worksheet>');
-                $filename = 'template_import_instrumen_psikologi.xlsx';
-                $mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-            } else {
+            { 
                 $xmlText = static fn(string $value): string => htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
                 $fieldWidths = [3200, 12000];
                 $grid = '<w:gridCol w:w="' . $fieldWidths[0] . '"/><w:gridCol w:w="' . $fieldWidths[1] . '"/>';
@@ -534,6 +511,20 @@ class PsychologyImportService
                         . '</w:t></w:r></w:p>';
                     for ($sectionItem = 1; $sectionItem <= $sectionCount; $sectionItem++) {
                         $block++;
+                        $defaultType = match ($templateSection['response_mode']) {
+                            'MULTIPLE_CHOICE' => 'Pilih Lebih dari Satu',
+                            'TEXT' => 'Isian',
+                            default => 'Pilihan Tunggal',
+                        };
+                        $safeSectionKey = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string) $templateSection['section_key']) ?: 'BAGIAN';
+                        $fieldValues = [
+                            (string) $templateSection['section_key'],
+                            $safeSectionKey . '_' . str_pad((string) $sectionItem, 3, '0', STR_PAD_LEFT),
+                            $defaultType,
+                            (string) $block,
+                            '1',
+                            '', '', '', '', 'Tidak',
+                        ];
                         $blockRows .= '<w:tr><w:trPr><w:cantSplit/></w:trPr>'
                         . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[0] . '" w:type="dxa"/>'
                         . '<w:shd w:fill="274B63"/></w:tcPr><w:p><w:r><w:rPr><w:b/><w:color w:val="FFFFFF"/></w:rPr><w:t>'
@@ -545,7 +536,8 @@ class PsychologyImportService
                             . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[0] . '" w:type="dxa"/><w:shd w:fill="' . $fill . '"/></w:tcPr>'
                             . '<w:p><w:r><w:rPr><w:b/><w:color w:val="344054"/></w:rPr><w:t>' . $xmlText($label)
                             . '</w:t></w:r></w:p></w:tc>'
-                            . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[1] . '" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>';
+                            . '<w:tc><w:tcPr><w:tcW w:w="' . $fieldWidths[1] . '" w:type="dxa"/></w:tcPr>'
+                            . '<w:p><w:r><w:t xml:space="preserve">' . $xmlText((string) ($fieldValues[$index] ?? '')) . '</w:t></w:r></w:p></w:tc></w:tr>';
                     }
                     }
                     $blockTables .= '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/>'
@@ -562,7 +554,7 @@ class PsychologyImportService
                     ['2. Format Butir harus ditulis persis: Pilihan Tunggal, Pilih Lebih dari Satu, Likert, Forced-Choice, Pilih Satu, Sesuai / Tidak Sesuai, atau Isian.', false, 18],
                     ['3. Pilihan Respons: tulis satu pilihan per baris, misalnya A. Sangat Tidak Sesuai lalu B. Tidak Sesuai. Untuk butir Isian, kosongkan kolom ini.', false, 18],
                     ['4. Matriks Skor per Dimensi: satu baris per pilihan, dengan format A | KETELITIAN=0; MOTIVASI=1. Gunakan Kode Dimensi yang sudah dibuat pada versi. Untuk pilihan yang diabaikan, tulis KODE_DIMENSI=IGNORE. Untuk pembalikan pada tingkat pilihan yang didukung, gunakan KODE_DIMENSI=REVERSE(1).', false, 18],
-                    ['5. Untuk butir Sesuai / Tidak Sesuai, matriks harus memuat setiap kombinasi pilihan dan dimensi. Pilihan yang sama tidak boleh dipilih sebagai Sesuai dan Tidak Sesuai.', false, 18],
+                    ['5. Untuk butir Sesuai / Tidak Sesuai (MOST_LEAST), isi matriks untuk pilihan yang berperan sebagai Paling Sesuai (Most). Sistem menghitung skor Paling Tidak Sesuai (Least) sebagai komplemen sesuai aturan penskoran instrumen; jangan membuat matriks Least terpisah.', false, 18],
                     ['6. Alokasi Dimensi bersifat opsional. Gunakan format KETELITIAN=50%; MOTIVASI=50%. Jika diisi, total bobot harus 100%.', false, 18],
                     ['7. Pembalikan Skor diisi Ya atau Tidak. Gunakan hanya untuk format dan cara respons yang mendukung pembalikan skor.', false, 18],
                     ['8. Jumlah blok disesuaikan dengan rencana butir pada setiap Bagian. Satu blok tabel untuk satu butir; jangan mengubah label di kolom kiri. Hindari kode JSON dan HTML.', false, 18],
@@ -658,8 +650,8 @@ class PsychologyImportService
                         throw new RuntimeException('Relasi eksternal Office tidak didukung.');
                 }
             }
-            if ($extension === 'docx') return $this->parseDocx($zip);
-            return $this->parseXlsx($zip);
+            if ($extension !== 'docx') throw new RuntimeException('Impor Psikologi V1 hanya menerima dokumen Word (.docx).');
+            return $this->parseDocx($zip);
         } finally { $zip->close(); }
     }
 
@@ -667,7 +659,15 @@ class PsychologyImportService
     {
         $xml = $zip->getFromName('word/document.xml');
         if ($xml === false) throw new RuntimeException('Konten DOCX tidak ditemukan.');
-        $xp = new DOMXPath($this->xmlDocument($xml));
+        $document = $this->xmlDocument($xml);
+        $xp = new DOMXPath($document);
+
+        // Do not silently discard embedded pictures. Image import needs a deliberate
+        // media extraction + staging lifecycle; reject until that lifecycle is wired.
+        if ($xp->query('//*[local-name()="drawing" or local-name()="pict" or local-name()="imagedata"]')->length > 0) {
+            throw new RuntimeException('Dokumen berisi gambar tertanam. Impor gambar dari Word belum tersedia; hapus gambar atau gunakan referensi media yang didukung.');
+        }
+
         $tables = $xp->query('//*[local-name()="body"]/*[local-name()="tbl"]');
         if ($tables->length < 1) throw new RuntimeException('Blok butir Word tidak ditemukan.');
         if ($tables->length > self::MAX_ROWS) throw new RuntimeException('Maksimal 200 blok butir per file.');
@@ -683,6 +683,43 @@ class PsychologyImportService
                 $paragraphs[] = $line;
             }
             return trim(implode("\n", $paragraphs));
+        };
+        // Render only a small, explicit subset of Word formatting. Text is escaped
+        // before markup is added; no source HTML or CSS from the DOCX is trusted.
+        $cellHtml = static function ($tc) use ($xp): string {
+            $paragraphs = [];
+            foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
+                $rtl = $xp->query('./*[local-name()="pPr"]/*[local-name()="bidi"] | .//*[local-name()="rPr"]/*[local-name()="rtl"]', $paragraph)->length > 0;
+                $parts = [];
+                foreach ($xp->query('./*[local-name()="r"] | ./*[local-name()="hyperlink"]/*[local-name()="r"]', $paragraph) as $run) {
+                    $text = '';
+                    foreach ($xp->query('.//*[local-name()="t"] | .//*[local-name()="br"] | .//*[local-name()="tab"]', $run) as $node) {
+                        if ($node->localName === 'br') $text .= "\n";
+                        elseif ($node->localName === 'tab') $text .= "\t";
+                        else $text .= $node->textContent;
+                    }
+                    if ($text === '') continue;
+                    $html = htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                    $properties = $xp->query('./*[local-name()="rPr"]', $run)->item(0);
+                    if ($properties !== null) {
+                        if ($xp->query('./*[local-name()="b"]', $properties)->length > 0) $html = '<strong>' . $html . '</strong>';
+                        if ($xp->query('./*[local-name()="i"]', $properties)->length > 0) $html = '<em>' . $html . '</em>';
+                        $underline = $xp->query('./*[local-name()="u"]', $properties)->item(0);
+                        if ($underline !== null && $underline->getAttributeNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main', 'val') !== 'none') {
+                            $html = '<u>' . $html . '</u>';
+                        }
+                        if ($xp->query('./*[local-name()="vertAlign"][@*[local-name()="val"]="superscript"]', $properties)->length > 0) $html = '<sup>' . $html . '</sup>';
+                        elseif ($xp->query('./*[local-name()="vertAlign"][@*[local-name()="val"]="subscript"]', $properties)->length > 0) $html = '<sub>' . $html . '</sub>';
+                    }
+                    $parts[] = $html;
+                }
+                $content = implode('', $parts);
+                if ($content !== '') {
+                    $direction = $rtl ? ' dir="rtl" style="text-align:right"' : '';
+                    $paragraphs[] = '<p' . $direction . '>' . nl2br($content, false) . '</p>';
+                }
+            }
+            return implode('', $paragraphs);
         };
 
         // Keep accepting the earlier technical Word template while new downloads use per-item blocks.
@@ -715,62 +752,16 @@ class PsychologyImportService
                 foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) $cells[] = $cellText($tc);
                 if (count($cells) < 2) continue;
                 $label = mb_strtolower(trim($cells[0]), 'UTF-8');
-                if (isset($fieldIndex[$label])) $values[$fieldIndex[$label]] = trim($cells[1]);
+                if (isset($fieldIndex[$label])) {
+                    $column = $fieldIndex[$label];
+                    $values[$column] = $column === $fieldIndex['pernyataan / pertanyaan']
+                        ? $cellHtml($xp->query('./*[local-name()="tc"]', $tr)->item(1))
+                        : trim($cells[1]);
+                }
             }
             $rows[] = $values;
         }
         return $this->rowsToPayload($rows, true);
-    }
-
-    private function parseXlsx(ZipArchive $zip): array
-    {
-        $workbookXml = $zip->getFromName('xl/workbook.xml');
-        if ($workbookXml === false) throw new RuntimeException('Workbook Excel tidak ditemukan.');
-        $workbook = new DOMXPath($this->xmlDocument($workbookXml));
-        $sheets = $workbook->query('//*[local-name()="sheets"]/*[local-name()="sheet"]');
-        if ($sheets->length !== 1 || $sheets->item(0)->getAttribute('name') !== 'ITEMS')
-            throw new RuntimeException('Workbook harus memiliki satu sheet bernama ITEMS.');
-        $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
-        if ($xml === false) throw new RuntimeException('Sheet pertama Excel tidak ditemukan.');
-        $shared = [];
-        $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
-        if ($sharedXml !== false) {
-            $sx = new DOMXPath($this->xmlDocument($sharedXml));
-            foreach ($sx->query('//*[local-name()="si"]') as $si) {
-                $value = '';
-                foreach ($sx->query('.//*[local-name()="t"]', $si) as $part) $value .= $part->textContent;
-                $shared[] = $value;
-            }
-        }
-        $xp = new DOMXPath($this->xmlDocument($xml));
-        $rows = [];
-        foreach ($xp->query('//*[local-name()="sheetData"]/*[local-name()="row"]') as $row) {
-            $cells = array_fill(0, count(self::HEADERS), '');
-            foreach ($xp->query('./*[local-name()="c"]', $row) as $cell) {
-                $ref = $cell->getAttribute('r');
-                if (!preg_match('/^([A-Z]+)[0-9]+$/D', $ref, $match)) continue;
-                if ($xp->query('./*[local-name()="f"]', $cell)->length) throw new RuntimeException('Formula Excel tidak boleh digunakan.');
-                $col = $this->columnIndex($match[1]) - 1;
-                if ($col < 0) continue;
-                if ($col >= count(self::HEADERS)) {
-                    $extraValue = (string) ($xp->query('./*[local-name()="v"]', $cell)->item(0)?->textContent ?? '');
-                    if (trim($extraValue) !== '') throw new RuntimeException('Kolom di luar header template tidak boleh berisi data.');
-                    continue;
-                }
-                $type = $cell->getAttribute('t');
-                $value = '';
-                if ($type === 's') {
-                    $index = (int) $xp->query('./*[local-name()="v"]', $cell)->item(0)?->textContent;
-                    $value = (string) ($shared[$index] ?? '');
-                } elseif ($type === 'inlineStr') {
-                    foreach ($xp->query('.//*[local-name()="t"]', $cell) as $part) $value .= $part->textContent;
-                } else $value = (string) ($xp->query('./*[local-name()="v"]', $cell)->item(0)?->textContent ?? '');
-                $cells[$col] = trim($value);
-            }
-            $rows[] = $cells;
-            if (count($rows) > self::MAX_ROWS + 1) throw new RuntimeException('Maksimal 200 item per file.');
-        }
-        return $this->rowsToPayload($rows);
     }
 
     private function rowsToPayload(array $rows, bool $wordDocument = false): array
@@ -826,7 +817,9 @@ class PsychologyImportService
                 }
             }
 
-            $data['content_html'] = $this->safeTextHtml((string) $data['content_html']);
+            $data['content_html'] = $humanWord
+                ? (string) $data['content_html']
+                : $this->safeTextHtml((string) $data['content_html']);
             foreach ($data['options'] as &$option) {
                 if (is_array($option) && isset($option['content_html']))
                     $option['content_html'] = $this->safeTextHtml((string) $option['content_html']);
@@ -919,13 +912,6 @@ class PsychologyImportService
         if ($value === '') return '';
         $escaped = htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         return '<p>' . nl2br($escaped, false) . '</p>';
-    }
-
-    private function columnIndex(string $letters): int
-    {
-        $index = 0;
-        foreach (str_split($letters) as $letter) $index = ($index * 26) + ord($letter) - 64;
-        return $index;
     }
 
     private function xmlDocument(string $source): DOMDocument

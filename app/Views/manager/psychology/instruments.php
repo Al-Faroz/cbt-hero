@@ -12,7 +12,7 @@
     <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
             <div class="fw-semibold">Panduan Penyusunan Instrumen Psikologi</div>
-            <div class="small text-secondary">Pelajari bagian, dimensi, format butir, penskoran, dan alur impor sebelum mulai menyusun.</div>
+            <div class="small text-secondary">Susun identitas, bagian, dimensi, dan penskoran secara bertahap sebelum menyiapkan butir.</div>
         </div>
         <a class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener" href="<?= esc(base_url('manager/master-ujian/psikologi/panduan'), 'attr') ?>">Buka Poster Panduan A4</a>
     </div>
@@ -32,11 +32,23 @@
                     <form id="psychCreateForm">
                         <label class="cbt-form-label" for="psychName">Nama Instrumen</label>
                         <input class="form-control mb-2" id="psychName" maxlength="180" required>
+                        <label class="cbt-form-label" for="psychCategory">Kategori Instrumen</label>
+                        <select class="form-select mb-2" id="psychCategory" required>
+                            <option value="">Pilih kategori</option>
+                            <option value="KEPRIBADIAN">Kepribadian</option>
+                            <option value="MINAT">Minat</option>
+                            <option value="SIKAP">Sikap</option>
+                            <option value="MOTIVASI">Motivasi</option>
+                            <option value="GAYA_KEBIASAAN_BELAJAR">Gaya dan Kebiasaan Belajar</option>
+                        </select>
+                        <label class="cbt-form-label" for="psychPurpose">Tujuan / Kegunaan Instrumen</label>
+                        <textarea class="form-control mb-2" id="psychPurpose" rows="2" maxlength="2000" required placeholder="Jelaskan tujuan pengukuran instrumen ini."></textarea>
                         <label class="cbt-form-label" for="psychScoringModel">Model Penskoran</label>
                         <select class="form-select mb-2" id="psychScoringModel">
                             <option value="MATRIX">Matriks — pilihan respons dinilai otomatis, isian dinilai manual</option>
                             <option value="MANUAL">Manual — semua butir dinilai manual</option>
                         </select>
+                        <div class="form-text mb-2">Matriks: penyusun menentukan nilai setiap pilihan respons pada dimensi terkait. Manual: penilaian dilakukan oleh penilai berwenang. Pilihan model tidak ditentukan otomatis oleh kategori instrumen.</div>
                         <label class="cbt-form-label" for="psychNotes">Catatan</label>
                         <textarea class="form-control mb-3" id="psychNotes" rows="2"></textarea>
                         <button class="btn btn-cbt-primary w-100" type="submit">Buat Instrumen</button>
@@ -78,15 +90,8 @@
                         <div>
                             <h2 class="fs-6 mb-1">Impor Butir Instrumen</h2>
                             <p class="small text-secondary mb-2">Impor hanya ke versi DRAFT. Bagian instrumen dan dimensi harus sudah tersedia. Atur jumlah butir pada setiap bagian agar Template Word menyiapkan blok sesuai kebutuhan. Gunakan Template Word untuk pengisian yang lebih mudah dibaca; data penskoran tetap diperiksa pada tahap pratinjau.</p>
-                            <details class="small mb-2">
-                                <summary>Detail teknis format Excel</summary>
-                                <div class="mt-2"><code>options_json</code>: <code>[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]</code></div>
-                                <div><code>score_map_json</code>: <code>[{"option_key":"A","dimension_id":1,"points":0,"response_role":"SELECT"},{"option_key":"B","dimension_id":1,"points":1,"response_role":"SELECT"}]</code></div>
-                                <div><code>dimension_map_json</code>: <code>[{"dimension_id":1,"weight_percent":100}]</code></div>
-                                <div class="text-secondary mt-1">Catatan: Template Excel saat ini masih menggunakan format teknis. Template Word disiapkan dengan susunan isian yang lebih mudah dipahami. Bagian dan dimensi harus sudah tersedia pada versi yang dipilih.</div>
-                            </details>
+                            <p class="small text-secondary mb-2">Template Psikologi V1 menggunakan Word (.docx). Matriks skor MATRIX diisi oleh penyusun pada tabel yang disediakan; sistem tidak menebak nilai berdasarkan teks atau kategori.</p>
                             <div class="small d-flex flex-wrap gap-3">
-                                <a id="psychExcelTemplateLink" class="disabled" aria-disabled="true" href="#">Template Excel (lengkapi Bagian & Dimensi)</a>
                                 <a id="psychWordTemplateLink" class="disabled" aria-disabled="true" href="#">Template Word (pilih versi DRAFT)</a>
                             </div>
                         </div>
@@ -94,8 +99,8 @@
                     </div>
                     <form id="psychImportForm" class="row g-2 align-items-end mt-2">
                         <div class="col-md-8">
-                            <label class="cbt-form-label" for="psychImportFile">File Excel / Word</label>
-                            <input class="form-control" type="file" id="psychImportFile" accept=".xlsx,.docx" required>
+                            <label class="cbt-form-label" for="psychImportFile">File Template Word (.docx)</label>
+                            <input class="form-control" type="file" id="psychImportFile" accept=".docx" required>
                         </div>
                         <div class="col-md-4">
                             <button class="btn btn-outline-primary w-100" type="submit" id="psychImportUpload" disabled>Unggah & Validasi</button>
@@ -106,11 +111,30 @@
                 </div>
             </section>
 
-            <div class="row g-3">
-                <div class="col-lg-6">
+            <section class="manager-section-card mb-3" id="psychAuthoringWizard">
+                <div class="card-body">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <h2 class="fs-6 mb-1">Penyusunan Instrumen — Wizard</h2>
+                            <div class="small text-secondary">Ikuti tahap secara berurutan. Data tersimpan pada versi DRAFT yang dipilih.</div>
+                        </div>
+                        <span class="badge text-bg-info" id="psychWizardProgress">Tahap 1 dari 4</span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Tahap penyusunan instrumen">
+                        <button type="button" class="btn btn-primary btn-sm" data-psych-wizard="1">1. Bagian</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" data-psych-wizard="2">2. Dimensi</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" data-psych-wizard="3">3. Penskoran</button>
+                        <button type="button" class="btn btn-outline-primary btn-sm" data-psych-wizard="4">4. Ringkasan</button>
+                    </div>
+                    <div class="small text-secondary mb-2" id="psychWizardHint">Tentukan bagian, cara menjawab, petunjuk, dan jumlah butir yang direncanakan.</div>
+                    <div id="psychWizardSummary" class="d-none"></div>
+                </div>
+            </section>
+            <div class="row g-3" id="psychAuthoringSetup">
+                <div class="col-lg-6" id="psychWizardSections">
                     <section class="manager-section-card h-100">
                         <div class="card-body">
-                            <h2 class="fs-6 mb-3">Bagian Instrumen</h2>
+                            <h2 class="fs-6 mb-3">Tahap 1 — Bagian Instrumen</h2>
                             <form id="psychSectionForm">
                                 <label class="cbt-form-label" for="psychSectionKey">Kode Bagian</label>
                                 <input class="form-control mb-2" id="psychSectionKey" placeholder="OBJEKTIF_1" required>
@@ -145,10 +169,10 @@
                         </div>
                     </section>
                 </div>
-                <div class="col-lg-6">
+                <div class="col-lg-6" id="psychWizardDimensions">
                     <section class="manager-section-card h-100">
                         <div class="card-body">
-                            <h2 class="fs-6 mb-3">Dimensi Pengukuran</h2>
+                            <h2 class="fs-6 mb-3">Tahap 2 — Dimensi Pengukuran</h2>
                             <form id="psychDimensionForm">
                                 <label class="cbt-form-label" for="psychDimensionCode">Kode Dimensi</label>
                                 <input class="form-control mb-2" id="psychDimensionCode" placeholder="KETELITIAN" required>
@@ -163,10 +187,10 @@
                         </div>
                     </section>
                 </div>
-                <div class="col-12">
+                <div class="col-12" id="psychWizardManualEditor">
                     <section class="manager-section-card">
                         <div class="card-body">
-                            <h2 class="fs-6 mb-3">Butir Instrumen Baru</h2>
+                            <h2 class="fs-6 mb-3">Editor Manual — Penyusunan Butir</h2>
                             <form id="psychItemForm">
                                 <div class="row g-2">
                                     <div class="col-md-3">
@@ -291,6 +315,12 @@
                     </section>
                 </div>
             </div>
+            <section class="manager-section-card mt-3" id="psychWizardItems">
+                <div class="card-body">
+                    <h2 class="fs-6 mb-2">Penyusunan Butir dan Impor Word</h2>
+                    <p class="small text-secondary mb-0">Setelah struktur Bagian, Dimensi, dan penskoran siap, lanjutkan penyusunan butir melalui Editor Manual atau Template Word.</p>
+                </div>
+            </section>
 
             <section class="manager-section-card mt-3">
                 <div class="card-body">
