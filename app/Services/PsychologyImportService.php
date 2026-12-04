@@ -511,7 +511,7 @@ class PsychologyImportService
                     ['6. Alokasi Dimensi bersifat opsional. Gunakan format KETELITIAN=50%; MOTIVASI=50%. Jika diisi, total bobot harus 100%.', false, 18],
                     ['7. Pembalikan Skor diisi Ya atau Tidak. Gunakan hanya untuk format dan cara respons yang mendukung pembalikan skor.', false, 18],
                     ['8. Jangan mengubah judul kolom. Jangan mengisi kode JSON atau HTML. Isi tabel, unggah ke CBT-HERO, periksa hasil validasi dan pratinjau, lalu lakukan commit secara eksplisit.', false, 18],
-                    ['Format Butir', true, 20],
+                    ['Contoh Format Butir', true, 20],\n                    ['Pilihan Tunggal: peserta memilih satu jawaban. Pilih Lebih dari Satu: peserta dapat memilih beberapa jawaban.', false, 18],\n                    ['Likert: gunakan kategori respons sesuai skala yang dipakai instrumen. Forced-Choice V1: peserta memilih satu pernyataan, bukan melakukan ranking pasangan.', false, 18],\n                    ['Pilih Satu: peserta memilih tepat satu jawaban. Sesuai / Tidak Sesuai: pilih satu pernyataan untuk masing-masing kategori. Isian: peserta memberikan jawaban teks.', false, 18],
                 ];
                 $body = '';
                 foreach ($instructions as [$text, $bold, $size]) {
