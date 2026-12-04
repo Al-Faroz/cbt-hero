@@ -257,3 +257,17 @@ Service hasil juga membatasi daftar peserta: role yang hanya memiliki permission
 - Fixed in commit b0c3307: layanan media hanya melayani Attempt berstatus ACTIVE. Attempt nonaktif menerima ATTEMPT_NOT_ACTIVE; media pada Attempt aktif yang sedang pause tetap dapat diakses untuk mendukung pemulihan sesi.
 - Answer Sync dan Bootstrap sudah mensyaratkan ACTIVE; RESUME juga menolak status non-ACTIVE. Pemeriksaan ini menyelaraskan akses media dengan batas lifecycle yang sama.
 - Static source review only; perlu verifikasi HTTP 409 untuk FINISHED/SUPERSEDED dan HTTP 200 untuk ACTIVE yang memiliki media pada uji runtime.
+
+### Follow-up — validasi target SUSULAN sebelum Preparation Psikologi
+
+- Review menemukan Preparation Psikologi belum menyaring target SUSULAN yang sudah tidak valid, berbeda dari Preparation Akademik. START tetap melakukan validasi ulang sehingga target tersebut tidak dapat membuat Attempt, tetapi assignment READY dapat terbentuk untuk target yang tidak lagi eligible.
+- Commit `9e25b19` menambahkan preflight target SUSULAN pada `PsychologyPreparationService` sebelum assignment dibuat.
+- Preflight memeriksa keaktifan peserta/membership, Attempt ACTIVE pada Jadwal lain, histori root untuk `FIRST_ATTEMPT`, serta status FINISHED-terbaru dan kepemilikan root/peserta untuk `REPLACEMENT`.
+- Target invalid dikeluarkan dari Preparation massal; Preparation SELECTED mengembalikan konflik yang meminta operator memperbaiki target pada halaman Susulan. Validasi START tetap dipertahankan sebagai batas otoritatif kedua.
+- Pemeriksaan ini merupakan source review dan patch statis. Sintaks PHP dan perilaku query harus dikonfirmasi setelah branch ditarik ke lingkungan lokal.
+
+Checklist:
+- [x] Preparation Psikologi menyaring target SUSULAN invalid sebelum membuat assignment.
+- [x] START tetap memvalidasi ulang FIRST_ATTEMPT/REPLACEMENT.
+- [ ] Lint lokal `PsychologyPreparationService.php`.
+- [ ] Uji MariaDB untuk target FIRST_ATTEMPT, REPLACEMENT basi, peserta nonaktif, dan peserta dengan Attempt ACTIVE di Jadwal lain.
