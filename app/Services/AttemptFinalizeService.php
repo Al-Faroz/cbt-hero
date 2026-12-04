@@ -194,7 +194,8 @@ class AttemptFinalizeService
         $snapshot = $db->table('result_snapshot')
             ->where('attempt_id', (int) $attempt['id'])
             ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
-        $show = (int) $attempt['tampilkan_nilai_saat_selesai'] === 1
+        $show = (string) $attempt['status'] === 'FINISHED'
+            && (int) $attempt['tampilkan_nilai_saat_selesai'] === 1
             && $attempt['psych_instrument_id'] === null;
         $snapshotPayload = $snapshot === null
             ? []
