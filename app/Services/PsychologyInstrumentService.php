@@ -445,6 +445,46 @@ class PsychologyInstrumentService
             if ($section['section_type'] === 'OBJECTIVE' && !$options) {
                 $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Bagian Pilihan Respons memerlukan pilihan jawaban.');
             }
+            $itemContractError = $this->itemSectionContractError(
+                $section, $itemType, (string) $version['scoring_model'], $dimensionMap
+            );
+            if ($itemContractError !== null) {
+                $db->transRollback();
+                return $this->error(422, 'ITEM_CONTRACT_INVALID', $itemContractError);
+            }
+            $optionKeys = [];
+            foreach ($options as $option) {
+                if (!is_array($option)) {
+                    $db->transRollback();
+                    return $this->error(422, 'OPTIONS_INVALID', 'Format pilihan respons tidak valid.');
+                }
+                $optionKey = strtoupper(trim($this->scalar($option['option_key'] ?? '')));
+                if ($optionKey === '' || isset($optionKeys[$optionKey])) {
+                    $db->transRollback();
+                    return $this->error(422, 'OPTIONS_DUPLICATE', 'Kode pilihan respons wajib unik dalam satu butir.');
+                }
+                $optionKeys[$optionKey] = true;
+            }
+            $itemContractError = $this->itemSectionContractError(
+                $section, $itemType, (string) $version['scoring_model'], $dimensionMap
+            );
+            if ($itemContractError !== null) {
+                $db->transRollback();
+                return $this->error(422, 'ITEM_CONTRACT_INVALID', $itemContractError);
+            }
+            $optionKeys = [];
+            foreach ($options as $option) {
+                if (!is_array($option)) {
+                    $db->transRollback();
+                    return $this->error(422, 'OPTIONS_INVALID', 'Format pilihan respons tidak valid.');
+                }
+                $optionKey = strtoupper(trim($this->scalar($option['option_key'] ?? '')));
+                if ($optionKey === '' || isset($optionKeys[$optionKey])) {
+                    $db->transRollback();
+                    return $this->error(422, 'OPTIONS_DUPLICATE', 'Kode pilihan respons wajib unik dalam satu butir.');
+                }
+                $optionKeys[$optionKey] = true;
+            }
             $db->table('psych_item')->insert([
                 'psych_instrument_id' => (int) $version['psych_instrument_id'],
                 'stable_key' => $stableKey, 'current_revision_no' => 1,
@@ -1096,6 +1136,43 @@ class PsychologyInstrumentService
     private function versionForUpdate($db, int $id): ?array
     {
         return $id > 0 ? ($db->query('SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE', [$id])->getRowArray() ?: null) : null;
+    }
+
+    /**
+     * Shared item/section contract used by Manual Editor and Word-import commit.
+     * Detailed scoring matrix rules remain enforced by the version preflight.
+     */
+    private function itemSectionContractError(array $section, string $itemType, string $scoringModel, array $dimensionMap): ?string
+    {
+        $allowedTypes = ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST', 'TEXT'];
+        if (!in_array($itemType, $allowedTypes, true)) {
+            return 'Jenis butir tidak termasuk kontrak Tes Psikologi V1.';
+        }
+        if ($section['section_type'] === 'WRITTEN') {
+            if ($itemType !== 'TEXT') return 'Bagian Isian / Uraian hanya menerima jenis butir Isian.';
+            if ($scoringModel === 'MANUAL' && !$dimensionMap) {
+                return 'Butir Isian pada model penskoran Manual wajib dialokasikan ke dimensi.';
+            }
+            if ($scoringModel === 'MATRIX') {
+                return 'Bagian Isian / Uraian harus menggunakan model penskoran Manual.';
+            }
+            return null;
+        }
+        if ($section['section_type'] !== 'OBJECTIVE') {
+            return 'Jenis bagian instrumen tidak dikenali.';
+        }
+        if ($itemType === 'TEXT') return 'Jenis butir Isian hanya dapat digunakan pada Bagian Isian / Uraian.';
+        if ($itemType === 'MOST_LEAST' && ($scoringModel !== 'MATRIX' || $section['response_mode'] !== 'SINGLE_CHOICE')) {
+            return 'Butir Sesuai / Tidak Sesuai memerlukan model Matriks dan cara menjawab Pilih Satu.';
+        }
+        if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE', 'MOST_LEAST', 'SINGLE_CHOICE'], true)
+            && $section['response_mode'] !== 'SINGLE_CHOICE') {
+            return 'Jenis butir ini harus berada pada Bagian dengan cara menjawab Pilih Satu.';
+        }
+        if ($itemType === 'MULTIPLE_CHOICE' && $section['response_mode'] !== 'MULTIPLE_CHOICE') {
+            return 'Butir Pilih Lebih dari Satu harus berada pada Bagian dengan cara menjawab Pilih Lebih dari Satu.';
+        }
+        return null;
     }
 
     private function saveItemDimensionMap($db, int $versionItemId, int $versionId, array $map): void
