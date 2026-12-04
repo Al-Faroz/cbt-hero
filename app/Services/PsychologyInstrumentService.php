@@ -436,7 +436,7 @@ class PsychologyInstrumentService
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('error', 'Create Psychology item failed: {message}', ['message' => $e->getMessage()]);
-            return $this->error(422, 'ITEM_CREATE_FAILED', 'Item tidak dapat dibuat. Periksa stable key, opsi, dan matriks scoring.');
+            return $this->error(422, 'ITEM_CREATE_FAILED', 'Butir tidak dapat dibuat. Periksa Kode Butir, pilihan respons, dan matriks skor.');
         }
     }
 
@@ -825,7 +825,7 @@ class PsychologyInstrumentService
                     ->where('psych_item_revision_id', (int) $item['psych_item_revision_id'])
                     ->get()->getResultArray();
                 if (!$optionRows) {
-                    $errors[] = 'Item objektif #' . $item['psych_item_id'] . ' belum memiliki opsi.';
+                    $errors[] = 'Butir Pilihan Respons #' . $item['psych_item_id'] . ' belum memiliki opsi.';
                     continue;
                 }
                 if (strtoupper((string) $item['item_type']) === 'MOST_LEAST' && count($optionRows) < 2) {
