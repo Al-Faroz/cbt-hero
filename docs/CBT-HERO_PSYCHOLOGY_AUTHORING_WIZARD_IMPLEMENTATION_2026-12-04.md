@@ -3,7 +3,7 @@
 **Tanggal:** 4 Desember 2026  
 **Batch:** 5O — Fondasi Wizard Authoring  
 **Baseline:** Master Dokumen v1.6 dan `CBT-HERO_PSYCHOLOGY_AUTHORING_REDESIGN_SPEC.md`  
-**Status:** IN PROGRESS
+**Status:** IN PROGRESS — dua sub-langkah authoring telah diimplementasikan; generator/import backend masih tersisa
 
 Dokumen ini mencatat implementasi aktual agar pekerjaan lanjutan dapat diteruskan tanpa mengulang audit atau menganggap bagian yang belum dibuat sudah selesai.
 
@@ -36,25 +36,40 @@ Service menolak kategori di luar daftar tersebut dan mewajibkan tujuan instrumen
 
 Daftar instrumen menampilkan label kategori. Detail versi mengembalikan metadata identitas terurai untuk dipakai UI lanjutan.
 
-### 2.2 File yang berubah
+### 2.2 Wizard struktur dan ringkasan
+
+UI authoring kini memiliki navigasi empat tahap pada halaman yang sama:
+1. Bagian — memakai form dan service penyimpanan bagian yang sudah ada.
+2. Dimensi — memakai form dan service dimensi yang sudah ada.
+3. Penskoran — menampilkan pengaturan normalisasi versi; pilihan model MATRIX/MANUAL tetap ditetapkan saat membuat instrumen.
+4. Ringkasan — menampilkan identitas, jumlah bagian/dimensi, rencana butir, jumlah item yang telah dibuat, model penskoran, serta checklist struktur dasar.
+
+Panel impor Word dan Editor Manual baru ditampilkan pada tahap Ringkasan, setelah pengguna menyelesaikan pengaturan struktur. Navigasi tahap tidak mengganti API/service atau mengubah kontrak scoring.
+
+### 2.3 Word-only pada antarmuka
+
+- Menghapus tautan Template Excel dari UI authoring Psikologi.
+- Menghapus panel penjelasan teknis Excel/JSON dari halaman operator.
+- File picker hanya menerima `.docx`, dan JavaScript menolak ekstensi selain `.docx`.
+- Ini baru penutupan jalur pada UI/client. Endpoint XLSX server-side masih harus ditutup pada langkah backend tersendiri; jangan menganggap endpoint sudah dinonaktifkan.
+
+### 2.4 File yang berubah
 
 - `app/Services/PsychologyInstrumentService.php`
 - `app/Views/manager/psychology/instruments.php`
 - `assets/js/manager-psychology-instruments.js`
+- `docs/CBT-HERO_PSYCHOLOGY_AUTHORING_WIZARD_IMPLEMENTATION_2026-12-04.md`
 
 ## 3. Batas status — belum boleh dianggap selesai
 
 Perubahan di atas baru menyelesaikan fondasi identitas. Belum berarti seluruh Wizard 8 tahap selesai.
 
 Belum selesai:
-- navigasi wizard terpadu dan indikator tahap;
 - edit identitas yang aman pada versi DRAFT/unlocked;
-- pengelolaan Bagian sebagai langkah wizard dengan ringkasan planned count;
-- pengelolaan Dimensi sebagai langkah wizard;
-- pemilihan MATRIX/MANUAL sebagai konfigurasi versi yang konsisten dan penjelasan kontekstual;
-- ringkasan kesiapan yang menautkan masalah ke tahap terkait;
+- konfigurasi scoring lanjutan yang lebih lengkap (saat ini tahap Penskoran mengatur normalisasi; MATRIX/MANUAL dipilih saat pembuatan instrumen);
+- ringkasan kesiapan yang menautkan setiap masalah langsung ke tahap perbaikan;
 - Template Word dinamis berdasarkan konfigurasi;
-- penutupan endpoint Excel Psikologi;
+- penutupan endpoint Excel Psikologi di sisi server (UI/client sudah Word-only);
 - parity Manual Editor;
 - acceptance operator/guru.
 
@@ -75,11 +90,10 @@ Pemeriksaan source yang dilakukan belum merupakan runtime test atau acceptance t
 
 ## 5. Urutan pengerjaan berikutnya
 
-1. Jadikan Bagian dan Dimensi sebagai tahap wizard yang saling terhubung tanpa mengganti kontrak service yang sudah ada.
-2. Tambahkan tahap konfigurasi penskoran dan ringkasan instrumen.
-3. Pastikan navigasi antar tahap mempertahankan data yang sudah tersimpan.
-4. Lanjutkan Batch C untuk generator Template Word MATRIX/MANUAL.
-5. Lanjutkan Batch D untuk Word-only import dan penutupan endpoint Excel Psikologi.
-6. Lanjutkan parity Manual Editor, preflight, dan acceptance sesuai dokumen redesign.
+1. Tambahkan edit identitas yang hanya menerima versi DRAFT/unlocked.
+2. Tingkatkan ringkasan agar setiap masalah dapat mengarahkan operator ke tahap perbaikannya.
+3. Implementasikan generator Template Word MATRIX/MANUAL sesuai struktur Bagian dan Dimensi.
+4. Tutup endpoint XLSX Psikologi di server dan audit parser agar Word menjadi satu-satunya import V1.
+5. Lanjutkan parity Manual Editor, preflight, dan acceptance sesuai dokumen redesign.
 
 **Prinsip:** jangan mengubah scoring engine, Answer Sync, Attempt, Preparation, result snapshot, official result pointer, atau aturan finalisasi sebagai bagian dari pekerjaan UI wizard ini.
