@@ -443,7 +443,9 @@
             title.textContent = section.sort_order + '. ' + section.name + ' · ' + sectionTypeLabel(section.section_type) + ' · ' + responseModeLabel(section.response_mode);
             const sub = document.createElement('div');
             sub.className = 'small text-secondary';
-            const planned = Math.max(1, Math.min(200, Number(JSON.parse(section.metadata_json || '{}').planned_item_count || 5)));
+            let sectionMetadata = {};
+            try { sectionMetadata = JSON.parse(section.metadata_json || '{}'); } catch (_) {}
+            const planned = Math.max(1, Math.min(200, Number(sectionMetadata.planned_item_count || 5)));
             sub.textContent = (section.items || []).length + ' dari ' + planned + ' butir direncanakan';
             const list = document.createElement('ol');
             list.className = 'small mb-0 mt-2';
