@@ -331,3 +331,45 @@ Dengan demikian, official pointer dan status lifecycle Attempt harus sama-sama v
 - [x] Snapshot historis tidak dihapus.
 - [ ] Lint lokal `PsychologyResultService.php`.
 - [ ] Uji MariaDB: pointer valid pada FINISHED, pointer sengaja stale pada SUPERSEDED, dan pointer baru setelah replacement FINISHED.
+
+
+## Security & integration follow-up — participant runtime and manager boundaries
+
+### Temuan keamanan runtime
+Review payload `PsychologyRuntimeItemService` menemukan bahwa objek `psychology` pada setiap item peserta mengirim `reverse_scoring`. Ini adalah metadata konfigurasi scoring server-side dan tidak dibutuhkan renderer peserta. Commit `fe6453a` menghapus field tersebut dari SELECT dan payload runtime.
+
+Efek:
+- Renderer tetap menerima konten, opsi, tipe item, dan informasi section yang diperlukan.
+- Formula normal/reverse tetap dijalankan server-side oleh `PsychologyAnswerService` dan `PsychologyScoringService`.
+- Tidak ada scoring matrix, role SELECT/REVERSE, atau nilai per dimensi yang dikirim melalui item runtime.
+
+### Batas akses manager yang ditinjau
+- Endpoint hasil Psikologi: permission hasil; identitas dan baris hasil individual hanya dikirim bila role juga memiliki permission respons.
+- Detail respons: permission respons.
+- Antrean koreksi dan manual score: permission scoring.
+- Rescore: permission scoring diperiksa di service sebelum idempotency replay.
+- Finalisasi: permission finalisasi Psikologi diperiksa di service sebelum replay/operasi.
+- Export: permission export.
+- Riwayat audit: permission audit.
+- Generic scoring detail/history juga memeriksa permission respons ketika Attempt termasuk domain Psikologi.
+- Operator hanya memiliki permission hasil ringkasan Psikologi; Admin wildcard. Operator tidak otomatis memperoleh akses respons individual, scoring, export, finalisasi, atau audit.
+
+### Batas integrasi peserta dan domain
+- Answer Sync memverifikasi ownership, Attempt ACTIVE, status pause, client generation, batas revisi, item assignment, validasi payload, dan payload hash mutation idempotency.
+- Status runtime peserta menyamarkan `scoring_status` untuk Attempt Psikologi sebagai `NOT_APPLICABLE`.
+- Bootstrap hanya melayani Attempt ACTIVE dan jadwal berstatus BUKA; media lokal hanya dapat diambil dari assignment aktif dan Attempt ACTIVE.
+- Resume/fullscreen guard memerlukan Attempt ACTIVE; Answer Sync ditolak saat pause.
+- Live Scoring hanya menawarkan Jadwal tanpa `psych_instrument_id`; query peserta dan agregatnya tetap pada domain Akademik.
+- Laporan Hasil Ujian/Rekap Nilai Akademik sudah dibatasi non-Psikologi dan Attempt FINISHED.
+
+### Status audit sumber
+- [x] Reverse-scoring flag tidak lagi dikirim ke peserta (commit `fe6453a`).
+- [x] Batas route dan service permission manager ditinjau.
+- [x] Answer Sync dan idempotency mutation ditinjau.
+- [x] Runtime status, bootstrap, media, resume, fullscreen, dan Live Scoring ditinjau.
+- [x] Pemisahan laporan Akademik/Psikologi ditinjau.
+- [ ] Lint lokal `PsychologyRuntimeItemService.php`.
+- [ ] Uji runtime browser dan API role matrix.
+- [ ] Uji Answer Sync replay/conflict, timeout, pause, dan concurrency pada MariaDB.
+
+Kesimpulan tahap ini: source-level guard yang ditinjau konsisten dengan pemisahan Akademik/Psikologi dan prinsip least privilege. Belum dinyatakan lulus runtime sebelum uji database, browser, dan matriks role dilakukan.
