@@ -77,7 +77,7 @@
                     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
                         <div>
                             <h2 class="fs-6 mb-1">Impor Butir Instrumen</h2>
-                            <p class="small text-secondary mb-2">Impor hanya ke versi DRAFT. Bagian instrumen dan dimensi harus sudah tersedia. Gunakan Template Word untuk pengisian yang lebih mudah dibaca; data penskoran tetap diperiksa pada tahap pratinjau.</p>
+                            <p class="small text-secondary mb-2">Impor hanya ke versi DRAFT. Bagian instrumen dan dimensi harus sudah tersedia. Atur jumlah butir pada setiap bagian agar Template Word menyiapkan blok sesuai kebutuhan. Gunakan Template Word untuk pengisian yang lebih mudah dibaca; data penskoran tetap diperiksa pada tahap pratinjau.</p>
                             <details class="small mb-2">
                                 <summary>Detail teknis format Excel</summary>
                                 <div class="mt-2"><code>options_json</code>: <code>[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]</code></div>
@@ -86,7 +86,7 @@
                                 <div class="text-secondary mt-1">Catatan: Template Excel saat ini masih menggunakan format teknis. Template Word disiapkan dengan susunan isian yang lebih mudah dipahami. Bagian dan dimensi harus sudah tersedia pada versi yang dipilih.</div>
                             </details>
                             <div class="small d-flex flex-wrap gap-3">
-                                <a href="<?= esc(base_url('manager/api/psychology/import-template/xlsx'), 'attr') ?>">Template Excel</a>
+                                <a id="psychExcelTemplateLink" class="disabled" aria-disabled="true" href="#">Template Excel (lengkapi Bagian & Dimensi)</a>
                                 <a id="psychWordTemplateLink" class="disabled" aria-disabled="true" href="#">Template Word (pilih versi DRAFT)</a>
                             </div>
                         </div>
@@ -133,7 +133,10 @@
                                         </select>
                                     </div>
                                 </div>
-                                <label class="cbt-form-label mt-2" for="psychSectionOrder">Urutan</label>
+                                <label class="cbt-form-label mt-2" for="psychSectionPlannedCount">Jumlah Butir yang Direncanakan</label>
+                                <input class="form-control mb-1" type="number" min="1" max="200" value="5" id="psychSectionPlannedCount" required>
+                                <div class="form-text mb-2">Jumlah ini menentukan banyak blok isian pada Template Word. Total seluruh bagian maksimal 200 butir per file impor.</div>
+                                <label class="cbt-form-label mt-2" for="psychSectionOrder">Urutan Bagian</label>
                                 <input class="form-control mb-2" type="number" min="0" value="1" id="psychSectionOrder">
                                 <label class="cbt-form-label" for="psychSectionInstructions">Petunjuk Bagian</label>
                                 <textarea class="form-control mb-3" id="psychSectionInstructions" rows="3"></textarea>

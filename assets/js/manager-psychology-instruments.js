@@ -67,7 +67,15 @@
     const updateWordTemplateLink = () => {
         const link = $('psychWordTemplateLink');
         if (!link) return;
-        const available = Boolean(state.version && state.version.status === 'DRAFT' && !state.detail?.locked_at);
+        const sections = state.detail?.sections || [];
+        const dimensions = state.detail?.dimensions || [];
+        const plannedTotal = sections.reduce((sum, section) => {
+            let metadata = {};
+            try { metadata = JSON.parse(section.metadata_json || '{}'); } catch (_) {}
+            return sum + Math.max(1, Math.min(200, Number(metadata.planned_item_count || 5)));
+        }, 0);
+        const available = Boolean(state.version && state.version.status === 'DRAFT' && !state.detail?.locked_at
+            && sections.length > 0 && dimensions.length > 0 && plannedTotal <= 200);
         if (available) {
             link.href = base + '/versions/' + encodeURIComponent(state.version.id) + '/import-template/docx';
             link.classList.remove('disabled');
@@ -77,7 +85,21 @@
             link.href = '#';
             link.classList.add('disabled');
             link.setAttribute('aria-disabled', 'true');
-            link.textContent = 'Template Word (pilih versi DRAFT)';
+            link.textContent = state.version?.status === 'DRAFT' && !state.detail?.locked_at
+                ? (plannedTotal > 200 ? 'Template Word (jumlah butir melebihi 200)' : 'Template Word (lengkapi Bagian & Dimensi)')
+                : 'Template Word (pilih versi DRAFT)';
+        }
+        const excelLink = $('psychExcelTemplateLink');
+        if (excelLink) {
+            if (available) {
+                excelLink.href = base + '/import-template/xlsx';
+                excelLink.classList.remove('disabled');
+                excelLink.setAttribute('aria-disabled', 'false');
+            } else {
+                excelLink.href = '#';
+                excelLink.classList.add('disabled');
+                excelLink.setAttribute('aria-disabled', 'true');
+            }
         }
     };
     const currentKegiatanId = () => Number($('psychKegiatan').value || 0);
@@ -401,6 +423,18 @@
         $('psychItemSection').replaceChildren(new Option('Pilih Bagian', ''),
             ...sections.map(item => new Option(item.name + ' · ' + sectionTypeLabel(item.section_type), item.id)));
         const wrapper = document.createElement('div');
+        const plannedTotal = sections.reduce((sum, section) => {
+            let metadata = {};
+            try { metadata = JSON.parse(section.metadata_json || '{}'); } catch (_) {}
+            return sum + Math.max(1, Math.min(200, Number(metadata.planned_item_count || 5)));
+        }, 0);
+        const enteredTotal = sections.reduce((sum, section) => sum + (section.items || []).length, 0);
+        const readiness = document.createElement('div');
+        readiness.className = 'alert alert-light border small mb-3';
+        readiness.textContent = 'Persiapan Template: ' + sections.length + ' bagian · '
+            + dims.length + ' dimensi · ' + plannedTotal + ' butir direncanakan · '
+            + enteredTotal + ' butir sudah tersedia. Template Word aktif setelah minimal satu bagian dan satu dimensi dibuat.';
+        wrapper.append(readiness);
         for (const section of sections) {
             const card = document.createElement('div');
             card.className = 'border rounded p-3 mb-2';
@@ -409,7 +443,10 @@
             title.textContent = section.sort_order + '. ' + section.name + ' · ' + sectionTypeLabel(section.section_type) + ' · ' + responseModeLabel(section.response_mode);
             const sub = document.createElement('div');
             sub.className = 'small text-secondary';
-            sub.textContent = (section.items || []).length + ' butir';
+            let sectionMetadata = {};
+            try { sectionMetadata = JSON.parse(section.metadata_json || '{}'); } catch (_) {}
+            const planned = Math.max(1, Math.min(200, Number(sectionMetadata.planned_item_count || 5)));
+            sub.textContent = (section.items || []).length + ' dari ' + planned + ' butir direncanakan';
             const list = document.createElement('ol');
             list.className = 'small mb-0 mt-2';
             for (const item of section.items || []) {
@@ -604,11 +641,12 @@
             await api(base + '/versions/' + versionId + '/sections', 'POST', {
                 section_key: $('psychSectionKey').value.trim(), name: $('psychSectionName').value.trim(),
                 section_type: $('psychSectionType').value, response_mode: $('psychResponseMode').value,
+                planned_item_count: Number($('psychSectionPlannedCount').value),
                 sort_order: Number($('psychSectionOrder').value), instructions_html: $('psychSectionInstructions').value,
                 is_required: true,
             });
             await selectVersion(versionId); $('psychSectionForm').reset();
-            $('psychSectionOrder').value = '1'; $('psychResponseMode').value = 'SINGLE_CHOICE';
+            $('psychSectionOrder').value = '1'; $('psychSectionPlannedCount').value = '5'; $('psychResponseMode').value = 'SINGLE_CHOICE';
             feedback('Bagian instrumen ditambahkan.');
         } catch (error) { feedback(error.message, true); }
     });

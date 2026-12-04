@@ -94,7 +94,7 @@
             <div class="flow">
                 <div class="step"><em>01</em><strong>Buat Instrumen</strong><span>Pilih Kegiatan Psikologi, isi nama dan model penskoran.</span></div>
                 <div class="step"><em>02</em><strong>Siapkan Versi</strong><span>Pilih atau buat versi DRAFT yang akan disusun.</span></div>
-                <div class="step"><em>03</em><strong>Atur Struktur</strong><span>Tambahkan Bagian dan Dimensi Pengukuran.</span></div>
+                <div class="step"><em>03</em><strong>Atur Struktur</strong><span>Tambahkan Bagian, tentukan jumlah butir pada setiap Bagian, lalu buat Dimensi Pengukuran.</span></div>
                 <div class="step"><em>04</em><strong>Isi Butir</strong><span>Tambahkan pernyataan, format, pilihan, dan aturan skor.</span></div>
                 <div class="step"><em>05</em><strong>Impor / Periksa</strong><span>Gunakan template, validasi, pratinjau, lalu commit.</span></div>
             </div>
@@ -123,7 +123,7 @@
                 <div class="rulebox">
                     <h3>Template & proses impor</h3>
                     <ul>
-                        <li><strong>Word:</strong> format pengisian per butir yang lebih mudah dibaca. Unduh dari versi DRAFT yang belum terkunci.</li>
+                        <li><strong>Word:</strong> format pengisian per butir yang lebih mudah dibaca. Unduh dari versi DRAFT setelah Bagian dan Dimensi dibuat. Jumlah blok butir mengikuti rencana setiap Bagian.</li>
                         <li><strong>Excel:</strong> saat ini menggunakan format teknis dengan kolom data terstruktur.</li>
                         <li>Bagian dan dimensi harus dibuat lebih dahulu pada versi yang dipilih.</li>
                         <li>Unggah file (maksimal 5 MB dan 200 butir), validasi, periksa pratinjau, perbaiki atau keluarkan baris bermasalah, lalu commit.</li>
