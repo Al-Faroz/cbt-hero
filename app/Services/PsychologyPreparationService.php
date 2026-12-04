@@ -97,12 +97,24 @@ class PsychologyPreparationService
             }
 
             $targets = $this->targets($db, $context);
+            $invalidTargets = $this->invalidSusulanTargets($db, $context);
+            $invalidTargetIds = array_column($invalidTargets, 'peserta_kegiatan_id');
+            if ($scope === 'SELECTED' && array_intersect($selected, $invalidTargetIds)) {
+                $db->transRollback();
+                return $this->error(409, 'INVALID_SUSULAN_TARGET', 'Sebagian target Susulan sudah tidak memenuhi syarat. Batalkan atau perbaiki target pada halaman Susulan.');
+            }
+            $targets = array_diff_key($targets, array_flip($invalidTargetIds));
             if ($scope === 'SELECTED') {
                 $unknown = array_diff($selected, array_keys($targets));
                 if ($unknown) { $db->transRollback(); return $this->error(422, 'INVALID_TARGET', 'Sebagian peserta bukan target Jadwal ini.'); }
                 $targets = array_intersect_key($targets, array_flip($selected));
             }
-            if (!$targets) { $db->transRollback(); return $this->error(409, 'NO_TARGET', 'Belum ada peserta target untuk Preparation.'); }
+            if (!$targets) {
+                $db->transRollback();
+                return $this->error(409, $invalidTargetIds ? 'INVALID_SUSULAN_TARGET' : 'NO_TARGET',
+                    $invalidTargetIds ? 'Semua target Susulan sudah tidak memenuhi syarat. Batalkan atau perbaiki target pada halaman Susulan.'
+                        : 'Belum ada peserta target untuk Preparation.');
+            }
 
             $version = (new PsychologyInstrumentService())->lockForPreparation($db, (int) $context['psych_instrument_version_id']);
             $context['version_status'] = 'LOCKED';
@@ -312,6 +324,84 @@ class PsychologyPreparationService
                   AND j.psych_instrument_version_id IS NOT NULL";
         if ($lock) $sql .= ' FOR UPDATE';
         return $db->query($sql, [$jadwalId])->getRowArray() ?: null;
+    }
+
+    private function invalidSusulanTargets($db, array $context): array
+    {
+        if (($context['jenis_jadwal'] ?? '') !== 'SUSULAN') return [];
+
+        $rootId = (int) ($context['parent_jadwal_id'] ?? 0);
+        $rows = $db->query(
+            "SELECT t.peserta_kegiatan_id, t.target_mode, t.supersede_attempt_id,
+                    pk.kegiatan_id, pk.status AS membership_status,
+                    p.id AS participant_id, p.status AS participant_status,
+                    EXISTS (
+                        SELECT 1 FROM attempt active_attempt
+                        WHERE active_attempt.peserta_id = pk.peserta_id
+                          AND active_attempt.status = 'ACTIVE'
+                          AND active_attempt.jadwal_id <> t.jadwal_id
+                    ) AS has_active_elsewhere,
+                    EXISTS (
+                        SELECT 1 FROM attempt history_attempt
+                        WHERE history_attempt.root_jadwal_id = ?
+                          AND history_attempt.peserta_kegiatan_id = t.peserta_kegiatan_id
+                    ) AS has_root_history,
+                    EXISTS (
+                        SELECT 1 FROM attempt replacement_attempt
+                        WHERE replacement_attempt.id = t.supersede_attempt_id
+                          AND replacement_attempt.root_jadwal_id = ?
+                          AND replacement_attempt.peserta_kegiatan_id = t.peserta_kegiatan_id
+                          AND replacement_attempt.status = 'FINISHED'
+                          AND NOT EXISTS (
+                              SELECT 1 FROM attempt newer_attempt
+                              WHERE newer_attempt.root_jadwal_id = replacement_attempt.root_jadwal_id
+                                AND newer_attempt.peserta_kegiatan_id = replacement_attempt.peserta_kegiatan_id
+                                AND newer_attempt.id > replacement_attempt.id
+                          )
+                    ) AS replacement_is_latest_finished
+             FROM jadwal_peserta_target t
+             JOIN peserta_kegiatan pk ON pk.id = t.peserta_kegiatan_id
+             LEFT JOIN peserta p ON p.id = pk.peserta_id
+             WHERE t.jadwal_id = ? AND t.status = 'TARGETED'
+               AND NOT EXISTS (
+                    SELECT 1 FROM attempt own_attempt
+                    WHERE own_attempt.jadwal_id = t.jadwal_id
+                      AND own_attempt.peserta_kegiatan_id = t.peserta_kegiatan_id
+               )
+             ORDER BY t.peserta_kegiatan_id ASC",
+            [$rootId, $rootId, (int) $context['id']]
+        )->getResultArray();
+
+        $invalid = [];
+        foreach ($rows as $row) {
+            $reason = null;
+            if ((int) $row['kegiatan_id'] !== (int) $context['kegiatan_id']) {
+                $reason = 'Membership peserta tidak lagi berada pada Kegiatan sumber.';
+            } elseif ($row['membership_status'] !== 'ACTIVE'
+                || $row['participant_id'] === null
+                || $row['participant_status'] !== 'ACTIVE') {
+                $reason = 'Peserta atau membership Kegiatan tidak aktif.';
+            } elseif ((int) $row['has_active_elsewhere'] === 1) {
+                $reason = 'Peserta sedang mempunyai Attempt ACTIVE pada Jadwal lain.';
+            } elseif ($row['target_mode'] === 'FIRST_ATTEMPT'
+                && (int) $row['has_root_history'] === 1) {
+                $reason = 'FIRST_ATTEMPT sudah mempunyai histori Attempt pada Jadwal utama.';
+            } elseif ($row['target_mode'] === 'REPLACEMENT'
+                && (int) $row['replacement_is_latest_finished'] !== 1) {
+                $reason = 'Attempt replacement bukan lagi Attempt FINISHED terbaru.';
+            } elseif (!in_array($row['target_mode'], ['FIRST_ATTEMPT', 'REPLACEMENT'], true)) {
+                $reason = 'Mode target Susulan tidak valid.';
+            }
+
+            if ($reason !== null) {
+                $invalid[] = [
+                    'peserta_kegiatan_id' => (int) $row['peserta_kegiatan_id'],
+                    'target_mode' => (string) $row['target_mode'],
+                    'reason' => $reason,
+                ];
+            }
+        }
+        return $invalid;
     }
 
     private function targets($db, array $context): array
