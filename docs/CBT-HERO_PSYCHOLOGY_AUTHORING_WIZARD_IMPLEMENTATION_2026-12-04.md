@@ -120,3 +120,22 @@ Pemeriksaan source yang dilakukan belum merupakan runtime test atau acceptance t
 ### Status verifikasi
 - Perubahan sudah ditulis ke branch PR #14 dan diperiksa secara statis pada potongan sumber.
 - PHP lint, JavaScript syntax check, DOCX generation/round-trip parsing, pengujian transaksi identitas, dan acceptance UI belum dijalankan. PR tetap Draft.
+
+## Batch 5O — Word-only backend dan audit parser awal
+
+### Penutupan XLSX server-side
+- Upload Psychology V1 hanya menerima ekstensi `.docx`; validasi ukuran dan staging tetap berlaku.
+- Parser Office menolak format selain DOCX sebelum parsing.
+- Generator template hanya menerima format `docx`; permintaan format lain mengembalikan 404.
+- Route generik `psychology/import-template/{format}` dihapus. Route khusus versi `.../import-template/docx` tetap tersedia.
+- Dukungan Excel Akademik dan ekspor laporan tidak disentuh.
+
+### Temuan audit parser Word
+- Parser mengenali tujuh label format: Pilihan Tunggal, Pilih Lebih dari Satu, Likert, Forced-Choice, Pilih Satu, Sesuai/Tidak Sesuai (MOST_LEAST), dan Isian.
+- Parser membaca pilihan respons per baris, matriks per pilihan/dimensi, alokasi dimensi, urutan, skor maksimum, dan flag pembalikan.
+- Parser Word saat ini mengekstrak teks paragraf dari tabel DOCX dan mengubahnya menjadi HTML teks aman. Format rich text, gambar embedded, dan pemeliharaan RTL/Arabic belum terbukti dipertahankan; ini perlu pekerjaan lanjutan, bukan dianggap sudah didukung.
+- Validasi silang kode Bagian/Dimensi, duplikasi kode pilihan, kompatibilitas tipe butir dengan response mode, dan aturan matriks masih harus diperiksa pada lapisan validasi staging.
+
+### Status
+- Perubahan Word-only server-side dan penghapusan route generik telah ditulis pada branch PR #14.
+- Belum menjalankan PHP lint, JS check, uji upload DOCX/XLSX, dan round-trip parser. PR tetap Draft.
