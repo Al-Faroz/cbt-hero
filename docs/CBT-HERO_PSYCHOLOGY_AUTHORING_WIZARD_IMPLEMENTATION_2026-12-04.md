@@ -357,3 +357,10 @@ PHP lint, PHPUnit, dan uji DB/runtime belum dijalankan.
 - Celah di antara rentang yang valid dilaporkan sebagai warning, bukan error. Cakupan norma dapat memang parsial; runtime tetap menghasilkan status NO_MATCH/PARTIAL jika skor tidak memiliki kategori norma.
 - Pemeriksaan ini tidak membuat atau mengubah kategori norma, tidak menyimpulkan norma populasi, dan tidak menganggap satu kelompok populasi berlaku untuk kelompok lain.
 - Source-level only; PHP lint, fixture norma, dan uji preflight/runtime DB belum dijalankan.
+
+
+### Kunci populasi norma wajib eksplisit
+
+- Karena runtime hanya menerapkan norma dengan exact match terhadap `psych_population_key_snapshot`, penyimpanan norma sekarang mewajibkan `norm_group` non-kosong dengan format kunci yang valid.
+- Preflight menandai norma legacy dengan kunci populasi kosong sebagai error agar norma yang tidak mungkin dipakai tidak ikut dipublikasikan seolah-olah aktif.
+- Tidak ada fallback antar-populasi dan tidak ada kategori norma default.
