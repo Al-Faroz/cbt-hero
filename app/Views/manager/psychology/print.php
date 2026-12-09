@@ -44,6 +44,7 @@
 <?php else: $result = $report['result'] ?? []; $payload = $report['payload'] ?? []; $scoresComplete = (string) ($result['scoring_status'] ?? '') === 'COMPLETE'; ?>
 <h1><?= esc($report['title'] ?? 'Laporan Individual Psikologis') ?></h1>
 <p class="meta muted"><?= esc($result['instrument_name'] ?? '') ?> · <?= esc($result['version_label'] ?? '') ?></p>
+<p class="meta muted">Snapshot: <?= esc($result['created_at'] ?? '—') ?> · Finalisasi: <?= esc($result['finalized_at'] ?? '—') ?></p>
 <div class="summary">
 <div class="metric"><span class="muted">Nama peserta</span><strong><?= esc($result['nama_snapshot'] ?? '—') ?></strong><span><?= esc($result['nomor_peserta_snapshot'] ?? '') ?></span></div>
 <div class="metric"><span class="muted">Rombel</span><strong><?= esc($result['rombel_snapshot'] ?? '—') ?></strong></div>
