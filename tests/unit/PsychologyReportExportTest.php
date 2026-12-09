@@ -39,6 +39,22 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertNotSame($row['attempt_id'], 82);
     }
 
+    public function testOfficialPointerRelationRequiresMatchingAttemptAndSnapshot(): void
+    {
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'isPointerRelationConsistent');
+        $valid = [
+            'attempt_id' => 81, 'matched_attempt_id' => 81, 'attempt_root_jadwal_id' => 9,
+            'result_snapshot_id' => 101, 'matched_snapshot_id' => 101,
+            'snapshot_attempt_id' => 81, 'snapshot_result_type' => 'PSYCHOLOGY',
+        ];
+        $this->assertTrue($method->invoke($service, $valid, 9));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['attempt_root_jadwal_id' => 10]), 9));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['matched_snapshot_id' => null]), 9));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['snapshot_attempt_id' => 82]), 9));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['snapshot_result_type' => 'ACADEMIC']), 9));
+    }
+
     public function testOfficialPointerMustMatchAttemptParticipantAndRootActivityMembership(): void
     {
         $service = new PsychologyResultService();
