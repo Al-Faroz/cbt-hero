@@ -277,7 +277,7 @@
                 ? (data.dimensions || []).filter(dimension =>
                 dimension.normalized_score != null && Number.isFinite(Number(dimension.normalized_score))
                 && Number(dimension.normalized_score) >= 0 && Number(dimension.normalized_score) <= 100
-            );
+            ) : [];
             const profile = document.createElement('div');
             profile.className = 'mb-3';
             const profileTitle = document.createElement('div');
