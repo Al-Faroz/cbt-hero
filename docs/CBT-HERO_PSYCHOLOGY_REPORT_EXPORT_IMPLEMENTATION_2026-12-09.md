@@ -44,6 +44,12 @@ PR: #15 (Draft)
 - `assets/js/manager-psychology-results.js`
 - `tests/unit/PsychologyReportExportTest.php`
 
+### Koreksi source saat audit akhir
+
+- Statistik deskriptif sekarang mengabaikan nilai `NULL`, string kosong, nilai non-numerik, dan nilai non-finite; nilai yang tidak tersedia tidak dikonversi menjadi skor 0.
+- Ditambahkan unit test terarah untuk memastikan nilai hilang tidak memengaruhi jumlah, rata-rata, median, minimum, dan maksimum.
+- Pengujian tersebut baru ditambahkan ke source dan belum dijalankan.
+
 ## Status verifikasi
 
 Belum dijalankan:
