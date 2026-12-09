@@ -199,7 +199,7 @@ class ResultFinalizationService
                 OR a.peserta_kegiatan_id <> op.peserta_kegiatan_id
                 OR pk.id IS NULL OR pk.peserta_id <> a.peserta_id OR pk.kegiatan_id <> ?
                 OR attempt_j.id IS NULL
-                OR (attempt_j.id <> op.root_jadwal_id AND attempt_j.parent_jadwal_id <> op.root_jadwal_id)
+                OR (attempt_j.id <> op.root_jadwal_id AND COALESCE(attempt_j.parent_jadwal_id, 0) <> op.root_jadwal_id)
                 OR rs.id IS NULL OR rs.attempt_id <> op.attempt_id OR rs.result_type <> 'PSYCHOLOGY'
              )",
             [$rootJadwalId, $kegiatanId]
