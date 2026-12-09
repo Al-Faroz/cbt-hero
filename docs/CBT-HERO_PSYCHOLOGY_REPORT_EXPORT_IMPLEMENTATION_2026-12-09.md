@@ -166,3 +166,8 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 - `AttemptStartService` mengubah Attempt lama dari FINISHED ke SUPERSEDED dan menghapus `official_result_pointer` untuk root + membership + Attempt lama dalam transaksi START yang sama.
 - Snapshot Attempt pengganti dibuat ketika Attempt pengganti selesai; `ResultSnapshotService` menulis pointer baru dalam transaksi finalisasi Attempt yang sama. Dengan demikian, skor Attempt lama tidak tetap tampil resmi selama replacement aktif.
 - Konsekuensi UI saat ini: peserta tersebut sementara tidak muncul pada daftar hasil berbasis official pointer sampai Attempt pengganti menghasilkan snapshot. Ini bukan kehilangan riwayat—snapshot lama tetap tersimpan—tetapi daftar hasil bukan daftar lengkap seluruh membership selama replacement sedang berjalan. Perlu dipertimbangkan sebagai status operasional terpisah bila Master Dokumen mengharuskan semua peserta selalu terlihat.
+
+
+## Proteksi finalisasi dan UX integrity mismatch
+- UI hasil kini menampilkan rincian semua jenis mismatch pointer/membership/Attempt/Jadwal/versi, serta menonaktifkan export CSV/XLSX, PDF Jadwal, detail terkait, dan finalisasi saat ditemukan mismatch.
+- `ResultFinalizationService` menambahkan pemeriksaan server-side untuk jadwal Psikologi sebelum membuat snapshot FINAL. Pointer yang tidak cocok dengan root Attempt, relasi jadwal, membership peserta/Kegiatan, snapshot pemilik, atau result_type ditolak; pemeriksaan tidak mengubah alur finalisasi Akademik.
