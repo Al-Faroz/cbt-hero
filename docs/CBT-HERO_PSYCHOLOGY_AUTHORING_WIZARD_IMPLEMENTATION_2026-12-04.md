@@ -316,6 +316,7 @@ Perbaikan:
 - Answer Sync menghitung ulang maksimum teoretis dari seluruh opsi × dimensi dan membandingkannya dengan `metadata_json.max_point` menggunakan toleransi 0,0001.
 - Rumus mengikuti kontrak authoring: SINGLE_CHOICE normal mengambil skor opsi maksimum; SINGLE_CHOICE item-level reverse memakai jumlah maksimum dimensi dikurangi skor opsi minimum; MULTIPLE_CHOICE menjumlahkan skor maksimum setiap opsi; MOST_LEAST memakai dua kali jumlah maksimum tiap dimensi.
 - Snapshot scoring mengulangi pemeriksaan yang sama secara independen, termasuk MOST_LEAST, sehingga snapshot tetap menjadi gerbang terakhir bila data berubah setelah Answer Sync.
+- MOST_LEAST juga wajib memiliki minimal dua opsi; batas ini diperiksa kembali oleh Answer Sync dan snapshot, bukan hanya authoring.
 - Ditambahkan unit test untuk maksimum teoretis MULTIPLE_CHOICE dan SINGLE_CHOICE reverse.
 
 Unit test dan runtime DB belum dijalankan; perubahan ini belum dinyatakan lulus.
