@@ -54,8 +54,10 @@ class PsychologyImportService
             $this->discardImportedMedia();
             return $this->error(422, 'IMPORT_INVALID', $e->getMessage());
         }
-        if (!$rows || count($rows) > self::MAX_ROWS)
+        if (!$rows || count($rows) > self::MAX_ROWS) {
+            $this->discardImportedMedia();
             return $this->error(422, 'IMPORT_INVALID', 'File harus berisi 1–200 baris item.');
+        }
 
         $db->transBegin();
         try {
@@ -705,8 +707,10 @@ class PsychologyImportService
             $relationshipsXp = new DOMXPath($relationshipsDoc);
             foreach ($relationshipsXp->query('//*[local-name()="Relationship"]') as $relationship) {
                 $id = $relationship->getAttribute('Id');
+                $type = $relationship->getAttribute('Type');
                 $target = str_replace('\\', '/', $relationship->getAttribute('Target'));
-                if ($id === '' || $target === '' || str_starts_with($target, '/') || str_contains($target, '..')) continue;
+                if ($id === '' || $target === '' || !str_ends_with($type, '/image')
+                    || str_starts_with($target, '/') || str_contains($target, '..')) continue;
                 if (str_starts_with($target, 'word/')) $entry = $target;
                 elseif (str_starts_with($target, 'media/')) $entry = 'word/' . $target;
                 else continue;
