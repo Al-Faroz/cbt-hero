@@ -336,7 +336,7 @@ class PsychologyScoringService
             ));
         }
         if (abs($theoreticalMaximum - $maxPoint) > 0.0001) {
-            throw new \\RuntimeException('Matrix Max Point does not match its theoretical maximum on Psychology item #' . (int) $row['item_id']);
+            throw new \RuntimeException('Matrix Max Point does not match its theoretical maximum on Psychology item #' . (int) $row['item_id']);
         }
 
         $dimensionScores = [];
@@ -375,7 +375,7 @@ class PsychologyScoringService
     ): array
     {
         if ((int) ($row['reverse_scoring'] ?? 0) === 1) {
-            throw new \\RuntimeException('MOST_LEAST does not support item-level reverse scoring.');
+            throw new \RuntimeException('MOST_LEAST does not support item-level reverse scoring.');
         }
         if ($answer !== null && array_diff(array_keys($answer), ['most', 'least']) !== []) {
             throw new \RuntimeException('Malformed MOST_LEAST payload on Psychology item #' . (int) $row['item_id']);
@@ -430,7 +430,7 @@ class PsychologyScoringService
         }
         $theoreticalMaximum = 2 * array_sum($maxima);
         if (abs($theoreticalMaximum - $maxPoint) > 0.0001) {
-            throw new \\RuntimeException('MOST_LEAST Max Point does not match its theoretical maximum on Psychology item #' . (int) $row['item_id']);
+            throw new \RuntimeException('MOST_LEAST Max Point does not match its theoretical maximum on Psychology item #' . (int) $row['item_id']);
         }
         $dimensionScores = [];
         if ($most !== null && $least !== null) foreach ($maxima as $dimensionId => $maximum) {
