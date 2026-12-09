@@ -25,6 +25,11 @@ class PsychologyInstrumentController extends BaseController
         return $this->respondData((new PsychologyInstrumentService())->detail((int) $versionId));
     }
 
+    public function updateIdentity(string $versionId)
+    {
+        return $this->respondData((new PsychologyInstrumentService())->updateIdentity((int) $versionId, $this->payload(), $this->actor()));
+    }
+
     public function createVersion(string $instrumentId)
     {
         return $this->respondData((new PsychologyInstrumentService())->createVersion((int) $instrumentId, $this->payload(), $this->actor()));

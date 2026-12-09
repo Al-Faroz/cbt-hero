@@ -190,6 +190,21 @@
             detail.className = 'text-secondary';
             detail.textContent = (item.created_at || '') + ' · ' + (item.description || item.entity_type + ' #' + item.entity_id);
             row.append(heading, detail);
+            if (item.action === 'MANUAL_SCORE' && item.after_json) {
+                try {
+                    const before = item.before_json ? JSON.parse(item.before_json) : {};
+                    const after = JSON.parse(item.after_json);
+                    const change = document.createElement('div');
+                    change.className = 'small text-secondary';
+                    const oldScore = before.manual_score ?? before.effective_score ?? '—';
+                    const newScore = after.manual_score ?? after.effective_score ?? '—';
+                    change.textContent = 'Nilai: ' + oldScore + ' → ' + newScore
+                        + (after.reason ? ' · Alasan: ' + after.reason : '');
+                    row.append(change);
+                } catch (_) {
+                    // Keep the audit entry visible even if legacy JSON is malformed.
+                }
+            }
             list.append(row);
         }
         root.append(list);

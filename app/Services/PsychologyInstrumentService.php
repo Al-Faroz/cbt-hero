@@ -20,9 +20,12 @@ class PsychologyInstrumentService
             ->where('pi.kegiatan_id', $kegiatanId)->orderBy('pi.nama', 'ASC')->get()->getResultArray();
         foreach ($items as &$item) {
             $item['versions'] = $db->table('psych_instrument_version')
-                ->select('id, version_no, version_label, status, fingerprint, locked_at, created_at')
+                ->select('id, version_no, version_label, status, fingerprint, locked_at, created_at, config_json')
                 ->where('psych_instrument_id', (int) $item['id'])
                 ->orderBy('version_no', 'DESC')->get()->getResultArray();
+            $latestConfig = json_decode((string) ($item['versions'][0]['config_json'] ?? ''), true);
+            $item['category'] = $latestConfig['identity']['category'] ?? null;
+            $item['purpose'] = $latestConfig['identity']['purpose'] ?? null;
         }
         unset($item);
         return ['ok' => true, 'status' => 200, 'data' => ['kegiatan' => $kegiatan, 'items' => $items]];
@@ -33,8 +36,13 @@ class PsychologyInstrumentService
         $name = trim($this->scalar($payload['nama'] ?? null));
         $notes = trim($this->scalar($payload['notes'] ?? null));
         $model = strtoupper(trim($this->scalar($payload['scoring_model'] ?? 'MATRIX')));
+        $category = trim($this->scalar($payload['category'] ?? ''));
+        $purpose = trim($this->scalar($payload['purpose'] ?? ''));
+        $allowedCategories = ['KEPRIBADIAN', 'MINAT', 'SIKAP', 'MOTIVASI', 'GAYA_KEBIASAAN_BELAJAR'];
         if ($kegiatanId < 1 || $name === '' || mb_strlen($name) > 180
             || !in_array($model, ['MATRIX', 'MANUAL'], true)
+            || !in_array($category, $allowedCategories, true)
+            || $purpose === '' || mb_strlen($purpose) > 2000
             || mb_strlen($notes) > 10000) {
             return $this->error(422, 'VALIDATION_FAILED', 'Nama instrumen, model scoring, atau catatan belum valid.');
         }
@@ -59,6 +67,9 @@ class PsychologyInstrumentService
             $db->table('psych_instrument_version')->insert([
                 'psych_instrument_id' => $instrumentId, 'version_no' => 1,
                 'version_label' => 'v1', 'status' => 'DRAFT', 'scoring_model' => $model,
+                'config_json' => json_encode(['identity' => [
+                    'category' => $category, 'purpose' => $purpose,
+                ]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 'created_by' => (int) ($actor['user_id'] ?? 0) ?: null,
             ]);
             $versionId = (int) $db->insertID();
@@ -73,6 +84,54 @@ class PsychologyInstrumentService
             $db->transRollback();
             log_message('error', 'Create Psychology instrument failed: {message}', ['message' => $e->getMessage()]);
             return $this->error(409, 'STATE_CONFLICT', 'Instrumen Psikologi tidak dapat dibuat.');
+        }
+    }
+
+    public function updateIdentity(int $versionId, array $payload, array $actor): array
+    {
+        $category = trim($this->scalar($payload['category'] ?? ''));
+        $purpose = trim($this->scalar($payload['purpose'] ?? ''));
+        $allowedCategories = ['KEPRIBADIAN', 'MINAT', 'SIKAP', 'MOTIVASI', 'GAYA_KEBIASAAN_BELAJAR'];
+        if ($versionId < 1 || !in_array($category, $allowedCategories, true)
+            || $purpose === '' || mb_strlen($purpose) > 2000) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Kategori dan tujuan instrumen wajib diisi dengan benar.');
+        }
+
+        $db = Database::connect();
+        $db->transBegin();
+        try {
+            $version = $db->query(
+                'SELECT v.*, i.nama AS instrument_name FROM psych_instrument_version v '
+                . 'INNER JOIN psych_instrument i ON i.id = v.psych_instrument_id WHERE v.id = ? FOR UPDATE',
+                [$versionId]
+            )->getRowArray();
+            if ($version === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
+            }
+            if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'VERSION_LOCKED', 'Identitas hanya dapat diubah pada versi DRAFT yang belum terkunci.');
+            }
+            $config = json_decode((string) ($version['config_json'] ?? ''), true);
+            if (!is_array($config)) $config = [];
+            $previous = is_array($config['identity'] ?? null) ? $config['identity'] : [];
+            $config['identity'] = ['category' => $category, 'purpose' => $purpose];
+            $db->table('psych_instrument_version')->where('id', $versionId)->update([
+                'config_json' => json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+            ]);
+            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+                'UPDATE_PSYCH_INSTRUMENT_IDENTITY', 'MASTER_UJIAN',
+                'Memperbarui identitas instrumen ' . $version['instrument_name'],
+                (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+                'psych_instrument_version', $versionId, $previous, $config['identity']);
+            if ($db->transStatus() === false || $db->transCommit() === false)
+                throw new RuntimeException('Commit identitas instrumen gagal.');
+            return ['ok' => true, 'status' => 200, 'data' => ['identity' => $config['identity']]];
+        } catch (Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Update Psychology identity failed: {message}', ['message' => $e->getMessage()]);
+            return $this->error(409, 'STATE_CONFLICT', 'Identitas instrumen tidak dapat diperbarui.');
         }
     }
 
@@ -222,6 +281,50 @@ class PsychologyInstrumentService
             unset($versionItem);
         }
         unset($section);
+        // Validate legacy/imported norm rows again before READY. Gaps are warnings,
+        // because a population norm may intentionally cover only a defined score band.
+        $normRows = $db->table('psych_version_norm')
+            ->where('psych_instrument_version_id', $versionId)
+            ->get()->getResultArray();
+        $normGroups = [];
+        foreach ($normRows as $normRow) {
+            $scopeKey = (string) ($normRow['norm_group'] ?? '') . '|'
+                . (string) ((int) ($normRow['psych_dimension_id'] ?? 0));
+            $normMin = $normRow['min_score'] === null ? -INF : (float) $normRow['min_score'];
+            $normMax = $normRow['max_score'] === null ? INF : (float) $normRow['max_score'];
+            if (!is_finite($normMin) && $normRow['min_score'] !== null
+                || !is_finite($normMax) && $normRow['max_score'] !== null
+                || $normMin > $normMax) {
+                $errors[] = 'Rentang norma #' . (int) $normRow['id'] . ' memiliki batas angka tidak valid.';
+                continue;
+            }
+            if (trim((string) ($normRow['norm_group'] ?? '')) === '') {
+                $errors[] = 'Norma #' . (int) $normRow['id']
+                    . ' wajib memiliki kunci populasi eksplisit agar dapat dipakai oleh scoring.';
+            }
+            $normGroups[$scopeKey][] = [
+                'id' => (int) $normRow['id'], 'min' => $normMin, 'max' => $normMax,
+            ];
+        }
+        foreach ($normGroups as $scopeKey => $ranges) {
+            usort($ranges, static fn(array $left, array $right): int => $left['min'] <=> $right['min']);
+            $previous = null;
+            foreach ($ranges as $range) {
+                if ($previous !== null) {
+                    if ($range['min'] <= $previous['max']) {
+                        $errors[] = 'Rentang norma #' . $range['id'] . ' bertumpang tindih dengan norma #'
+                            . $previous['id'] . ' pada kelompok populasi/dimensi yang sama.';
+                    } elseif (is_finite($previous['max']) && is_finite($range['min'])) {
+                        $warnings[] = 'Ada celah rentang norma antara norma #' . $previous['id']
+                            . ' dan #' . $range['id'] . ' pada kelompok populasi/dimensi yang sama.';
+                    }
+                }
+                $previous = $range;
+            }
+        }
+
+        $versionConfig = json_decode((string) ($version['config_json'] ?? ''), true);
+        $version['identity'] = is_array($versionConfig['identity'] ?? null) ? $versionConfig['identity'] : [];
         $version['sections'] = $sections;
         $version['dimensions'] = $db->table('psych_version_dimension AS vd')
             ->select('d.id, d.psych_instrument_id, '
@@ -361,6 +464,7 @@ class PsychologyInstrumentService
         $options = $payload['options'] ?? [];
         $scoreMap = $payload['score_map'] ?? [];
         $dimensionMap = $payload['dimension_map'] ?? [];
+        [$options, $scoreMap] = $this->normalizeOptionKeys($options, $scoreMap);
         if ($sectionId < 1 || !preg_match('/^[A-Za-z0-9._:-]{1,64}$/D', $stableKey)
             || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
             || trim($content) === '' || $sequence < 1 || $maxPoint < 0 || !is_bool($reverse)
@@ -383,6 +487,33 @@ class PsychologyInstrumentService
             }
             if ($section['section_type'] === 'OBJECTIVE' && !$options) {
                 $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Bagian Pilihan Respons memerlukan pilihan jawaban.');
+            }
+            $itemContractError = $this->itemSectionContractError(
+                $section, $itemType, (string) $version['scoring_model'], $dimensionMap
+            );
+            if ($itemContractError !== null) {
+                $db->transRollback();
+                return $this->error(422, 'ITEM_CONTRACT_INVALID', $itemContractError);
+            }
+            $scoringError = $this->scoringMatrixPayloadError(
+                $db, $versionId, $version, $section, $itemType, $reverse, $options, $scoreMap, $dimensionMap, $maxPoint
+            );
+            if ($scoringError !== null) {
+                $db->transRollback();
+                return $this->error(422, 'SCORING_MATRIX_INVALID', $scoringError);
+            }
+            $optionKeys = [];
+            foreach ($options as $option) {
+                if (!is_array($option)) {
+                    $db->transRollback();
+                    return $this->error(422, 'OPTIONS_INVALID', 'Format pilihan respons tidak valid.');
+                }
+                $optionKey = strtoupper(trim($this->scalar($option['option_key'] ?? '')));
+                if ($optionKey === '' || isset($optionKeys[$optionKey])) {
+                    $db->transRollback();
+                    return $this->error(422, 'OPTIONS_DUPLICATE', 'Kode pilihan respons wajib unik dalam satu butir.');
+                }
+                $optionKeys[$optionKey] = true;
             }
             $db->table('psych_item')->insert([
                 'psych_instrument_id' => (int) $version['psych_instrument_id'],
@@ -469,6 +600,7 @@ class PsychologyInstrumentService
         $options = $payload['options'] ?? [];
         $scoreMap = $payload['score_map'] ?? [];
         $dimensionMap = $payload['dimension_map'] ?? [];
+        [$options, $scoreMap] = $this->normalizeOptionKeys($options, $scoreMap);
         if ($itemId < 1 || $sectionId < 1 || $sequence < 1 || trim($content) === ''
             || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
             || $maxPoint < 0 || !is_bool($reverse) || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)
@@ -494,6 +626,33 @@ class PsychologyInstrumentService
             }
             if ($section['section_type'] === 'OBJECTIVE' && !$options) {
                 $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Bagian Pilihan Respons memerlukan pilihan jawaban.');
+            }
+            $itemContractError = $this->itemSectionContractError(
+                $section, $itemType, (string) $version['scoring_model'], $dimensionMap
+            );
+            if ($itemContractError !== null) {
+                $db->transRollback();
+                return $this->error(422, 'ITEM_CONTRACT_INVALID', $itemContractError);
+            }
+            $scoringError = $this->scoringMatrixPayloadError(
+                $db, $versionId, $version, $section, $itemType, $reverse, $options, $scoreMap, $dimensionMap, $maxPoint
+            );
+            if ($scoringError !== null) {
+                $db->transRollback();
+                return $this->error(422, 'SCORING_MATRIX_INVALID', $scoringError);
+            }
+            $optionKeys = [];
+            foreach ($options as $option) {
+                if (!is_array($option)) {
+                    $db->transRollback();
+                    return $this->error(422, 'OPTIONS_INVALID', 'Format pilihan respons tidak valid.');
+                }
+                $optionKey = strtoupper(trim($this->scalar($option['option_key'] ?? '')));
+                if ($optionKey === '' || isset($optionKeys[$optionKey])) {
+                    $db->transRollback();
+                    return $this->error(422, 'OPTIONS_DUPLICATE', 'Kode pilihan respons wajib unik dalam satu butir.');
+                }
+                $optionKeys[$optionKey] = true;
             }
             $latest = (int) $db->table('psych_item_revision')->selectMax('revision_no', 'latest')
                 ->where('psych_item_id', $itemId)->get()->getRowArray()['latest'];
@@ -618,10 +777,11 @@ class PsychologyInstrumentService
         $min = $payload['min_score'] ?? null;
         $max = $payload['max_score'] ?? null;
         $order = filter_var($payload['sort_order'] ?? 0, FILTER_VALIDATE_INT);
-        if (($group !== '' && (!preg_match('/^[A-Z0-9][A-Z0-9._-]{0,63}$/D', $group)))
+        if ($group === '' || !preg_match('/^[A-Z0-9][A-Z0-9._-]{0,63}$/D', $group)
             || $category === '' || mb_strlen($category) > 100 || mb_strlen($interpretation) > 2000
             || !is_int($order) || $order < 0
-            || ($min !== null && !is_numeric($min)) || ($max !== null && !is_numeric($max))
+            || ($min !== null && (!is_numeric($min) || !is_finite((float) $min)))
+            || ($max !== null && (!is_numeric($max) || !is_finite((float) $max)))
             || ($min !== null && $max !== null && (float) $min > (float) $max)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Rentang norma belum valid.');
         }
@@ -779,9 +939,14 @@ class PsychologyInstrumentService
             if (isset($seen[(int) $item['sequence_no']])) $errors[] = 'Urutan butir duplikat.';
             $seen[(int) $item['sequence_no']] = true;
             $itemType = strtoupper((string) $item['item_type']);
-            if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE'], true)
-                && (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
-                $errors[] = 'Format butir #' . $item['psych_item_id'] . ' harus menggunakan cara menjawab Pilih Satu.';
+            $contractError = $this->itemSectionContractError(
+                ['section_type' => $item['section_type'], 'response_mode' => $item['response_mode']],
+                $itemType,
+                (string) $version['scoring_model'],
+                []
+            );
+            if ($contractError !== null) {
+                $errors[] = 'Butir #' . $item['psych_item_id'] . ': ' . $contractError;
             }
             if ($itemType === 'MOST_LEAST') {
                 if ($item['section_type'] !== 'OBJECTIVE' || (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
@@ -800,8 +965,8 @@ class PsychologyInstrumentService
         foreach ($items as $item) {
             $mapRows = $db->table('psych_version_item_dimension')
                 ->where('psych_version_item_id', (int) $item['id'])->get()->getResultArray();
-            if (!$mapRows && ($item['section_type'] === 'WRITTEN' || (string) $version['scoring_model'] === 'MANUAL')) {
-                $warnings[] = 'Butir #' . $item['psych_item_id'] . ' belum dialokasikan ke dimensi; skornya tidak akan menambah skor dimensi.';
+            if (!$mapRows && $item['section_type'] === 'WRITTEN' && (string) $version['scoring_model'] === 'MANUAL') {
+                $errors[] = 'Butir Isian #' . $item['psych_item_id'] . ' wajib dialokasikan ke dimensi pada model Manual.';
             }
             if ($mapRows) {
                 $mapTotal = array_sum(array_map(static fn(array $row): float => (float) $row['weight_percent'], $mapRows));
@@ -919,12 +1084,13 @@ class PsychologyInstrumentService
                         $errors[] = 'Pilihan ' . $optionId . ' pada butir #' . $item['psych_item_id'] . ' belum memiliki aturan skor.';
                         continue;
                     }
-                    if (strtoupper((string) $item['item_type']) === 'MOST_LEAST') {
-                        foreach ($versionDimensionIds as $requiredDimensionId) {
-                            if (!isset($optionDimensionRows[$optionId][$requiredDimensionId])) {
-                                $errors[] = 'Butir Sesuai / Tidak Sesuai #' . $item['psych_item_id']
-                                    . ' harus memiliki aturan skor untuk setiap kombinasi pernyataan dan dimensi.';
-                            }
+                    foreach ($versionDimensionIds as $requiredDimensionId) {
+                        if (!isset($optionDimensionRows[$optionId][$requiredDimensionId])) {
+                            $errors[] = strtoupper((string) $item['item_type']) === 'MOST_LEAST'
+                                ? 'Butir Sesuai / Tidak Sesuai #' . $item['psych_item_id']
+                                    . ' harus memiliki aturan skor untuk setiap kombinasi pernyataan dan dimensi.'
+                                : 'Matriks butir #' . $item['psych_item_id']
+                                    . ' harus memiliki aturan untuk setiap kombinasi pilihan dan dimensi.';
                         }
                     }
                     $optionPoints[$optionId] = 0.0;
@@ -1034,6 +1200,188 @@ class PsychologyInstrumentService
     private function versionForUpdate($db, int $id): ?array
     {
         return $id > 0 ? ($db->query('SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE', [$id])->getRowArray() ?: null) : null;
+    }
+
+    /**
+     * Normalize option identifiers consistently before validating or persisting scoring rows.
+     * Manual authors may type lowercase keys, while Word parsing emits uppercase keys.
+     */
+    private function normalizeOptionKeys($options, $scoreMap): array
+    {
+        if (!is_array($options) || !is_array($scoreMap)) return [$options, $scoreMap];
+
+        foreach ($options as &$option) {
+            if (is_array($option) && isset($option['option_key']) && is_scalar($option['option_key'])) {
+                $option['option_key'] = strtoupper(trim((string) $option['option_key']));
+            }
+        }
+        unset($option);
+
+        foreach ($scoreMap as &$score) {
+            if (is_array($score) && isset($score['option_key']) && is_scalar($score['option_key'])) {
+                $score['option_key'] = strtoupper(trim((string) $score['option_key']));
+            }
+        }
+        unset($score);
+
+        return [$options, $scoreMap];
+    }
+
+    /**
+     * Validate the scoring payload before either Manual Editor write path persists it.
+     * This mirrors the immutable version preflight and PsychologyScoringService contract.
+     */
+    private function scoringMatrixPayloadError(
+        $db,
+        int $versionId,
+        array $version,
+        array $section,
+        string $itemType,
+        bool $reverse,
+        array $options,
+        array $scoreMap,
+        array $dimensionMap,
+        float $maxPoint
+    ): ?string {
+        $model = strtoupper((string) ($version['scoring_model'] ?? ''));
+        if ($model === 'MANUAL') {
+            if ($scoreMap) return 'Model penskoran Manual tidak menggunakan matriks skor pilihan.';
+            return null;
+        }
+        if ($model !== 'MATRIX' || $section['section_type'] !== 'OBJECTIVE') {
+            return 'Kombinasi model penskoran dan bagian instrumen tidak didukung.';
+        }
+        if ($dimensionMap) {
+            return 'Model Matriks mengambil dimensi dari tabel skor pilihan, bukan alokasi dimensi terpisah.';
+        }
+        if (!$options) return 'Matriks skor memerlukan pilihan respons.';
+        if ($itemType === 'MOST_LEAST' && $reverse) {
+            return 'Butir Sesuai / Tidak Sesuai tidak mendukung pembalikan skor.';
+        }
+        if ($reverse && $section['response_mode'] !== 'SINGLE_CHOICE') {
+            return 'Pembalikan skor butir hanya didukung pada cara menjawab Pilih Satu.';
+        }
+
+        $dimensionRows = $db->table('psych_version_dimension')
+            ->select('psych_dimension_id')
+            ->where('psych_instrument_version_id', $versionId)->get()->getResultArray();
+        $dimensionIds = array_values(array_unique(array_map(
+            static fn(array $row): int => (int) $row['psych_dimension_id'], $dimensionRows
+        )));
+        if (!$dimensionIds) return 'Model Matriks memerlukan minimal satu dimensi.';
+        $optionKeys = [];
+        foreach ($options as $option) {
+            if (!is_array($option)) return 'Format pilihan respons tidak valid.';
+            $key = trim($this->scalar($option['option_key'] ?? ''));
+            if ($key === '' || isset($optionKeys[$key])) return 'Kode pilihan respons wajib unik.';
+            $optionKeys[$key] = true;
+        }
+
+        $matrix = [];
+        $dimensionScaleMaxima = [];
+        $hasReverseRole = false;
+        foreach ($scoreMap as $row) {
+            if (!is_array($row)) return 'Format baris matriks skor tidak valid.';
+            $key = trim($this->scalar($row['option_key'] ?? ''));
+            $dimensionId = $this->positive($row['dimension_id'] ?? null);
+            $points = $row['points'] ?? null;
+            $role = strtoupper(trim($this->scalar($row['response_role'] ?? 'SELECT')));
+            if (!isset($optionKeys[$key]) || !in_array($dimensionId, $dimensionIds, true)
+                || !is_numeric($points) || !is_finite((float) $points) || (float) $points < 0
+                || !in_array($role, ['SELECT', 'REVERSE', 'IGNORE'], true)) {
+                return 'Matriks memuat pilihan, dimensi, peran, atau nilai skor yang tidak valid.';
+            }
+            if ($itemType === 'MOST_LEAST' && $role === 'REVERSE') {
+                return 'Butir Sesuai / Tidak Sesuai hanya menggunakan peran skor Pilih atau Abaikan.';
+            }
+            if ($role === 'REVERSE') $hasReverseRole = true;
+            $tuple = $key . ':' . $dimensionId;
+            if (isset($matrix[$tuple])) return 'Matriks memiliki aturan ganda untuk pilihan dan dimensi yang sama.';
+            $matrix[$tuple] = ['points' => (float) $points, 'role' => $role];
+            if ($role === 'SELECT') {
+                $dimensionScaleMaxima[$dimensionId] = max(
+                    (float) ($dimensionScaleMaxima[$dimensionId] ?? 0), (float) $points
+                );
+            }
+        }
+        if ($reverse && $hasReverseRole) {
+            return 'Pembalikan skor tingkat butir dan tingkat pilihan tidak boleh digunakan bersamaan.';
+        }
+        if ($hasReverseRole && $section['response_mode'] !== 'SINGLE_CHOICE') {
+            return 'Peran skor Dibalik hanya didukung pada cara menjawab Pilih Satu.';
+        }
+
+        $optionScores = [];
+        foreach (array_keys($optionKeys) as $key) {
+            $optionScores[$key] = 0.0;
+            foreach ($dimensionIds as $dimensionId) {
+                $tuple = $key . ':' . $dimensionId;
+                if (!isset($matrix[$tuple])) {
+                    return 'Matriks harus lengkap untuk setiap kombinasi pilihan respons dan dimensi.';
+                }
+                $rule = $matrix[$tuple];
+                if ($rule['role'] === 'IGNORE') continue;
+                $points = (float) $rule['points'];
+                if ($rule['role'] === 'REVERSE') {
+                    $points = max(0.0, (float) ($dimensionScaleMaxima[$dimensionId] ?? 0) - $points);
+                }
+                $optionScores[$key] += $points;
+            }
+        }
+
+        if ($itemType === 'MOST_LEAST') {
+            $theoreticalMaximum = 2 * array_sum(array_values($dimensionScaleMaxima));
+        } elseif ($section['response_mode'] === 'SINGLE_CHOICE') {
+            $possible = array_values($optionScores);
+            $theoreticalMaximum = $reverse
+                ? max(0.0, array_sum($dimensionScaleMaxima) - min($possible))
+                : max([0.0, ...$possible]);
+        } else {
+            $theoreticalMaximum = array_sum(array_map(
+                static fn(float $score): float => max(0.0, $score), array_values($optionScores)
+            ));
+        }
+        if (abs($theoreticalMaximum - $maxPoint) > 0.0001) {
+            return 'Skor Maksimum harus sama dengan skor maksimum teoretis matriks (' . $theoreticalMaximum . ').';
+        }
+        return null;
+    }
+
+    /**
+     * Shared item/section contract used by Manual Editor and Word-import commit.
+     * Detailed scoring matrix rules remain enforced by the version preflight.
+     */
+    private function itemSectionContractError(array $section, string $itemType, string $scoringModel, array $dimensionMap): ?string
+    {
+        $allowedTypes = ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST', 'TEXT'];
+        if (!in_array($itemType, $allowedTypes, true)) {
+            return 'Jenis butir tidak termasuk kontrak Tes Psikologi V1.';
+        }
+        if ($section['section_type'] === 'WRITTEN') {
+            if ($itemType !== 'TEXT') return 'Bagian Isian / Uraian hanya menerima jenis butir Isian.';
+            if ($scoringModel === 'MANUAL' && !$dimensionMap) {
+                return 'Butir Isian pada model penskoran Manual wajib dialokasikan ke dimensi.';
+            }
+            if ($scoringModel === 'MATRIX') {
+                return 'Bagian Isian / Uraian harus menggunakan model penskoran Manual.';
+            }
+            return null;
+        }
+        if ($section['section_type'] !== 'OBJECTIVE') {
+            return 'Jenis bagian instrumen tidak dikenali.';
+        }
+        if ($itemType === 'TEXT') return 'Jenis butir Isian hanya dapat digunakan pada Bagian Isian / Uraian.';
+        if ($itemType === 'MOST_LEAST' && ($scoringModel !== 'MATRIX' || $section['response_mode'] !== 'SINGLE_CHOICE')) {
+            return 'Butir Sesuai / Tidak Sesuai memerlukan model Matriks dan cara menjawab Pilih Satu.';
+        }
+        if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE', 'MOST_LEAST', 'SINGLE_CHOICE'], true)
+            && $section['response_mode'] !== 'SINGLE_CHOICE') {
+            return 'Jenis butir ini harus berada pada Bagian dengan cara menjawab Pilih Satu.';
+        }
+        if ($itemType === 'MULTIPLE_CHOICE' && $section['response_mode'] !== 'MULTIPLE_CHOICE') {
+            return 'Butir Pilih Lebih dari Satu harus berada pada Bagian dengan cara menjawab Pilih Lebih dari Satu.';
+        }
+        return null;
     }
 
     private function saveItemDimensionMap($db, int $versionItemId, int $versionId, array $map): void

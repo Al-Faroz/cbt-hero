@@ -65,6 +65,14 @@ class PsychologyImportController extends BaseController
         ));
     }
 
+    public function discard(string $versionId, string $jobId)
+    {
+        $this->response->setHeader('Cache-Control', 'no-store, private');
+        return $this->respond((new PsychologyImportService())->discard(
+            (int) $versionId, (int) $jobId, $this->actor()
+        ));
+    }
+
     public function commit(string $versionId, string $jobId)
     {
         $this->response->setHeader('Cache-Control', 'no-store, private');

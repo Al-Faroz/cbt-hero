@@ -297,6 +297,7 @@ $routes->group(
         $routes->get('psychology/instruments', $psychology . 'index', $examFilter);
         $routes->post('psychology/kegiatan/(:num)/instruments', $psychology . 'create/$1', $examFilter);
         $routes->get('psychology/versions/(:num)', $psychology . 'detail/$1', $examFilter);
+        $routes->put('psychology/versions/(:num)/identity', $psychology . 'updateIdentity/$1', $examFilter);
         $routes->post('psychology/instruments/(:num)/versions', $psychology . 'createVersion/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/sections', $psychology . 'saveSection/$1', $examFilter);
         $routes->put('psychology/versions/(:num)/sections/(:num)', $psychology . 'updateSection/$1/$2', $examFilter);
@@ -310,10 +311,10 @@ $routes->group(
         $routes->post('psychology/versions/(:num)/publish', $psychology . 'publish/$1', $examFilter);
         $psychImport = 'Api\\Manager\\Psychology\\PsychologyImportController::';
         $routes->get('psychology/versions/(:num)/import-template/docx', $psychImport . 'template/docx/$1', $examFilter);
-        $routes->get('psychology/import-template/(:segment)', $psychImport . 'template/$1', $examFilter);
         $routes->get('psychology/versions/(:num)/imports', $psychImport . 'index/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/imports', $psychImport . 'upload/$1', $examFilter);
         $routes->get('psychology/versions/(:num)/imports/(:num)', $psychImport . 'show/$1/$2', $examFilter);
+        $routes->delete('psychology/versions/(:num)/imports/(:num)', $psychImport . 'discard/$1/$2', $examFilter);
         $routes->post('psychology/versions/(:num)/imports/(:num)/validate', $psychImport . 'validateJob/$1/$2', $examFilter);
         $routes->post('psychology/versions/(:num)/imports/(:num)/items/(:num)/exclude', $psychImport . 'exclude/$1/$2/$3', $examFilter);
         $routes->post('psychology/versions/(:num)/imports/(:num)/items/(:num)/include', $psychImport . 'includeItem/$1/$2/$3', $examFilter);
