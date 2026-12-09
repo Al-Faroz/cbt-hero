@@ -99,3 +99,5 @@ Verifikasi runtime dan syntax tetap pending; perubahan ini adalah source review/
 - Pemeriksaan source terhadap jalur pointer tetap mensyaratkan pointer cocok pada root jadwal, attempt, dan snapshot; Attempt harus `FINISHED`, hasil `PSYCHOLOGY`, serta versi Attempt harus sama dengan versi Jadwal utama.
 
 Belum dilakukan uji runtime untuk matriks role/permission atau data Susulan; status verifikasi tetap pending.
+
+- Unit test status helper ditambah kasus `SCORE_MISSING` agar status snapshot tanpa skor resmi tidak dapat salah dilabeli sebagai FINAL.
