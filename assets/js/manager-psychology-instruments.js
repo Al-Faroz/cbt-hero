@@ -278,6 +278,26 @@
         summary.textContent = 'Impor #' + job.id + ' · ' + job.original_filename + ' · ' + job.status
             + ' · Valid: ' + job.valid_rows + ' · Tidak valid: ' + job.invalid_rows;
         host.append(summary);
+        if (job.status !== 'COMMITTED') {
+            const discard = document.createElement('button');
+            discard.type = 'button';
+            discard.className = 'btn btn-sm btn-outline-danger mb-2';
+            discard.textContent = 'Batalkan dan hapus job impor';
+            discard.addEventListener('click', async () => {
+                if (!window.confirm('Batalkan job impor ini? Semua baris staging akan dihapus. Gambar hanya akan dihapus jika tidak dipakai oleh revisi atau job lain.')) return;
+                discard.disabled = true;
+                try {
+                    await api(base + '/versions/' + requireVersion() + '/imports/' + job.id, 'DELETE', {});
+                    state.importJob = null;
+                    host.replaceChildren();
+                    $('psychImportFeedback').textContent = 'Job impor dibatalkan. Aset media yang tidak lagi digunakan telah dibersihkan.';
+                } catch (error) {
+                    discard.disabled = false;
+                    $('psychImportFeedback').textContent = error.message;
+                }
+            });
+            host.append(discard);
+        }
         const table = document.createElement('div');
         table.className = 'table-responsive';
         const rows = document.createElement('table');
