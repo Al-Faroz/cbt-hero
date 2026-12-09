@@ -29,7 +29,7 @@ PR: #15 (Draft)
 - Detail UI dan PDF individual menggambar bar hanya untuk skor normalisasi numerik dalam rentang 0–100 dan scoring COMPLETE.
 - Null tidak diperlakukan sebagai 0.
 - Bila normalisasi tidak tersedia, tidak ada grafik raw-score lintas dimensi; tabel skor menjadi fallback.
-- Hasil scoring pending tidak menampilkan skor internal sementara sebagai nol pada daftar, export, atau PDF.
+- Hasil scoring pending tidak menampilkan skor internal sementara sebagai nol pada daftar, detail UI, export, atau PDF.
 
 ### Audit
 - XLSX, PDF jadwal, dan PDF individual dicatat sebagai aktivitas export terpisah.
