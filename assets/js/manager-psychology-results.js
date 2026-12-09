@@ -326,8 +326,9 @@
             for (const item of data.items || []) {
                 const li = document.createElement('li');
                 const itemPending = ['PENDING', 'PENDING_MANUAL', 'NEEDS_REVIEW'].includes(item.scoring_state);
+                const itemScore = scoringComplete && !itemPending ? (item.raw_score ?? '—') : '—';
                 li.textContent = item.question_type + ' · skor '
-                    + (itemPending ? 'menunggu penilaian' : (item.raw_score ?? '—'));
+                    + (itemPending ? 'menunggu penilaian' : itemScore);
                 list.append(li);
             }
             root.append(list);
