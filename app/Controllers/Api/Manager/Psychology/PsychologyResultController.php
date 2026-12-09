@@ -19,6 +19,10 @@ class PsychologyResultController extends BaseController
 
     public function export(string $jadwalId)
     {
+        if (!$this->canExportIndividualResults()) {
+            return $this->apiError('FORBIDDEN',
+                'Export hasil individual memerlukan izin export dan melihat detail respons Psikologi.', 403);
+        }
         $this->response->setHeader('Cache-Control', 'no-store, private');
         $result = (new PsychologyResultService())->exportCsv((int) $jadwalId, $this->actor());
         if (!($result['ok'] ?? false))
@@ -32,6 +36,10 @@ class PsychologyResultController extends BaseController
 
     public function exportXlsx(string $jadwalId)
     {
+        if (!$this->canExportIndividualResults()) {
+            return $this->apiError('FORBIDDEN',
+                'Export hasil individual memerlukan izin export dan melihat detail respons Psikologi.', 403);
+        }
         $this->response->setHeader('Cache-Control', 'no-store, private');
         $result = (new PsychologyResultService())->exportXlsx((int) $jadwalId, $this->actor());
         if (!($result['ok'] ?? false))
@@ -92,6 +100,14 @@ class PsychologyResultController extends BaseController
     {
         $this->response->setHeader('Cache-Control', 'no-store, private');
         return $this->respond((new PsychologyResultService())->detail((int) $snapshotId, $this->actor()));
+    }
+
+    private function canExportIndividualResults(): bool
+    {
+        $permissions = new PermissionService();
+        $role = (string) (session()->get('manager_auth')['role'] ?? '');
+        return $permissions->hasPermission($role, PermissionService::PSYCHOLOGY_EXPORT)
+            && $permissions->hasPermission($role, PermissionService::PSYCHOLOGY_RESPONSES_VIEW);
     }
 
     private function actor(): array
