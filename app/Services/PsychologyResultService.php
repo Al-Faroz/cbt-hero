@@ -221,8 +221,8 @@ class PsychologyResultService
                 $this->csvSafe($payload['normalization_status'] ?? 'NOT_CONFIGURED'),
                 $result['scoring_status'], (int) $result['is_final'] === 1 ? 'FINAL' : 'PROVISIONAL',
                 $this->csvSafe($payload['population_key_snapshot'] ?? ''),
-                $this->csvSafe($totalNorm['category'] ?? ''),
-                $this->csvSafe($totalNorm['interpretation'] ?? ''),
+                $isScoringComplete ? $this->csvSafe($totalNorm['category'] ?? '') : '',
+                $isScoringComplete ? $this->csvSafe($totalNorm['interpretation'] ?? '') : '',
             ];
             foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? ($scores[(int) $dimension['id']]['raw_score'] ?? '') : '';
             foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? ($scores[(int) $dimension['id']]['normalized_score'] ?? '') : '';
