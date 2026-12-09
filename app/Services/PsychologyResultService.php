@@ -215,13 +215,200 @@ class PsychologyResultService
         $csv = "\xEF\xBB\xBF" . stream_get_contents($stream);
         fclose($stream);
 
-        (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
-            'EXPORT_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT', 'Export CSV hasil psikologi Jadwal #' . $jadwalId,
-            (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
-            'jadwal', $jadwalId, null, ['result_count' => count($results)]);
+        if (empty($actor['_suppress_export_audit'])) {
+            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+                'EXPORT_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT', 'Export CSV hasil psikologi Jadwal #' . $jadwalId,
+                (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+                'jadwal', $jadwalId, null, ['result_count' => count($results)]);
+        }
         return ['ok' => true, 'status' => 200, 'data' => [
             'csv' => $csv, 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.csv',
         ]];
+    }
+
+
+    public function exportXlsx(int $jadwalId, array $actor): array
+    {
+        if (!extension_loaded('zip')) {
+            return $this->error(500, 'SERVER_MISCONFIGURED', 'Ekstensi PHP zip diperlukan untuk export Excel.');
+        }
+
+        $internalActor = $actor;
+        $internalActor['_suppress_export_audit'] = true;
+        $csvResult = $this->exportCsv($jadwalId, $internalActor);
+        if (!($csvResult['ok'] ?? false)) return $csvResult;
+
+        $stream = fopen('php://temp', 'r+');
+        if ($stream === false) return $this->error(500, 'EXPORT_FAILED', 'Data export tidak dapat diproses.');
+        fwrite($stream, (string) $csvResult['data']['csv']);
+        rewind($stream);
+        $headers = fgetcsv($stream);
+        if (is_array($headers) && isset($headers[0])) $headers[0] = preg_replace('/^\\xEF\\xBB\\xBF/', '', (string) $headers[0]);
+        if (!is_array($headers) || count($headers) < 13 || (count($headers) - 13) % 4 !== 0) {
+            fclose($stream);
+            return $this->error(500, 'EXPORT_FAILED', 'Struktur data hasil Psikologi tidak valid untuk Excel.');
+        }
+
+        $dimensionCount = intdiv(count($headers) - 13, 4);
+        $summaryHeaders = array_slice($headers, 0, 13);
+        $dimensionHeaders = ['Nomor Peserta', 'Nama', 'Rombel', 'Kode Dimensi', 'Nama Dimensi',
+            'Skor Mentah', 'Skor Normalisasi', 'Kategori', 'Interpretasi'];
+        $summaryRows = [$summaryHeaders];
+        $dimensionRows = [$dimensionHeaders];
+        while (($row = fgetcsv($stream)) !== false) {
+            if (count($row) !== count($headers)) {
+                fclose($stream);
+                return $this->error(500, 'EXPORT_FAILED', 'Jumlah kolom hasil Psikologi tidak konsisten.');
+            }
+            $summary = array_slice($row, 0, 13);
+            foreach ([5, 6] as $numericIndex) {
+                $summary[$numericIndex] = $this->numericOrBlank($summary[$numericIndex] ?? '');
+            }
+            $summaryRows[] = $summary;
+
+            for ($i = 0; $i < $dimensionCount; $i++) {
+                $rawHeader = (string) $headers[13 + $i];
+                $label = preg_replace('/ \\(Skor Mentah\\)$/u', '', $rawHeader);
+                $parts = explode(' — ', (string) $label, 2);
+                $raw = $this->numericOrBlank($row[13 + $i] ?? '');
+                $normalized = $this->numericOrBlank($row[13 + $dimensionCount + $i] ?? '');
+                $dimensionRows[] = [
+                    $row[0] ?? '', $row[1] ?? '', $row[2] ?? '',
+                    $parts[0] ?? '', $parts[1] ?? '',
+                    $raw, $normalized,
+                    $row[13 + ($dimensionCount * 2) + $i] ?? '',
+                    $row[13 + ($dimensionCount * 3) + $i] ?? '',
+                ];
+            }
+        }
+        fclose($stream);
+
+        if (count($summaryRows) - 1 > 50000) {
+            return $this->error(413, 'EXPORT_TOO_LARGE', 'Export melebihi batas 50.000 peserta. Gunakan filter Jadwal atau hubungi administrator.');
+        }
+
+        try {
+            $bytes = $this->buildPsychologyWorkbook([
+                ['name' => 'Ringkasan', 'rows' => $summaryRows],
+                ['name' => 'Dimensi', 'rows' => $dimensionRows],
+            ]);
+        } catch (\\Throwable $e) {
+            log_message('error', 'Export XLSX Psikologi gagal: {message}', ['message' => $e->getMessage()]);
+            return $this->error(500, 'EXPORT_FAILED', 'File Excel Psikologi belum dapat dibuat.');
+        }
+
+        (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+            'EXPORT_PSYCHOLOGY_RESULTS_XLSX', 'PSYCHOLOGY_RESULT', 'Export XLSX hasil psikologi Jadwal #' . $jadwalId,
+            (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+            'jadwal', $jadwalId, null, ['participant_count' => count($summaryRows) - 1,
+                'dimension_row_count' => count($dimensionRows) - 1]);
+        return ['ok' => true, 'status' => 200, 'data' => [
+            'xlsx' => $bytes, 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.xlsx',
+        ]];
+    }
+
+    private function numericOrBlank(mixed $value): int|float|string
+    {
+        if ($value === null || $value === '' || !is_numeric($value)) return '';
+        $number = (float) $value;
+        if (!is_finite($number)) return '';
+        return floor($number) === $number ? (int) $number : $number;
+    }
+
+    private function buildPsychologyWorkbook(array $sheets): string
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'cbt_psych_');
+        if ($tmp === false) throw new RuntimeException('File sementara tidak dapat dibuat.');
+        @unlink($tmp);
+        $path = $tmp . '.xlsx';
+        $zip = new ZipArchive();
+        if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            throw new RuntimeException('Paket Excel tidak dapat dibuat.');
+        }
+
+        $sheetOverrides = '';
+        $sheetRelations = '';
+        $workbookSheets = '';
+        try {
+            foreach ($sheets as $index => $sheet) {
+                $sheetNo = $index + 1;
+                $sheetName = htmlspecialchars((string) $sheet['name'], ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                $workbookSheets .= '<sheet name="' . $sheetName . '" sheetId="' . $sheetNo . '" r:id="rId' . $sheetNo . '"/>';
+                $sheetRelations .= '<Relationship Id="rId' . $sheetNo . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $sheetNo . '.xml"/>';
+                $sheetOverrides .= '<Override PartName="/xl/worksheets/sheet' . $sheetNo . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+                $zip->addFromString('xl/worksheets/sheet' . $sheetNo . '.xml', $this->psychologyWorksheetXml($sheet['rows']));
+            }
+            $zip->addFromString('[Content_Types].xml',
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                . '<Default Extension="xml" ContentType="application/xml"/>'
+                . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+                . $sheetOverrides . '</Types>');
+            $zip->addFromString('_rels/.rels',
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+                . '</Relationships>');
+            $zip->addFromString('xl/workbook.xml',
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                . 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                . '<sheets>' . $workbookSheets . '</sheets></workbook>');
+            $zip->addFromString('xl/_rels/workbook.xml.rels',
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                . $sheetRelations . '</Relationships>');
+        } finally {
+            $zip->close();
+        }
+
+        $bytes = file_get_contents($path);
+        @unlink($path);
+        if ($bytes === false || strlen($bytes) < 500) throw new RuntimeException('File Excel kosong.');
+        return $bytes;
+    }
+
+    private function psychologyWorksheetXml(array $rows): string
+    {
+        $xmlRows = [];
+        foreach (array_values($rows) as $rowIndex => $row) {
+            $cells = [];
+            foreach (array_values($row) as $columnIndex => $value) {
+                if ($value === null || $value === '') continue;
+                $reference = $this->excelColumnName($columnIndex + 1) . ($rowIndex + 1);
+                if (is_int($value) || is_float($value)) {
+                    $numeric = number_format((float) $value, 8, '.', '');
+                    $numeric = rtrim(rtrim($numeric, '0'), '.');
+                    if ($numeric === '' || $numeric === '-0') $numeric = '0';
+                    $cells[] = '<c r="' . $reference . '"><v>' . $numeric . '</v></c>';
+                } else {
+                    $text = $this->csvSafe($value);
+                    $cells[] = '<c r="' . $reference . '" t="inlineStr"><is><t xml:space="preserve">'
+                        . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</t></is></c>';
+                }
+            }
+            $xmlRows[] = '<row r="' . ($rowIndex + 1) . '">' . implode('', $cells) . '</row>';
+        }
+        $lastColumn = $this->excelColumnName(max(1, count($rows[0] ?? [])));
+        $lastRow = max(1, count($rows));
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+            . '<sheetData>' . implode('', $xmlRows) . '</sheetData>'
+            . '<autoFilter ref="A1:' . $lastColumn . $lastRow . '"/>'
+            . '</worksheet>';
+    }
+
+    private function excelColumnName(int $index): string
+    {
+        $name = '';
+        while ($index > 0) {
+            $index--;
+            $name = chr(65 + ($index % 26)) . $name;
+            $index = intdiv($index, 26);
+        }
+        return $name;
     }
 
     public function pendingScoring(int $jadwalId, array $actor): array
