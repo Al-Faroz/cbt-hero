@@ -95,6 +95,8 @@
         renderSummary(data.summary);
         if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at) || hasVersionMismatch;
         if (canExport && $('psychExportResults')) $('psychExportResults').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
+        if (canExport && $('psychExportXlsx')) $('psychExportXlsx').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
+        if (canExport && $('psychPrintResults')) $('psychPrintResults').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
         if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : (hasVersionMismatch ? 'Versi Instrumen Bermasalah' : 'Finalisasi Hasil');
         const body = $('psychResultRows'); body.replaceChildren();
         for (const item of data.items || []) {
@@ -223,6 +225,15 @@
             const heading = document.createElement('div'); heading.className = 'fw-semibold mb-2';
             heading.textContent = data.result.nama_snapshot + ' · ' + data.result.nomor_peserta_snapshot;
             root.append(heading);
+            if (canExport && canViewResponses) {
+                const printLink = document.createElement('a');
+                printLink.className = 'btn btn-sm btn-outline-secondary mb-3';
+                printLink.href = base + '/results/' + snapshotId + '/print';
+                printLink.target = '_blank';
+                printLink.rel = 'noopener';
+                printLink.textContent = 'PDF Individual';
+                root.append(printLink);
+            }
             const score = document.createElement('div'); score.className = 'fs-5 fw-semibold mb-3';
             const normalizationStatus = data.payload?.normalization_status || 'NOT_CONFIGURED';
             const normalizedValue = data.payload?.total_normalized_score;
@@ -301,6 +312,11 @@
         } finally {
             if ($('psychExportResults')) $('psychExportResults').disabled = hasVersionMismatch;
         }
+    });
+    if (canExport && $('psychPrintResults')) $('psychPrintResults').addEventListener('click', () => {
+        const id = Number($('psychResultSchedule').value || 0);
+        if (!id || hasVersionMismatch) return;
+        window.open(base + '/jadwal/' + id + '/print', '_blank', 'noopener');
     });
     if (canExport && $('psychExportXlsx')) $('psychExportXlsx').addEventListener('click', async () => {
         const id = Number($('psychResultSchedule').value || 0);
