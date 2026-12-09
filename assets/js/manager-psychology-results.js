@@ -273,7 +273,8 @@
                 }
             }
             root.append(dimensions);
-            const normalizedDimensions = (data.dimensions || []).filter(dimension =>
+            const normalizedDimensions = data.result.scoring_status === 'COMPLETE'
+                ? (data.dimensions || []).filter(dimension =>
                 dimension.normalized_score != null && Number.isFinite(Number(dimension.normalized_score))
                 && Number(dimension.normalized_score) >= 0 && Number(dimension.normalized_score) <= 100
             );
