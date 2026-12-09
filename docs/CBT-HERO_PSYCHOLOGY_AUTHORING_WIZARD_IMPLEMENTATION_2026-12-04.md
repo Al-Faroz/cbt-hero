@@ -292,3 +292,17 @@ Perbaikan pada `PsychologyScoringService`:
 - Pemeriksaan dilakukan kembali pada saat pembentukan snapshot, bukan hanya mengandalkan preflight atau validasi saat jawaban masuk.
 
 Ini adalah hardening sumber statis. Belum ada pengujian database dengan matriks rusak, PHPUnit, lint, atau uji angka scoring end-to-end.
+
+
+## Penyelarasan kontrak matriks Answer Sync dan snapshot
+
+Audit lintas jalur menemukan Answer Sync sebelumnya hanya memastikan setiap opsi memiliki setidaknya satu baris matriks. Pemeriksaan tersebut belum memastikan seluruh pasangan opsi × dimensi pada versi instrumen tersedia dan belum menolak referensi dimensi di luar versi. Akibatnya, respons dapat diterima/ACK tetapi snapshot final kemudian menolak matriks yang sama.
+
+Perbaikan:
+- Query item Psikologi pada Answer Sync kini membawa `psych_instrument_version_id` dari Prepared Assignment.
+- Validator MATRIX Answer Sync mengambil seluruh dimensi dari `psych_version_dimension` pada versi assignment tersebut.
+- Pemeriksaan grid mewajibkan tepat satu tuple untuk setiap pasangan opsi × dimensi; tuple ganda, opsi/dimensi di luar versi, serta sel yang hilang ditolak.
+- Aturan role dan reverse tetap dibatasi: REVERSE hanya untuk SINGLE_CHOICE, tidak boleh digabung dengan item-level reverse, dan MOST_LEAST hanya SELECT/IGNORE.
+- Ditambahkan unit test terarah untuk grid lengkap, sel hilang, tuple ganda, dan referensi di luar grid.
+
+Perubahan ini menyelaraskan gerbang Answer Sync dengan validasi fail-closed pada snapshot. Unit test, PHP lint, dan uji DB/runtime tetap harus dijalankan sebelum dinyatakan lulus.
