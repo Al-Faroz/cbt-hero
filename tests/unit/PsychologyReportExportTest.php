@@ -20,6 +20,25 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertSame('', $method->invoke($service, 'INF'));
     }
 
+    public function testOfficialPointerMustMatchAttemptParticipantAndRootActivityMembership(): void
+    {
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'isPointerMembershipConsistent');
+        $valid = [
+            'pointer_membership_id' => 71,
+            'attempt_membership_id' => 71,
+            'membership_participant_id' => 12,
+            'attempt_participant_id' => 12,
+            'membership_kegiatan_id' => 9,
+        ];
+
+        $this->assertTrue($method->invoke($service, $valid, 9));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['pointer_membership_id' => 72]), 9));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['membership_participant_id' => 13]), 9));
+        $this->assertFalse($method->invoke($service, $valid, 10));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['membership_participant_id' => null]), 9));
+    }
+
     public function testPendingScoringCannotBeLabeledFinal(): void
     {
         $service = new PsychologyResultService();
