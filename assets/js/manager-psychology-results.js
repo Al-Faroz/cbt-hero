@@ -245,7 +245,7 @@
             const population = document.createElement('div'); population.className = 'small text-secondary mb-2';
             population.textContent = 'Kunci populasi: ' + (data.payload?.population_key_snapshot || 'tidak tersedia');
             root.append(population);
-            if (data.payload?.total_norm) {
+            if (scoringComplete && data.payload?.total_norm) {
                 const totalNorm = document.createElement('div'); totalNorm.className = 'mb-3';
                 const totalTitle = document.createElement('div'); totalTitle.className = 'fw-semibold';
                 totalTitle.textContent = 'Norma Total: ' + data.payload.total_norm.category;
