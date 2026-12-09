@@ -4,6 +4,7 @@ namespace App\Controllers\Api\Manager\Psychology;
 
 use App\Controllers\BaseController;
 use App\Services\PsychologyResultService;
+use App\Services\PermissionService;
 use App\Traits\ApiResponseTrait;
 
 class PsychologyResultController extends BaseController
@@ -61,10 +62,10 @@ class PsychologyResultController extends BaseController
         $this->response->setHeader('Cache-Control', 'no-store, private')
             ->setHeader('Pragma', 'no-cache')
             ->setHeader('X-Content-Type-Options', 'nosniff');
-        $permissions = new \\App\\Services\\PermissionService();
+        $permissions = new PermissionService();
         $role = (string) ($this->actor()['role'] ?? '');
-        if (!$permissions->hasPermission($role, \\App\\Services\\PermissionService::PSYCHOLOGY_EXPORT)
-            || !$permissions->hasPermission($role, \\App\\Services\\PermissionService::PSYCHOLOGY_RESPONSES_VIEW)) {
+        if (!$permissions->hasPermission($role, PermissionService::PSYCHOLOGY_EXPORT)
+            || !$permissions->hasPermission($role, PermissionService::PSYCHOLOGY_RESPONSES_VIEW)) {
             return $this->apiError('FORBIDDEN', 'PDF individual memerlukan izin export dan melihat detail respons Psikologi.', 403);
         }
         $result = (new PsychologyResultService())->printableIndividual((int) $snapshotId, $this->actor());
