@@ -42,6 +42,39 @@ class PsychologyResultController extends BaseController
             ->setBody($result['data']['xlsx']);
     }
 
+
+    public function printSchedule(string $jadwalId)
+    {
+        $this->response->setHeader('Cache-Control', 'no-store, private')
+            ->setHeader('Pragma', 'no-cache')
+            ->setHeader('X-Content-Type-Options', 'nosniff');
+        $result = (new PsychologyResultService())->printableSchedule((int) $jadwalId, $this->actor());
+        if (!($result['ok'] ?? false))
+            return $this->apiError($result['code'], $result['message'], $result['status']);
+        return view('manager/psychology/print', [
+            'report' => $result['data'], 'pageTitle' => $result['data']['title'],
+        ]);
+    }
+
+    public function printIndividual(string $snapshotId)
+    {
+        $this->response->setHeader('Cache-Control', 'no-store, private')
+            ->setHeader('Pragma', 'no-cache')
+            ->setHeader('X-Content-Type-Options', 'nosniff');
+        $permissions = new \\App\\Services\\PermissionService();
+        $role = (string) ($this->actor()['role'] ?? '');
+        if (!$permissions->hasPermission($role, \\App\\Services\\PermissionService::PSYCHOLOGY_EXPORT)
+            || !$permissions->hasPermission($role, \\App\\Services\\PermissionService::PSYCHOLOGY_RESPONSES_VIEW)) {
+            return $this->apiError('FORBIDDEN', 'PDF individual memerlukan izin export dan melihat detail respons Psikologi.', 403);
+        }
+        $result = (new PsychologyResultService())->printableIndividual((int) $snapshotId, $this->actor());
+        if (!($result['ok'] ?? false))
+            return $this->apiError($result['code'], $result['message'], $result['status']);
+        return view('manager/psychology/print', [
+            'report' => $result['data'], 'pageTitle' => $result['data']['title'],
+        ]);
+    }
+
     public function auditHistory(string $jadwalId)
     {
         $this->response->setHeader('Cache-Control', 'no-store, private');
