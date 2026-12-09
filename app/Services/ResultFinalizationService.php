@@ -97,6 +97,11 @@ class ResultFinalizationService
             }
 
             $rootIsPsychology = $jadwal['psych_instrument_id'] !== null;
+            if ($rootIsPsychology && $this->hasInvalidPsychologyOfficialPointers($db, $jadwalId, (int) $jadwal['kegiatan_id'])) {
+                $db->transRollback();
+                return $this->error(409, 'PSYCHOLOGY_POINTER_INTEGRITY',
+                    'Finalisasi dibatalkan: terdapat official result pointer yang tidak konsisten dengan Attempt, snapshot, atau membership peserta. Periksa data hasil terlebih dahulu.');
+            }
             foreach ($attempts as $attempt) {
                 $attemptIsPsychology = $attempt['attempt_psych_instrument_id'] !== null;
                 $samePsychologyVersion = !$rootIsPsychology
@@ -178,6 +183,28 @@ class ResultFinalizationService
             log_message('error', 'Finalisasi hasil gagal: {message}', ['message' => $e->getMessage()]);
             return $this->error(409, 'STATE_CONFLICT', 'Finalisasi hasil belum dapat diselesaikan.');
         }
+    }
+
+    private function hasInvalidPsychologyOfficialPointers($db, int $rootJadwalId, int $kegiatanId): bool
+    {
+        $row = $db->query(
+            "SELECT COUNT(*) AS invalid_count
+             FROM official_result_pointer op
+             LEFT JOIN attempt a ON a.id = op.attempt_id
+             LEFT JOIN peserta_kegiatan pk ON pk.id = op.peserta_kegiatan_id
+             LEFT JOIN result_snapshot rs ON rs.id = op.result_snapshot_id
+             LEFT JOIN jadwal attempt_j ON attempt_j.id = a.jadwal_id
+             WHERE op.root_jadwal_id = ? AND (
+                a.id IS NULL OR a.root_jadwal_id <> op.root_jadwal_id
+                OR a.peserta_kegiatan_id <> op.peserta_kegiatan_id
+                OR pk.id IS NULL OR pk.peserta_id <> a.peserta_id OR pk.kegiatan_id <> ?
+                OR attempt_j.id IS NULL
+                OR (attempt_j.id <> op.root_jadwal_id AND attempt_j.parent_jadwal_id <> op.root_jadwal_id)
+                OR rs.id IS NULL OR rs.attempt_id <> op.attempt_id OR rs.result_type <> 'PSYCHOLOGY'
+             )",
+            [$rootJadwalId, $kegiatanId]
+        )->getRowArray();
+        return (int) ($row['invalid_count'] ?? 0) > 0;
     }
 
     private function state(array $jadwal, bool $repeated): array
