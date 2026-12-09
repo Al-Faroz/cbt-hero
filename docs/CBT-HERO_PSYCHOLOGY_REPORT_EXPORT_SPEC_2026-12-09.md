@@ -121,14 +121,14 @@ Akses PDF individual memerlukan izin export Psikologi dan izin melihat detail re
 ## 9. Acceptance criteria
 
 ### Source / contract
-- [ ] XLSX dan CSV mengambil baris dari official pointer yang sama.
-- [ ] Workbook memiliki sheet Ringkasan dan Dimensi, angka sebagai numeric cell, null/pending kosong.
-- [ ] PDF Jadwal dan PDF individual adalah printable HTML dengan no-store/private.
-- [ ] PDF individual menolak snapshot yang bukan pointer aktif.
-- [ ] Semua output memblokir mismatch versi instrumen.
-- [ ] PDF individual memerlukan dua izin: export + response detail.
-- [ ] Grafik tidak menampilkan null sebagai nol dan tidak membandingkan raw score beda skala.
-- [ ] Identitas dan versi berasal dari snapshot/Jadwal yang tervalidasi.
+- [x] XLSX dan CSV mengambil baris dari official pointer yang sama.
+- [x] Workbook memiliki sheet Ringkasan dan Dimensi, angka sebagai numeric cell, null/pending kosong.
+- [x] PDF Jadwal dan PDF individual adalah printable HTML dengan no-store/private.
+- [x] PDF individual menolak snapshot yang bukan pointer aktif melalui kontrak `PsychologyResultService::detail()`.
+- [x] XLSX/CSV/PDF Jadwal/PDF individual memblokir mismatch versi instrumen.
+- [x] PDF individual memerlukan dua izin: export + response detail.
+- [x] Grafik tidak menampilkan null sebagai nol dan tidak membandingkan raw score beda skala.
+- [x] Identitas dan versi berasal dari snapshot/Jadwal yang tervalidasi.
 - [ ] Tidak ada diagnosis, norma default, atau kategori hasil rekaan.
 
 ### Functional acceptance (belum dijalankan)
@@ -153,3 +153,17 @@ Batch 5P — Psychology Report & Export:
 7. Functional acceptance dijadwalkan setelah implementasi Psikologi selesai; jangan menyatakan PASS sebelum benar-benar dijalankan.
 
 Status spesifikasi: siap menjadi acuan implementasi Batch 5P. Tidak ada klaim runtime PASS.
+
+
+## Catatan implementasi Batch 5P — 9 Desember 2026
+
+Source awal sudah ditambahkan pada PR ini:
+- Endpoint XLSX dengan sheet Ringkasan dan Dimensi; mengambil data dari jalur official pointer yang sama dengan CSV.
+- Sel angka ditulis sebagai numeric cell; null tetap kosong. Hasil scoring selain COMPLETE tidak mengekspor skor provisional internal sebagai angka nol.
+- Batas export 50.000 Attempt; query dibatasi 50.001 untuk mendeteksi kelebihan tanpa silent truncation.
+- Printable PDF Jadwal dan PDF individual berbasis HTML/browser print.
+- PDF individual membutuhkan izin export dan izin melihat respons; service detail tetap memverifikasi official pointer, Attempt FINISHED, result_type, dan versi instrumen.
+- Profil dimensi menggunakan skor normalisasi 0–100 yang tersedia; bila tidak tersedia, grafik tidak mengganti null dengan nol dan tabel menjadi fallback.
+- Export XLSX/PDF dicatat pada audit log.
+
+Status ini hanya mencatat implementasi source. PHP lint, JavaScript syntax check, PHPUnit, ZipArchive/Excel opening, browser print, runtime DB, dan functional permission tests belum dijalankan.
