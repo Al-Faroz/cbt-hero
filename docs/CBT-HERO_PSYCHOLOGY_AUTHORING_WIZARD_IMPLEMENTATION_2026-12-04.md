@@ -341,3 +341,11 @@ PHP lint, PHPUnit, dan uji DB/runtime belum dijalankan.
 - Lookup norma pada scoring runtime tidak lagi mengambil baris pertama jika satu skor cocok dengan lebih dari satu rentang pada versi, dimensi, dan kunci populasi yang sama. Kondisi overlap legacy/korup sekarang menggagalkan snapshot secara eksplisit agar kategori interpretasi tidak dipilih secara ambigu.
 - Rentang yang tidak mencakup skor tetap menghasilkan tidak ada kecocokan; sistem tidak membuat kategori norma otomatis.
 - Pemeriksaan ini adalah hardening source-level. PHP lint, PHPUnit, fixture norma overlap/gap, dan runtime DB belum dijalankan.
+
+
+## Audit lanjutan — keterbacaan riwayat koreksi manual (9 Desember 2026)
+
+- Endpoint riwayat audit Psikologi kini menyertakan before_json dan after_json dari audit log.
+- UI riwayat menampilkan nilai sebelum/sesudah dan alasan koreksi untuk aksi MANUAL_SCORE. Entri audit tetap ditampilkan apabila JSON historis tidak valid.
+- Data audit dan score_adjustment_log tetap append-only; perubahan ini hanya memperjelas pembacaan riwayat, bukan mengubah skor.
+- PHP lint, JS syntax, dan uji endpoint/UI belum dijalankan.
