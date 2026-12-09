@@ -51,6 +51,10 @@ class PsychologyResultService
                 // Internal provisional zero is not a reportable participant score.
                 $row['final_score'] = null;
             }
+            $row['report_status'] = $this->resultStatusLabel(
+                (string) $row['scoring_status'],
+                (bool) $row['is_final']
+            );
             unset($row['attempt_version_id']);
         }
         unset($row);
@@ -220,7 +224,9 @@ class PsychologyResultService
                 $isScoringComplete ? $result['final_score'] : '',
                 $isScoringComplete ? ($payload['total_normalized_score'] ?? '') : '',
                 $this->csvSafe($payload['normalization_status'] ?? 'NOT_CONFIGURED'),
-                $result['scoring_status'], (int) $result['is_final'] === 1 ? 'FINAL' : 'PROVISIONAL',
+                $result['scoring_status'], $this->resultStatusLabel(
+                    (string) $result['scoring_status'], (bool) $result['is_final']
+                ),
                 $this->csvSafe($payload['population_key_snapshot'] ?? ''),
                 $isScoringComplete ? $this->csvSafe($totalNorm['category'] ?? '') : '',
                 $isScoringComplete ? $this->csvSafe($totalNorm['interpretation'] ?? '') : '',
@@ -572,7 +578,7 @@ class PsychologyResultService
                 $item['rombel_snapshot'] ?? '',
                 $item['final_score'] ?? '',
                 $item['scoring_status'] ?? '',
-                !empty($item['is_final']) ? 'FINAL' : 'PROVISIONAL',
+                $item['report_status'] ?? 'UNKNOWN',
             ];
         }
         (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
@@ -661,6 +667,15 @@ class PsychologyResultService
             'limit' => 200,
             'items' => $rows,
         ]];
+    }
+
+    private function resultStatusLabel(string $scoringStatus, bool $isFinal): string
+    {
+        if ($scoringStatus !== 'COMPLETE') {
+            return $scoringStatus !== '' ? $scoringStatus : 'PENDING';
+        }
+
+        return $isFinal ? 'FINAL' : 'PROVISIONAL';
     }
 
     private function descriptiveStatistics(array $values): array
