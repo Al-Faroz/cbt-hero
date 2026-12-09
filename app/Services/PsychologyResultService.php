@@ -88,7 +88,7 @@ class PsychologyResultService
                 $dimensionId = (int) $dimensionRow['psych_dimension_id'];
                 $byDimension[$dimensionId]['code'] = (string) $dimensionRow['code'];
                 $byDimension[$dimensionId]['name'] = (string) $dimensionRow['name'];
-                $byDimension[$dimensionId]['scores'][] = (float) $dimensionRow['raw_score'];
+                $byDimension[$dimensionId]['scores'][] = $dimensionRow['raw_score'];
                 if ($dimensionRow['normalized_score'] !== null) {
                     $byDimension[$dimensionId]['normalized_scores'][] = (float) $dimensionRow['normalized_score'];
                 }
