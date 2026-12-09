@@ -262,11 +262,12 @@
             dimensions.append(dimTitle);
             for (const dimension of data.dimensions || []) {
                 const line = document.createElement('div');
-                line.textContent = dimension.code + ' · ' + dimension.name + ': ' + dimension.raw_score
-                    + ' · normalisasi: ' + (dimension.normalized_score ?? '—')
-                    + (dimension.category ? ' · ' + dimension.category : '');
+                line.textContent = dimension.code + ' · ' + dimension.name + ': '
+                    + (scoringComplete ? (dimension.raw_score ?? '—') : '—')
+                    + ' · normalisasi: ' + (scoringComplete ? (dimension.normalized_score ?? '—') : '—')
+                    + (scoringComplete && dimension.category ? ' · ' + dimension.category : '');
                 dimensions.append(line);
-                if (dimension.interpretation) {
+                if (scoringComplete && dimension.interpretation) {
                     const interpretation = document.createElement('div');
                     interpretation.className = 'small text-secondary mb-2';
                     interpretation.textContent = dimension.interpretation;
