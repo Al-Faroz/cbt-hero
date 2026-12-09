@@ -343,7 +343,7 @@ class PsychologyAnswerService
 
         if ($itemReverse && $mode !== 'SINGLE_CHOICE') return null;
         if ($hasReverse && ($mode !== 'SINGLE_CHOICE' || $itemReverse || $itemType === 'MOST_LEAST')) return null;
-        if ($itemType === 'MOST_LEAST' && $mode !== 'SINGLE_CHOICE') return null;
+        if ($itemType === 'MOST_LEAST' && ($mode !== 'SINGLE_CHOICE' || $itemReverse || $hasReverse)) return null;
 
         $optionTotals = [];
         foreach ($optionIds as $optionId) {
