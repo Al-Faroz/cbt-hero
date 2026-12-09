@@ -88,7 +88,7 @@ final class PsychologyAnswerMatrixGridTest extends CIUnitTestCase
 
     private function validateManualMap(array $meta, array $dimensions): array
     {
-        $service = new App\\Services\\PsychologyScoringService();
+        $service = new App\Services\PsychologyScoringService();
         $method = new ReflectionMethod($service, 'validatedDimensionMap');
         return $method->invoke($service, $meta, $dimensions);
     }
