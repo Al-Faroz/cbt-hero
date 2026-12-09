@@ -253,3 +253,11 @@ Source dan alur transaksi ditinjau statis. Belum ada fixture DOCX dengan gambar 
 Endpoint DELETE job impor kini tersedia untuk job yang belum COMMITTED. Service mengunci versi dan job, menolak pembatalan jika versi sudah terkunci atau job sudah commit, mengumpulkan token media dari payload, lalu menghapus baris staging dan job dalam satu transaksi. Setelah transaksi berhasil, `QuestionMediaService::discardImport()` dipanggil untuk setiap aset unik; layanan tersebut hanya menghapus aset lokal jika tidak ada referensi pada revisi Akademik, revisi Psikologi, staging Akademik, maupun staging Psikologi.
 
 UI preview menyediakan aksi **Batalkan dan hapus job impor** dengan konfirmasi. Job yang sudah COMMITTED tidak menampilkan aksi tersebut. Aset pada baris yang hanya dikecualikan tetap dipertahankan agar baris dapat dipulihkan; pembatalan seluruh job menjadi jalur pembersihan eksplisit. Belum ada purge otomatis berdasarkan umur job.
+
+## Pengujian kontrak normalisasi kode opsi
+
+- Jalur create dan revise menormalkan option_key pada daftar opsi dan score_map menjadi huruf kapital setelah trim whitespace.
+- Tujuannya menyamakan referensi matriks sebelum validasi dan penyimpanan; parser Word yang sudah menghasilkan huruf kapital dan Manual Editor kini memakai bentuk kanonis yang sama.
+- Payload yang bukan array tidak diubah oleh normalizer agar tetap dapat ditolak oleh validasi tipe pada pemanggil.
+- Ditambahkan unit test tests/unit/PsychologyOptionKeyNormalizationTest.php untuk normalisasi opsi dan matriks, preservasi payload invalid, serta penyamaan kode duplikat setelah normalisasi.
+- Unit test belum dijalankan pada lingkungan PHP/PHPUnit. Hasilnya belum boleh dianggap PASS.
