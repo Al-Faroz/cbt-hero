@@ -242,7 +242,7 @@ Parser DOCX kini mengekstrak gambar tertanam melalui relasi internal dokumen Wor
 - Gambar pada opsi belum didukung oleh parser Word; pengguna perlu menempatkan gambar pada field pernyataan atau memakai Manual Editor.
 - Gambar VML/format lama dan gambar di tabel template lama ditolak secara eksplisit.
 - Job staging yang dikecualikan tetap mempertahankan token dan aset agar baris dapat dipulihkan. Belum ada alur purge job staging yang menghapus aset yatim secara otomatis; jangan menghapus token atau aset tanpa pemeriksaan referensi.
-- Preview job saat ini menampilkan ringkasan dan status validasi, belum menampilkan thumbnail gambar per baris.
+- Preview job menampilkan thumbnail gambar pada kolom Media untuk gambar yang tertanam di field pernyataan; gambar yang tidak ada ditandai dengan tanda pisah.
 
 ### Verifikasi integrasi media
 
