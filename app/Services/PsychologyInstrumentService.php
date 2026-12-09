@@ -738,7 +738,8 @@ class PsychologyInstrumentService
         if (($group !== '' && (!preg_match('/^[A-Z0-9][A-Z0-9._-]{0,63}$/D', $group)))
             || $category === '' || mb_strlen($category) > 100 || mb_strlen($interpretation) > 2000
             || !is_int($order) || $order < 0
-            || ($min !== null && !is_numeric($min)) || ($max !== null && !is_numeric($max))
+            || ($min !== null && (!is_numeric($min) || !is_finite((float) $min)))
+            || ($max !== null && (!is_numeric($max) || !is_finite((float) $max)))
             || ($min !== null && $max !== null && (float) $min > (float) $max)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Rentang norma belum valid.');
         }
