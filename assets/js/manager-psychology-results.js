@@ -273,6 +273,46 @@
                 }
             }
             root.append(dimensions);
+            const normalizedDimensions = (data.dimensions || []).filter(dimension =>
+                dimension.normalized_score != null && Number.isFinite(Number(dimension.normalized_score))
+                && Number(dimension.normalized_score) >= 0 && Number(dimension.normalized_score) <= 100
+            );
+            const profile = document.createElement('div');
+            profile.className = 'mb-3';
+            const profileTitle = document.createElement('div');
+            profileTitle.className = 'fw-semibold';
+            profileTitle.textContent = 'Profil Dimensi (Skor Normalisasi 0–100)';
+            profile.append(profileTitle);
+            if (normalizedDimensions.length) {
+                for (const dimension of normalizedDimensions) {
+                    const row = document.createElement('div');
+                    row.className = 'd-flex align-items-center gap-2 small mt-2';
+                    const label = document.createElement('span');
+                    label.className = 'text-truncate';
+                    label.style.width = '34%';
+                    label.textContent = dimension.code + ' · ' + dimension.name;
+                    const track = document.createElement('div');
+                    track.className = 'flex-grow-1 rounded bg-body-secondary overflow-hidden';
+                    track.style.height = '10px';
+                    const bar = document.createElement('div');
+                    bar.className = 'h-100 rounded';
+                    bar.style.width = Number(dimension.normalized_score) + '%';
+                    bar.style.background = '#527a67';
+                    const value = document.createElement('span');
+                    value.className = 'text-end';
+                    value.style.width = '42px';
+                    value.textContent = String(dimension.normalized_score);
+                    track.append(bar);
+                    row.append(label, track, value);
+                    profile.append(row);
+                }
+            } else {
+                const unavailable = document.createElement('div');
+                unavailable.className = 'small text-secondary';
+                unavailable.textContent = 'Profil ternormalisasi belum tersedia. Skor mentah tidak dibandingkan lintas dimensi karena skala maksimum dapat berbeda.';
+                profile.append(unavailable);
+            }
+            root.append(profile);
             const note = document.createElement('div'); note.className = 'small text-secondary mb-3';
             note.textContent = 'Norma: ' + (data.payload?.norm_status || 'belum diterapkan')
                 + ' · kebijakan ' + (data.payload?.norm_policy || 'tidak tersedia')
