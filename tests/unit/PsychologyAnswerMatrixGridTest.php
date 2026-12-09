@@ -70,7 +70,20 @@ final class PsychologyAnswerMatrixGridTest extends CIUnitTestCase
             ['psych_option_id' => 12, 'psych_dimension_id' => 21, 'points' => 1, 'response_role' => 'SELECT'],
             ['psych_option_id' => 12, 'psych_dimension_id' => 22, 'points' => 2, 'response_role' => 'SELECT'],
         ], 'SINGLE_CHOICE', true, 'SINGLE_CHOICE');
-        $this->assertSame(3.0, $maximum);
+        $this->assertSame(2.0, $maximum);
+    }
+
+    public function testMostLeastTheoreticalMaximumDoublesDimensionScaleMaxima(): void
+    {
+        $service = new PsychologyAnswerService();
+        $method = new ReflectionMethod($service, 'matrixTheoreticalMaximum');
+        $maximum = $method->invoke($service, [11, 12], [21, 22], [
+            ['psych_option_id' => 11, 'psych_dimension_id' => 21, 'points' => 3, 'response_role' => 'SELECT'],
+            ['psych_option_id' => 11, 'psych_dimension_id' => 22, 'points' => 1, 'response_role' => 'SELECT'],
+            ['psych_option_id' => 12, 'psych_dimension_id' => 21, 'points' => 1, 'response_role' => 'SELECT'],
+            ['psych_option_id' => 12, 'psych_dimension_id' => 22, 'points' => 2, 'response_role' => 'SELECT'],
+        ], 'SINGLE_CHOICE', false, 'MOST_LEAST');
+        $this->assertSame(10.0, $maximum);
     }
 
 }
