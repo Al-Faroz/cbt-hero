@@ -8,6 +8,7 @@
     const scoringApi = app.dataset.scoringApi;
     let schedule = null;
     let hasVersionMismatch = false;
+    let hasIntegrityMismatch = false;
     const canViewResponses = app.dataset.canViewResponses === '1';
     const canScore = app.dataset.canScore === '1';
     const canExport = app.dataset.canExport === '1';
@@ -74,11 +75,19 @@
                 + ' · normalisasi: ' + format(dimension.normalized_score);
             root.append(line);
         }
-        if (Number(summary.version_mismatch_count || 0) > 0) {
+        const integrityIssues = [
+            ['Versi instrumen', summary.version_mismatch_count],
+            ['Relasi Jadwal', summary.schedule_link_mismatch_count],
+            ['Status Attempt', summary.attempt_status_mismatch_count],
+            ['Membership peserta', summary.membership_mismatch_count],
+            ['Relasi pointer–Attempt–snapshot', summary.pointer_relation_mismatch_count],
+        ].filter(([, count]) => Number(count || 0) > 0);
+        if (integrityIssues.length) {
             const warning = document.createElement('div');
             warning.className = 'text-danger fw-semibold mt-2';
-            warning.textContent = 'PERINGATAN: ' + summary.version_mismatch_count
-                + ' hasil memakai versi instrumen berbeda dari Jadwal utama. Hasil tersebut tidak digabung dalam statistik dan export diblokir.';
+            warning.textContent = 'PERINGATAN INTEGRITAS DATA: ' + integrityIssues
+                .map(([label, count]) => label + ' ' + count).join(' · ')
+                + '. Hasil terkait tidak masuk statistik; export/PDF dan finalisasi diblokir sampai data diperiksa.';
             root.append(warning);
         }
         const note = document.createElement('div');
@@ -92,12 +101,17 @@
         const data = await api(base + '/jadwal/' + id + '/results');
         schedule = data.schedule;
         hasVersionMismatch = Number(data.summary?.version_mismatch_count || 0) > 0;
+        hasIntegrityMismatch = [
+            'version_mismatch_count', 'schedule_link_mismatch_count', 'attempt_status_mismatch_count',
+            'membership_mismatch_count', 'pointer_relation_mismatch_count',
+        ].some(key => Number(data.summary?.[key] || 0) > 0);
         renderSummary(data.summary);
-        if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at) || hasVersionMismatch;
-        if (canExport && $('psychExportResults')) $('psychExportResults').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
-        if (canExport && $('psychExportXlsx')) $('psychExportXlsx').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
-        if (canExport && $('psychPrintResults')) $('psychPrintResults').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
-        if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : (hasVersionMismatch ? 'Versi Instrumen Bermasalah' : 'Finalisasi Hasil');
+        if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at) || hasIntegrityMismatch;
+        if (canExport && $('psychExportResults')) $('psychExportResults').disabled = hasIntegrityMismatch;
+        if (canExport && $('psychExportXlsx')) $('psychExportXlsx').disabled = hasIntegrityMismatch;
+        if (canExport && $('psychPrintResults')) $('psychPrintResults').disabled = hasIntegrityMismatch;
+        if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL'
+            : (hasVersionMismatch ? 'Versi Instrumen Bermasalah' : (hasIntegrityMismatch ? 'Integritas Data Bermasalah' : 'Finalisasi Hasil'));
         const body = $('psychResultRows'); body.replaceChildren();
         for (const item of data.items || []) {
             const tr = document.createElement('tr');
@@ -109,7 +123,9 @@
                 const button = document.createElement('button');
                 button.type = 'button'; button.className = 'btn btn-sm btn-outline-primary';
                 button.textContent = 'Detail';
-                button.disabled = item.version_consistent === false;
+                button.disabled = item.version_consistent === false || item.membership_consistent === false
+                    || item.pointer_relation_consistent === false || item.schedule_link_consistent === false
+                    || item.attempt_status_consistent === false;
                 if (!button.disabled) button.addEventListener('click', () => loadDetail(item.result_snapshot_id));
                 action.append(button);
             } else action.textContent = 'Detail terbatas';
@@ -336,7 +352,7 @@
     };
     if (canExport && $('psychExportResults')) $('psychExportResults').addEventListener('click', async () => {
         const id = Number($('psychResultSchedule').value || 0);
-        if (!id) return;
+        if (!id || hasIntegrityMismatch) return;
         $('psychExportResults').disabled = true;
         try {
             const response = await fetch(base + '/jadwal/' + id + '/export', {
@@ -356,12 +372,12 @@
         } catch (error) {
             feedback(error.message, true);
         } finally {
-            if ($('psychExportResults')) $('psychExportResults').disabled = hasVersionMismatch;
+            if ($('psychExportResults')) $('psychExportResults').disabled = hasIntegrityMismatch;
         }
     });
     if (canExport && $('psychPrintResults')) $('psychPrintResults').addEventListener('click', () => {
         const id = Number($('psychResultSchedule').value || 0);
-        if (!id || hasVersionMismatch) return;
+        if (!id || hasIntegrityMismatch) return;
         window.open(base + '/jadwal/' + id + '/print', '_blank', 'noopener');
     });
     if (canExport && $('psychExportXlsx')) $('psychExportXlsx').addEventListener('click', async () => {
@@ -387,12 +403,12 @@
         } catch (error) {
             feedback(error.message, true);
         } finally {
-            if ($('psychExportXlsx')) $('psychExportXlsx').disabled = hasVersionMismatch;
+            if ($('psychExportXlsx')) $('psychExportXlsx').disabled = hasIntegrityMismatch;
         }
     });
     if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').addEventListener('click', async () => {
         const id = Number($('psychResultSchedule').value || 0);
-        if (!id || !schedule || schedule.results_finalized_at) return;
+        if (!id || !schedule || schedule.results_finalized_at || hasIntegrityMismatch) return;
         if (!window.confirm('Finalisasi hasil Psikologi? Setelah FINAL, koreksi dan perubahan hasil tidak dapat dilakukan.')) return;
         const key = 'psych-result-finalize:' + (window.crypto?.randomUUID?.() || (Date.now() + '-' + Math.random().toString(36).slice(2)));
         $('psychFinalizeResults').disabled = true;
