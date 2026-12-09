@@ -298,6 +298,10 @@ class PsychologyInstrumentService
                 $errors[] = 'Rentang norma #' . (int) $normRow['id'] . ' memiliki batas angka tidak valid.';
                 continue;
             }
+            if (trim((string) ($normRow['norm_group'] ?? '')) === '') {
+                $errors[] = 'Norma #' . (int) $normRow['id']
+                    . ' wajib memiliki kunci populasi eksplisit agar dapat dipakai oleh scoring.';
+            }
             $normGroups[$scopeKey][] = [
                 'id' => (int) $normRow['id'], 'min' => $normMin, 'max' => $normMax,
             ];
@@ -773,7 +777,7 @@ class PsychologyInstrumentService
         $min = $payload['min_score'] ?? null;
         $max = $payload['max_score'] ?? null;
         $order = filter_var($payload['sort_order'] ?? 0, FILTER_VALIDATE_INT);
-        if (($group !== '' && (!preg_match('/^[A-Z0-9][A-Z0-9._-]{0,63}$/D', $group)))
+        if ($group === '' || !preg_match('/^[A-Z0-9][A-Z0-9._-]{0,63}$/D', $group)
             || $category === '' || mb_strlen($category) > 100 || mb_strlen($interpretation) > 2000
             || !is_int($order) || $order < 0
             || ($min !== null && (!is_numeric($min) || !is_finite((float) $min)))
