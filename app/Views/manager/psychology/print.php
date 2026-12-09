@@ -41,28 +41,28 @@
 <?php else: foreach ($report['rows'] as $row): ?><tr><?php foreach ($row as $value): ?><td><?= esc((string) ($value === '' ? '—' : $value)) ?></td><?php endforeach ?></tr><?php endforeach; endif ?>
 </tbody></table></div>
 <?php endif ?>
-<?php else: $result = $report['result'] ?? []; $payload = $report['payload'] ?? []; ?>
+<?php else: $result = $report['result'] ?? []; $payload = $report['payload'] ?? []; $scoresComplete = (string) ($result['scoring_status'] ?? '') === 'COMPLETE'; ?>
 <h1><?= esc($report['title'] ?? 'Laporan Individual Psikologis') ?></h1>
 <p class="meta muted"><?= esc($result['instrument_name'] ?? '') ?> · <?= esc($result['version_label'] ?? '') ?></p>
 <div class="summary">
 <div class="metric"><span class="muted">Nama peserta</span><strong><?= esc($result['nama_snapshot'] ?? '—') ?></strong><span><?= esc($result['nomor_peserta_snapshot'] ?? '') ?></span></div>
 <div class="metric"><span class="muted">Rombel</span><strong><?= esc($result['rombel_snapshot'] ?? '—') ?></strong></div>
 <div class="metric"><span class="muted">Status hasil</span><strong><?= !empty($result['is_final']) ? 'FINAL' : 'PROVISIONAL' ?></strong><span><?= esc($result['scoring_status'] ?? '') ?></span></div>
-<div class="metric"><span class="muted">Skor mentah total</span><strong><?= esc($result['final_score'] ?? '—') ?></strong></div>
-<div class="metric"><span class="muted">Skor normalisasi total</span><strong><?= esc($payload['total_normalized_score'] ?? '—') ?><?= isset($payload['total_normalized_score']) ? ' / 100' : '' ?></strong><span><?= esc($payload['normalization_status'] ?? 'NOT_CONFIGURED') ?></span></div>
+<div class="metric"><span class="muted">Skor mentah total</span><strong><?= esc($scoresComplete ? ($result['final_score'] ?? '—') : '—') ?></strong></div>
+<div class="metric"><span class="muted">Skor normalisasi total</span><strong><?= esc($scoresComplete ? ($payload['total_normalized_score'] ?? '—') : '—') ?><?= $scoresComplete && isset($payload['total_normalized_score']) ? ' / 100' : '' ?></strong><span><?= esc($payload['normalization_status'] ?? 'NOT_CONFIGURED') ?></span></div>
 <div class="metric"><span class="muted">Kunci populasi</span><strong><?= esc($payload['population_key_snapshot'] ?? '—') ?></strong></div>
 </div>
 <?php if (!empty($payload['total_norm'])): ?><h2>Norma total</h2><p><strong><?= esc($payload['total_norm']['category'] ?? '') ?></strong> <?= esc($payload['total_norm']['interpretation'] ?? '') ?></p><?php endif ?>
 <h2>Profil dimensi</h2>
-<?php $plottable = array_values(array_filter(($report['dimensions'] ?? []), static fn($d) => isset($d['normalized_score']) && is_numeric($d['normalized_score']) && (float) $d['normalized_score'] >= 0 && (float) $d['normalized_score'] <= 100)); ?>
+<?php $plottable = $scoresComplete ? array_values(array_filter(($report['dimensions'] ?? []), static fn($d) => isset($d['normalized_score']) && is_numeric($d['normalized_score']) && (float) $d['normalized_score'] >= 0 && (float) $d['normalized_score'] <= 100)) : []; ?>
 <?php if ($plottable): ?><div class="profile"><?php foreach ($plottable as $dimension): ?><div class="profile-row"><span><?= esc(($dimension['code'] ?? '') . ' · ' . ($dimension['name'] ?? '')) ?></span><div class="track"><div class="bar" style="width:<?= (float) $dimension['normalized_score'] ?>%"></div></div><strong><?= esc($dimension['normalized_score']) ?></strong></div><?php endforeach ?></div><?php else: ?><p class="muted">Profil ternormalisasi belum tersedia. Skor mentah tidak digambarkan sebagai profil lintas dimensi karena skala maksimum dapat berbeda.</p><?php endif ?>
 <div class="table-wrap"><table><thead><tr><th>Dimensi</th><th>Skor Mentah</th><th>Normalisasi</th><th>Kategori</th><th>Interpretasi</th></tr></thead><tbody>
-<?php foreach (($report['dimensions'] ?? []) as $dimension): ?><tr><td><?= esc(($dimension['code'] ?? '') . ' · ' . ($dimension['name'] ?? '')) ?></td><td><?= esc($dimension['raw_score'] ?? '—') ?></td><td><?= esc($dimension['normalized_score'] ?? '—') ?></td><td><?= esc($dimension['category'] ?? '—') ?></td><td><?= esc($dimension['interpretation'] ?? '—') ?></td></tr><?php endforeach ?>
+<?php foreach (($report['dimensions'] ?? []) as $dimension): ?><tr><td><?= esc(($dimension['code'] ?? '') . ' · ' . ($dimension['name'] ?? '')) ?></td><td><?= esc($scoresComplete ? ($dimension['raw_score'] ?? '—') : '—') ?></td><td><?= esc($scoresComplete ? ($dimension['normalized_score'] ?? '—') : '—') ?></td><td><?= esc($scoresComplete ? ($dimension['category'] ?? '—') : '—') ?></td><td><?= esc($scoresComplete ? ($dimension['interpretation'] ?? '—') : '—') ?></td></tr><?php endforeach ?>
 </tbody></table></div>
 <h2>Detail respons</h2>
 <div class="table-wrap"><table><thead><tr><th>No.</th><th>Jenis</th><th>Pernyataan</th><th>Respons</th><th>Skor</th><th>Status</th></tr></thead><tbody>
 <?php foreach (($report['items'] ?? []) as $item): $answer = $item['payload'] ?? []; ?>
-<tr><td><?= (int) ($item['sequence_no'] ?? 0) ?></td><td><?= esc($item['item_type'] ?? '') ?></td><td><?= esc(trim(strip_tags((string) ($item['content_html'] ?? '')))) ?></td><td><?= esc(is_array($answer) ? json_encode($answer, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '—') ?></td><td><?= esc($item['raw_score'] ?? '—') ?></td><td><?= esc($item['scoring_state'] ?? '') ?></td></tr>
+<tr><td><?= (int) ($item['sequence_no'] ?? 0) ?></td><td><?= esc($item['item_type'] ?? '') ?></td><td><?= esc(trim(strip_tags((string) ($item['content_html'] ?? '')))) ?></td><td><?= esc(is_array($answer) ? json_encode($answer, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '—') ?></td><td><?= esc(in_array((string) ($item['scoring_state'] ?? ''), ['PENDING', 'PENDING_MANUAL', 'NEEDS_REVIEW'], true) ? '—' : ($item['raw_score'] ?? '—')) ?></td><td><?= esc($item['scoring_state'] ?? '') ?></td></tr>
 <?php endforeach ?>
 </tbody></table></div>
 <?php endif ?>
