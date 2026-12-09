@@ -103,7 +103,7 @@
             const tr = document.createElement('tr');
             tr.append(cell(item.nomor_peserta_snapshot + ' · ' + item.nama_snapshot));
             tr.append(cell(item.final_score));
-            tr.append(cell(!item.version_consistent ? 'VERSI TIDAK COCOK' : (item.is_final ? 'FINAL' : item.scoring_status)));
+            tr.append(cell(!item.version_consistent ? 'VERSI TIDAK COCOK' : (item.report_status || item.scoring_status)));
             const action = document.createElement('td');
             if (canViewResponses) {
                 const button = document.createElement('button');
