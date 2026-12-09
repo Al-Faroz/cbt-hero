@@ -297,7 +297,7 @@ class PsychologyResultService
                 ['name' => 'Ringkasan', 'rows' => $summaryRows],
                 ['name' => 'Dimensi', 'rows' => $dimensionRows],
             ]);
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             log_message('error', 'Export XLSX Psikologi gagal: {message}', ['message' => $e->getMessage()]);
             return $this->error(500, 'EXPORT_FAILED', 'File Excel Psikologi belum dapat dibuat.');
         }
@@ -535,6 +535,57 @@ class PsychologyResultService
             ]);
         return ['ok' => true, 'status' => 200, 'data' => [
             'result' => $header, 'payload' => $payload, 'items' => $items, 'dimensions' => $dimensions,
+        ]];
+    }
+
+
+    public function printableSchedule(int $jadwalId, array $actor): array
+    {
+        $result = $this->index($jadwalId, $actor);
+        if (!($result['ok'] ?? false)) return $result;
+        $data = $result['data'];
+        if ((int) ($data['summary']['version_mismatch_count'] ?? 0) > 0) {
+            return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
+                'PDF dibatalkan karena ditemukan Attempt dengan versi instrumen berbeda dari Jadwal utama.');
+        }
+
+        $rows = [];
+        foreach ($data['items'] ?? [] as $item) {
+            $rows[] = [
+                $item['nomor_peserta_snapshot'] ?? '',
+                $item['nama_snapshot'] ?? '',
+                $item['rombel_snapshot'] ?? '',
+                $item['final_score'] ?? '',
+                $item['scoring_status'] ?? '',
+                !empty($item['is_final']) ? 'FINAL' : 'PROVISIONAL',
+            ];
+        }
+        return ['ok' => true, 'status' => 200, 'data' => [
+            'type' => 'schedule',
+            'title' => 'Laporan Hasil Psikologis',
+            'subtitle' => ($data['schedule']['kegiatan_nama'] ?? '') . ' · '
+                . ($data['schedule']['instrument_name'] ?? '') . ' · '
+                . ($data['schedule']['version_label'] ?? ''),
+            'schedule' => $data['schedule'],
+            'summary' => $data['summary'],
+            'items_restricted' => !empty($data['items_restricted']),
+            'headers' => ['Nomor Peserta', 'Nama', 'Rombel', 'Skor Mentah', 'Status Scoring', 'Status Hasil'],
+            'rows' => $rows,
+        ]];
+    }
+
+    public function printableIndividual(int $snapshotId, array $actor): array
+    {
+        $result = $this->detail($snapshotId, $actor);
+        if (!($result['ok'] ?? false)) return $result;
+        $data = $result['data'];
+        return ['ok' => true, 'status' => 200, 'data' => [
+            'type' => 'individual',
+            'title' => 'Laporan Individual Psikologis',
+            'result' => $data['result'],
+            'payload' => $data['payload'],
+            'dimensions' => $data['dimensions'],
+            'items' => $data['items'],
         ]];
     }
 
