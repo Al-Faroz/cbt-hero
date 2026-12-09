@@ -278,3 +278,17 @@ Perbaikan pada `PsychologyImportService::validate()` kini memeriksa ketiga atura
 
 
 Validator staging juga diberi guard untuk baris invalid tanpa opsi: baris tetap masuk status REVIEW dan theoretical maximum sementara menjadi 0, tanpa memanggil `min([])`. Ini mencegah payload Word yang tidak lengkap mengubah kesalahan validasi menjadi kegagalan proses validasi secara keseluruhan.
+
+
+## Hardening scoring runtime terhadap matriks yang rusak/tidak lengkap
+
+Audit snapshot scoring menemukan bahwa runtime MATRIX sebelumnya masih dapat menjumlahkan baris matriks ganda dan tidak memastikan setiap opsi memiliki satu aturan untuk setiap dimensi versi. Preflight dan Answer Sync sudah memeriksa sebagian kontrak tersebut, tetapi snapshot akhir harus tetap fail-closed karena menjadi sumber hasil resmi.
+
+Perbaikan pada `PsychologyScoringService`:
+- Snapshot scoring meneruskan daftar dimensi versi instrumen ke perhitungan item.
+- MATRIX biasa menolak opsi/dimensi di luar versi, tuple ganda, grid opsi × dimensi yang tidak lengkap, dan konflik antara item-level reverse dengan role REVERSE.
+- MOST_LEAST juga memeriksa seluruh grid opsi × dimensi, menolak tuple ganda dan referensi di luar versi, serta tetap membatasi role pada SELECT/IGNORE.
+- Perhitungan maksimum per dimensi hanya mengakumulasi role SELECT; IGNORE tetap nol kontribusi.
+- Pemeriksaan dilakukan kembali pada saat pembentukan snapshot, bukan hanya mengandalkan preflight atau validasi saat jawaban masuk.
+
+Ini adalah hardening sumber statis. Belum ada pengujian database dengan matriks rusak, PHPUnit, lint, atau uji angka scoring end-to-end.
