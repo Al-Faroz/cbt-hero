@@ -314,6 +314,7 @@ $routes->group(
         $routes->get('psychology/versions/(:num)/imports', $psychImport . 'index/$1', $examFilter);
         $routes->post('psychology/versions/(:num)/imports', $psychImport . 'upload/$1', $examFilter);
         $routes->get('psychology/versions/(:num)/imports/(:num)', $psychImport . 'show/$1/$2', $examFilter);
+        $routes->delete('psychology/versions/(:num)/imports/(:num)', $psychImport . 'discard/$1/$2', $examFilter);
         $routes->post('psychology/versions/(:num)/imports/(:num)/validate', $psychImport . 'validateJob/$1/$2', $examFilter);
         $routes->post('psychology/versions/(:num)/imports/(:num)/items/(:num)/exclude', $psychImport . 'exclude/$1/$2/$3', $examFilter);
         $routes->post('psychology/versions/(:num)/imports/(:num)/items/(:num)/include', $psychImport . 'includeItem/$1/$2/$3', $examFilter);
