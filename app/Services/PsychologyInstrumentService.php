@@ -422,6 +422,7 @@ class PsychologyInstrumentService
         $options = $payload['options'] ?? [];
         $scoreMap = $payload['score_map'] ?? [];
         $dimensionMap = $payload['dimension_map'] ?? [];
+        [$options, $scoreMap] = $this->normalizeOptionKeys($options, $scoreMap);
         if ($sectionId < 1 || !preg_match('/^[A-Za-z0-9._:-]{1,64}$/D', $stableKey)
             || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
             || trim($content) === '' || $sequence < 1 || $maxPoint < 0 || !is_bool($reverse)
@@ -557,6 +558,7 @@ class PsychologyInstrumentService
         $options = $payload['options'] ?? [];
         $scoreMap = $payload['score_map'] ?? [];
         $dimensionMap = $payload['dimension_map'] ?? [];
+        [$options, $scoreMap] = $this->normalizeOptionKeys($options, $scoreMap);
         if ($itemId < 1 || $sectionId < 1 || $sequence < 1 || trim($content) === ''
             || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
             || $maxPoint < 0 || !is_bool($reverse) || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)
@@ -1155,6 +1157,29 @@ class PsychologyInstrumentService
     private function versionForUpdate($db, int $id): ?array
     {
         return $id > 0 ? ($db->query('SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE', [$id])->getRowArray() ?: null) : null;
+    }
+
+    /**
+     * Normalize option identifiers consistently before validating or persisting scoring rows.
+     * Manual authors may type lowercase keys, while Word parsing emits uppercase keys.
+     */
+    private function normalizeOptionKeys(array $options, array $scoreMap): array
+    {
+        foreach ($options as &$option) {
+            if (is_array($option) && isset($option['option_key']) && is_scalar($option['option_key'])) {
+                $option['option_key'] = strtoupper(trim((string) $option['option_key']));
+            }
+        }
+        unset($option);
+
+        foreach ($scoreMap as &$score) {
+            if (is_array($score) && isset($score['option_key']) && is_scalar($score['option_key'])) {
+                $score['option_key'] = strtoupper(trim((string) $score['option_key']));
+            }
+        }
+        unset($score);
+
+        return [$options, $scoreMap];
     }
 
     /**
