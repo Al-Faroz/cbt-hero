@@ -86,3 +86,5 @@ Status: **IMPLEMENTED SOURCE / VERIFICATION PENDING**. Tidak boleh dianggap oper
 - Batas peserta tetap 50.000; batas baris sheet Dimensi merupakan guard tambahan karena satu peserta dapat menghasilkan beberapa baris dimensi.
 
 Verifikasi runtime dan syntax tetap pending; perubahan ini adalah source review/fix, bukan klaim functional PASS.
+
+- Ringkasan jumlah `pending_count` kini hanya menghitung hasil dengan versi instrumen yang konsisten tetapi scoring belum COMPLETE. Hasil mismatch dihitung terpisah sehingga tidak menggandakan angka pending.
