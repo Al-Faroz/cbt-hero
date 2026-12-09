@@ -297,7 +297,7 @@
                     const td = document.createElement('td'); td.textContent = String(value); tr.append(td);
                 });
             const mediaCell = document.createElement('td');
-            const mediaIds = [...new Set([...String(payload.content_html || '').matchAll(/\\[\\[media:([1-9][0-9]{0,18})\\]\\]/g)].map(match => match[1]))];
+            const mediaIds = [...new Set([...String(payload.content_html || '').matchAll(/\[\[media:([1-9][0-9]{0,18})\]\]/g)].map(match => match[1]))];
             if (mediaIds.length) renderMediaPreview(mediaCell, payload.content_html);
             else mediaCell.textContent = '—';
             tr.append(mediaCell);
