@@ -142,3 +142,8 @@ Query daftar dan ekspor sebelumnya menghubungkan pointer ke Attempt melalui root
 
 ### Batas
 Audit ini statis. Belum ada fixture database untuk pointer membership silang, peserta tidak cocok, membership lintas Kegiatan, unique-key collision, atau transaksi konkurensi. Tidak ada klaim operational PASS.
+
+
+## Regression guard tambahan
+- Helper validasi pointer/membership dipusatkan dan diberi unit test untuk mismatch membership ID, peserta, Kegiatan root, serta membership yang tidak ditemukan.
+- PDF Jadwal juga menolak laporan ketika daftar menemukan pointer membership mismatch.
