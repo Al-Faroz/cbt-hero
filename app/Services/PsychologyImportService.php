@@ -749,7 +749,7 @@ class PsychologyImportService
             while ($row !== null && $row->localName !== 'tr') $row = $row->parentNode;
             $table = $row;
             while ($table !== null && $table->localName !== 'tbl') $table = $table->parentNode;
-            if ($cell === null || $row === null || $table === null || $tables->length < 2) {
+            if ($cell === null || $row === null || $table === null) {
                 throw new RuntimeException('Gambar hanya didukung pada kolom Pernyataan / Pertanyaan di template Word blok terbaru.');
             }
             $firstCell = $xp->query('./*[local-name()="tc"][1]', $row)->item(0);
