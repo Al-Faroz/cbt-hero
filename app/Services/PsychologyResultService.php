@@ -105,8 +105,12 @@ class PsychologyResultService
             'result_count' => count($rows),
             'complete_count' => count($completeRows),
             'pending_count' => count($rows) - count($completeRows),
-            'final_count' => count(array_filter($rows, static fn(array $row): bool => !empty($row['version_consistent']) && !empty($row['is_final']))),
-            'provisional_count' => count(array_filter($rows, static fn(array $row): bool => !empty($row['version_consistent']) && empty($row['is_final']))),
+            'final_count' => count(array_filter($rows, static fn(array $row): bool =>
+                !empty($row['version_consistent']) && (string) $row['scoring_status'] === 'COMPLETE' && !empty($row['is_final'])
+            )),
+            'provisional_count' => count(array_filter($rows, static fn(array $row): bool =>
+                !empty($row['version_consistent']) && (string) $row['scoring_status'] === 'COMPLETE' && empty($row['is_final'])
+            )),
             'version_mismatch_count' => $versionMismatchCount,
             'raw_score' => $this->descriptiveStatistics($rawScores),
             'normalized_score' => $this->descriptiveStatistics($normalizedScores),
@@ -570,6 +574,11 @@ class PsychologyResultService
                 !empty($item['is_final']) ? 'FINAL' : 'PROVISIONAL',
             ];
         }
+        (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+            'EXPORT_PSYCHOLOGY_RESULTS_PDF', 'PSYCHOLOGY_RESULT', 'Cetak laporan hasil psikologi Jadwal #' . $jadwalId,
+            (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+            'jadwal', $jadwalId, null, ['result_count' => count($rows)]);
+
         return ['ok' => true, 'status' => 200, 'data' => [
             'type' => 'schedule',
             'title' => 'Laporan Hasil Psikologis',
@@ -589,6 +598,14 @@ class PsychologyResultService
         $result = $this->detail($snapshotId, $actor);
         if (!($result['ok'] ?? false)) return $result;
         $data = $result['data'];
+        (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+            'EXPORT_PSYCHOLOGY_INDIVIDUAL_PDF', 'PSYCHOLOGY_RESULT',
+            'Cetak laporan individual hasil psikologi snapshot #' . $snapshotId,
+            (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+            'result_snapshot', $snapshotId, null, [
+                'attempt_id' => (int) ($data['result']['attempt_id'] ?? 0),
+                'jadwal_id' => (int) ($data['result']['root_jadwal_id'] ?? 0),
+            ]);
         return ['ok' => true, 'status' => 200, 'data' => [
             'type' => 'individual',
             'title' => 'Laporan Individual Psikologis',
