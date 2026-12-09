@@ -1163,8 +1163,10 @@ class PsychologyInstrumentService
      * Normalize option identifiers consistently before validating or persisting scoring rows.
      * Manual authors may type lowercase keys, while Word parsing emits uppercase keys.
      */
-    private function normalizeOptionKeys(array $options, array $scoreMap): array
+    private function normalizeOptionKeys($options, $scoreMap): array
     {
+        if (!is_array($options) || !is_array($scoreMap)) return [$options, $scoreMap];
+
         foreach ($options as &$option) {
             if (is_array($option) && isset($option['option_key']) && is_scalar($option['option_key'])) {
                 $option['option_key'] = strtoupper(trim((string) $option['option_key']));
