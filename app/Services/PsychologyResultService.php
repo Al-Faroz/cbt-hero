@@ -46,6 +46,9 @@ class PsychologyResultService
                 // result in the root schedule's result table.
                 $row['final_score'] = null;
                 $row['scoring_status'] = 'VERSION_MISMATCH';
+            } elseif ((string) $row['scoring_status'] !== 'COMPLETE') {
+                // Internal provisional zero is not a reportable participant score.
+                $row['final_score'] = null;
             }
             unset($row['attempt_version_id']);
         }
