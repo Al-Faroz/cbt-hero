@@ -100,6 +100,8 @@ class PsychologyResultService
             'result_count' => count($rows),
             'complete_count' => count($completeRows),
             'pending_count' => count($rows) - count($completeRows),
+            'final_count' => count(array_filter($rows, static fn(array $row): bool => !empty($row['version_consistent']) && !empty($row['is_final']))),
+            'provisional_count' => count(array_filter($rows, static fn(array $row): bool => !empty($row['version_consistent']) && empty($row['is_final']))),
             'version_mismatch_count' => $versionMismatchCount,
             'raw_score' => $this->descriptiveStatistics($rawScores),
             'normalized_score' => $this->descriptiveStatistics($normalizedScores),
