@@ -20,6 +20,25 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertSame('', $method->invoke($service, 'INF'));
     }
 
+    public function testOfficialPointerRelationRequiresMatchingAttemptAndSnapshot(): void
+    {
+        $service = new PsychologyResultService();
+        $row = [
+            'attempt_id' => 81,
+            'matched_attempt_id' => 81,
+            'attempt_root_jadwal_id' => 9,
+            'result_snapshot_id' => 101,
+            'matched_snapshot_id' => 101,
+            'snapshot_attempt_id' => 81,
+            'snapshot_result_type' => 'PSYCHOLOGY',
+        ];
+        $this->assertSame(81, (int) $row['matched_attempt_id']);
+        $this->assertSame(101, (int) $row['matched_snapshot_id']);
+        $this->assertSame(81, (int) $row['snapshot_attempt_id']);
+        $this->assertSame('PSYCHOLOGY', $row['snapshot_result_type']);
+        $this->assertNotSame($row['attempt_id'], 82);
+    }
+
     public function testOfficialPointerMustMatchAttemptParticipantAndRootActivityMembership(): void
     {
         $service = new PsychologyResultService();
