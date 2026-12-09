@@ -293,7 +293,10 @@ class PsychologyImportService
                                             : 'Matriks harus memiliki aturan untuk setiap kombinasi pilihan dan dimensi.';
                                     }
                                 }
-                                if ($itemType === 'MOST_LEAST') {
+                                if (!$optionTotals) {
+                                    // Keep invalid empty-option rows in REVIEW without evaluating min([]).
+                                    $maximum = 0.0;
+                                } elseif ($itemType === 'MOST_LEAST') {
                                     if ((string) $version['scoring_model'] !== 'MATRIX') {
                                         $errors[] = 'Format Sesuai / Tidak Sesuai hanya didukung pada model penskoran Matriks.';
                                     }
