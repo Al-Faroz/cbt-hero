@@ -90,3 +90,12 @@ Verifikasi runtime dan syntax tetap pending; perubahan ini adalah source review/
 - Ringkasan jumlah `pending_count` kini hanya menghitung hasil dengan versi instrumen yang konsisten tetapi scoring belum COMPLETE. Hasil mismatch dihitung terpisah sehingga tidak menggandakan angka pending.
 
 - Snapshot berstatus `COMPLETE` tetapi `final_score` kosong tidak dihitung sebagai FINAL/PROVISIONAL; dimasukkan ke pending agar ringkasan tidak mengklaim skor lengkap yang tidak tersedia.
+
+### Audit integritas snapshot dan izin export
+
+- Snapshot dengan `scoring_status=COMPLETE` tetapi `final_score` kosong kini diberi status laporan `SCORE_MISSING` pada daftar dan detail; CSV/XLSX tidak mengeluarkan skor/norma/dimensi parsial sebagai hasil lengkap. Kondisi ini masuk hitungan pending, bukan FINAL/PROVISIONAL.
+- Export CSV dan XLSX memuat identitas serta skor per peserta. Karena itu controller kini mensyaratkan dua izin sekaligus: `PSYCHOLOGY_EXPORT` dan `PSYCHOLOGY_RESPONSES_VIEW`. Filter route export tetap menjadi lapisan pertama; controller menegakkan izin detail sebagai lapisan kedua.
+- PDF individual sudah memakai dua izin yang sama. PDF Jadwal tetap dapat menampilkan ringkasan agregat bagi pemegang izin export tanpa izin melihat respons, sementara baris individual disembunyikan.
+- Pemeriksaan source terhadap jalur pointer tetap mensyaratkan pointer cocok pada root jadwal, attempt, dan snapshot; Attempt harus `FINISHED`, hasil `PSYCHOLOGY`, serta versi Attempt harus sama dengan versi Jadwal utama.
+
+Belum dilakukan uji runtime untuk matriks role/permission atau data Susulan; status verifikasi tetap pending.
