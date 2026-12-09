@@ -270,7 +270,6 @@ class PsychologyScoringService
             ->join('psych_option AS o', 'o.id = sm.psych_option_id')
             ->where('sm.psych_item_revision_id', $revisionId)->get()->getResultArray();
         $matrixByOption = [];
-        $optionMaxima = [];
         $seenTuples = [];
         $hasReverseRole = false;
         foreach ($matrix as $entry) {
