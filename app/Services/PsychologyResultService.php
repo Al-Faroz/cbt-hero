@@ -636,6 +636,10 @@ class PsychologyResultService
         $result = $this->index($jadwalId, $actor);
         if (!($result['ok'] ?? false)) return $result;
         $data = $result['data'];
+        if ((int) ($data['summary']['attempt_status_mismatch_count'] ?? 0) > 0) {
+            return $this->error(409, 'PSYCHOLOGY_ATTEMPT_STATUS_MISMATCH',
+                'PDF dibatalkan karena official result pointer menunjuk Attempt yang bukan FINISHED atau sudah digantikan.');
+        }
         if ((int) ($data['summary']['schedule_link_mismatch_count'] ?? 0) > 0) {
             return $this->error(409, 'PSYCHOLOGY_SCHEDULE_LINK_MISMATCH',
                 'PDF dibatalkan karena ditemukan Attempt yang tidak terhubung ke Jadwal utama atau Susulan resminya.');
