@@ -147,3 +147,9 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 ## Regression guard tambahan
 - Helper validasi pointer/membership dipusatkan dan diberi unit test untuk mismatch membership ID, peserta, Kegiatan root, serta membership yang tidak ditemukan.
 - PDF Jadwal juga menolak laporan ketika daftar menemukan pointer membership mismatch.
+
+
+## Audit relasi silang pointer (lanjutan)
+- Query daftar dan export kini memakai LEFT JOIN untuk mempertahankan baris pointer yang Attempt atau snapshot targetnya hilang/tidak cocok; sebelumnya inner join berpotensi menyembunyikan pointer rusak dari laporan.
+- Ditambahkan `pointer_relation_mismatch_count` dan guard untuk memastikan Attempt benar-benar milik Jadwal root yang diminta, snapshot benar-benar milik Attempt yang ditunjuk, serta snapshot bertipe PSYCHOLOGY.
+- CSV/XLSX dan PDF Jadwal diblokir jika relasi pointer–Attempt–snapshot rusak. Detail individual tetap fail-closed (hasil tidak ditemukan atau mismatch), bukan menampilkan data yang salah.
