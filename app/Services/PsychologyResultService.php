@@ -665,7 +665,14 @@ class PsychologyResultService
 
     private function descriptiveStatistics(array $values): array
     {
-        $values = array_values(array_map('floatval', $values));
+        // Missing/non-numeric values are not zero scores. Keep them out of
+        // descriptive statistics rather than coercing NULL to 0.0.
+        $values = array_values(array_map(
+            'floatval',
+            array_filter($values, static fn(mixed $value): bool =>
+                $value !== null && is_numeric($value) && is_finite((float) $value)
+            )
+        ));
         $count = count($values);
         if ($count === 0) return ['count' => 0, 'mean' => null, 'median' => null, 'min' => null, 'max' => null, 'standard_deviation' => null];
         sort($values, SORT_NUMERIC);
