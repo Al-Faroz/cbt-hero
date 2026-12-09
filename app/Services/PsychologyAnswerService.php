@@ -236,7 +236,8 @@ class PsychologyAnswerService
 
     /**
      * Verify that answer ingestion and final snapshot scoring share the same
-     * matrix contract, including the complete option x version-dimension grid.
+     * matrix contract, including the complete option x version-dimension grid
+     * and the exact theoretical maximum.
      */
     private function matrixContractIsScorable($db, array $item): bool
     {
@@ -260,29 +261,19 @@ class PsychologyAnswerService
             ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
         if (!$this->matrixGridIsComplete($optionIds, $dimensionIds, $rows)) return false;
 
-        $hasReverse = false;
-        foreach ($rows as $row) {
-            $role = strtoupper((string) $row['response_role']);
-            $points = (float) $row['points'];
-            if (!in_array($role, ['SELECT', 'IGNORE', 'REVERSE'], true)
-                || !is_numeric($row['points']) || !is_finite($points) || $points < 0) {
-                return false;
-            }
-            if ($role === 'REVERSE') $hasReverse = true;
-        }
-
         $meta = json_decode((string) ($item['metadata_json'] ?? ''), true);
         $itemMeta = is_array($meta) ? $meta : [];
         $responseMode = strtoupper((string) ($itemMeta['response_mode'] ?? ''));
         $itemType = strtoupper((string) ($itemMeta['item_type'] ?? $item['item_type'] ?? ''));
         $itemReverse = (int) ($item['reverse_scoring'] ?? 0) === 1;
+        $theoreticalMaximum = $this->matrixTheoreticalMaximum(
+            $optionIds, $dimensionIds, $rows, $responseMode, $itemReverse, $itemType
+        );
+        $maxPoint = $itemMeta['max_point'] ?? null;
 
-        if ($itemReverse && $responseMode !== 'SINGLE_CHOICE') return false;
-        if ($hasReverse && ($responseMode !== 'SINGLE_CHOICE' || $itemReverse)) return false;
-        if ($itemType === 'MOST_LEAST'
-            && ($responseMode !== 'SINGLE_CHOICE' || $hasReverse || $itemReverse)) return false;
-
-        return true;
+        return $theoreticalMaximum !== null && is_numeric($maxPoint)
+            && is_finite((float) $maxPoint)
+            && abs($theoreticalMaximum - (float) $maxPoint) <= 0.0001;
     }
 
     /**
@@ -315,6 +306,75 @@ class PsychologyAnswerService
         }
 
         return count($seen) === count($expectedOptions) * count($expectedDimensions);
+    }
+
+    /**
+     * Calculate the same theoretical maximum used by instrument authoring.
+     * Returns null when roles or response mode violate the scoring contract.
+     */
+    private function matrixTheoreticalMaximum(
+        array $optionIds,
+        array $dimensionIds,
+        array $rows,
+        string $mode,
+        bool $itemReverse,
+        string $itemType
+    ): ?float {
+        $dimensionMaxima = [];
+        $byOption = [];
+        $hasReverse = false;
+
+        foreach ($rows as $row) {
+            $optionId = (int) ($row['psych_option_id'] ?? 0);
+            $dimensionId = (int) ($row['psych_dimension_id'] ?? 0);
+            $role = strtoupper((string) ($row['response_role'] ?? ''));
+            if (!is_numeric($row['points'] ?? null)) return null;
+            $points = (float) $row['points'];
+            if (!is_finite($points) || $points < 0
+                || !in_array($role, ['SELECT', 'IGNORE', 'REVERSE'], true)) return null;
+            if ($role === 'REVERSE') $hasReverse = true;
+            $byOption[$optionId][$dimensionId] = ['points' => $points, 'role' => $role];
+            if ($role === 'SELECT') {
+                $dimensionMaxima[$dimensionId] = max(
+                    (float) ($dimensionMaxima[$dimensionId] ?? 0), $points
+                );
+            }
+        }
+
+        if ($itemReverse && $mode !== 'SINGLE_CHOICE') return null;
+        if ($hasReverse && ($mode !== 'SINGLE_CHOICE' || $itemReverse || $itemType === 'MOST_LEAST')) return null;
+        if ($itemType === 'MOST_LEAST' && $mode !== 'SINGLE_CHOICE') return null;
+
+        $optionTotals = [];
+        foreach ($optionIds as $optionId) {
+            $total = 0.0;
+            foreach ($dimensionIds as $dimensionId) {
+                $rule = $byOption[(int) $optionId][(int) $dimensionId] ?? null;
+                if ($rule === null) return null;
+                if ($rule['role'] === 'IGNORE') continue;
+                $points = (float) $rule['points'];
+                if ($rule['role'] === 'REVERSE') {
+                    $points = max(0.0, (float) ($dimensionMaxima[(int) $dimensionId] ?? 0) - $points);
+                }
+                $total += $points;
+            }
+            $optionTotals[] = $total;
+        }
+        if (!$optionTotals) return null;
+
+        if ($itemType === 'MOST_LEAST') {
+            return 2 * array_sum($dimensionMaxima);
+        }
+        if ($mode === 'SINGLE_CHOICE') {
+            return $itemReverse
+                ? max(0.0, array_sum($dimensionMaxima) - min($optionTotals))
+                : max($optionTotals);
+        }
+        if ($mode === 'MULTIPLE_CHOICE') {
+            return array_sum(array_map(static fn(float $score): float => max(0.0, $score), $optionTotals));
+        }
+
+        return null;
     }
 
     private function error(string $message): array
