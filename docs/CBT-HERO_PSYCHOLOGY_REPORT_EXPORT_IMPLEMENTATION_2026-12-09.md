@@ -153,3 +153,10 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 - Query daftar dan export kini memakai LEFT JOIN untuk mempertahankan baris pointer yang Attempt atau snapshot targetnya hilang/tidak cocok; sebelumnya inner join berpotensi menyembunyikan pointer rusak dari laporan.
 - Ditambahkan `pointer_relation_mismatch_count` dan guard untuk memastikan Attempt benar-benar milik Jadwal root yang diminta, snapshot benar-benar milik Attempt yang ditunjuk, serta snapshot bertipe PSYCHOLOGY.
 - CSV/XLSX dan PDF Jadwal diblokir jika relasi pointer–Attempt–snapshot rusak. Detail individual tetap fail-closed (hasil tidak ditemukan atau mismatch), bukan menampilkan data yang salah.
+
+
+## Audit relasi silang pointer–Attempt–snapshot
+- Query daftar dan ekspor menggunakan LEFT JOIN agar pointer dengan Attempt/snapshot yang hilang atau tidak cocok tidak hilang diam-diam.
+- `pointer_relation_mismatch_count` memeriksa root Attempt, snapshot target, kepemilikan snapshot oleh Attempt, dan `result_type=PSYCHOLOGY`.
+- CSV/XLSX dan PDF Jadwal diblokir jika relasi pointer–Attempt–snapshot rusak; detail individual tetap fail-closed.
+- Helper relasi dipusatkan dan regression unit test mencakup root berbeda, snapshot hilang, snapshot milik Attempt lain, dan result_type salah. Belum dijalankan.
