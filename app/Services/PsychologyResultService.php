@@ -360,7 +360,7 @@ class PsychologyResultService
 
         $rows = $db->query(
             "SELECT al.id, al.actor_realm, al.actor_id, al.action, al.description, "
-            . "al.entity_type, al.entity_id, al.created_at "
+            . "al.entity_type, al.entity_id, al.before_json, al.after_json, al.created_at "
             . "FROM audit_logs al WHERE "
             . "(al.module = 'PSYCHOLOGY_RESULT' AND ("
             . "(al.entity_type = 'jadwal' AND al.entity_id = ?) OR "
