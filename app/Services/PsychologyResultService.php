@@ -25,11 +25,15 @@ class PsychologyResultService
 
         $rows = $db->table('official_result_pointer AS op')
             ->select('op.result_snapshot_id, op.attempt_id, a.nomor_peserta_snapshot, a.nama_snapshot, '
-                . 'a.rombel_snapshot, a.status AS attempt_status, attempt_j.id AS attempt_schedule_id, '
+                . 'a.rombel_snapshot, a.peserta_id AS attempt_participant_id, '
+                . 'a.peserta_kegiatan_id AS attempt_membership_id, op.peserta_kegiatan_id AS pointer_membership_id, '
+                . 'pk.peserta_id AS membership_participant_id, pk.kegiatan_id AS membership_kegiatan_id, '
+                . 'a.status AS attempt_status, attempt_j.id AS attempt_schedule_id, '
                 . 'attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
                 . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
                 . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at, rs.payload_json')
             ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id')
+            ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
             ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
@@ -40,10 +44,20 @@ class PsychologyResultService
         $versionMismatchCount = 0;
         $scheduleLinkMismatchCount = 0;
         $attemptStatusMismatchCount = 0;
+        $membershipMismatchCount = 0;
         foreach ($rows as &$row) {
             $row['attempt_id'] = (int) $row['attempt_id'];
             $row['result_snapshot_id'] = (int) $row['result_snapshot_id'];
             $row['is_final'] = (bool) $row['is_final'];
+            $row['membership_consistent'] = (int) $row['pointer_membership_id'] === (int) $row['attempt_membership_id']
+                && $row['membership_participant_id'] !== null
+                && (int) $row['membership_participant_id'] === (int) $row['attempt_participant_id']
+                && (int) $row['membership_kegiatan_id'] === (int) $schedule['kegiatan_id'];
+            if (!$row['membership_consistent']) {
+                $membershipMismatchCount++;
+                $row['final_score'] = null;
+                $row['scoring_status'] = 'MEMBERSHIP_MISMATCH';
+            }
             $row['version_consistent'] = (int) $row['attempt_version_id'] === $expectedVersionId;
             $row['attempt_status_consistent'] = (string) $row['attempt_status'] === 'FINISHED';
             if (!$row['attempt_status_consistent']) {
@@ -75,7 +89,9 @@ class PsychologyResultService
                 // Internal provisional zero is not a reportable participant score.
                 $row['final_score'] = null;
             }
-            unset($row['attempt_status'], $row['attempt_schedule_id'], $row['attempt_parent_jadwal_id']);
+            unset($row['attempt_status'], $row['attempt_schedule_id'], $row['attempt_parent_jadwal_id'],
+                $row['attempt_participant_id'], $row['attempt_membership_id'], $row['pointer_membership_id'],
+                $row['membership_participant_id'], $row['membership_kegiatan_id']);
             $row['report_status'] = $this->resultStatusLabel(
                 (string) $row['scoring_status'],
                 (bool) $row['is_final']
@@ -88,7 +104,7 @@ class PsychologyResultService
         // the exact same immutable instrument version. Never mix scores when
         // stale or manually-corrupted schedule data violates that contract.
         $completeRows = array_values(array_filter($rows, static fn(array $row): bool =>
-            $row['version_consistent'] && $row['schedule_link_consistent'] && $row['attempt_status_consistent']
+            $row['membership_consistent'] && $row['version_consistent'] && $row['schedule_link_consistent'] && $row['attempt_status_consistent']
             && (string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] !== null
         ));
         $rawScores = array_map(static fn(array $row): float => (float) $row['final_score'], $completeRows);
@@ -135,22 +151,23 @@ class PsychologyResultService
             'result_count' => count($rows),
             'complete_count' => count($completeRows),
             'pending_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent'])
+                !empty($row['membership_consistent']) && !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent'])
                 && ((string) $row['scoring_status'] !== 'COMPLETE' || $row['final_score'] === null)
             )),
             'final_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent'])
+                !empty($row['membership_consistent']) && !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent'])
                 && (string) $row['scoring_status'] === 'COMPLETE'
                 && $row['final_score'] !== null && !empty($row['is_final'])
             )),
             'provisional_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent'])
+                !empty($row['membership_consistent']) && !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent'])
                 && (string) $row['scoring_status'] === 'COMPLETE'
                 && $row['final_score'] !== null && empty($row['is_final'])
             )),
             'version_mismatch_count' => $versionMismatchCount,
             'schedule_link_mismatch_count' => $scheduleLinkMismatchCount,
             'attempt_status_mismatch_count' => $attemptStatusMismatchCount,
+            'membership_mismatch_count' => $membershipMismatchCount,
             'raw_score' => $this->descriptiveStatistics($rawScores),
             'normalized_score' => $this->descriptiveStatistics($normalizedScores),
             'normalization_status' => array_count_values($normalizationStatuses),
@@ -199,10 +216,14 @@ class PsychologyResultService
             ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
         $results = $db->table('official_result_pointer AS op')
             ->select('op.result_snapshot_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
-                . 'a.status AS attempt_status, attempt_j.id AS attempt_schedule_id, attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
+                . 'a.peserta_id AS attempt_participant_id, a.peserta_kegiatan_id AS attempt_membership_id, '
+                . 'op.peserta_kegiatan_id AS pointer_membership_id, pk.peserta_id AS membership_participant_id, '
+                . 'pk.kegiatan_id AS membership_kegiatan_id, a.status AS attempt_status, '
+                . 'attempt_j.id AS attempt_schedule_id, attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
                 . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
                 . 'rs.final_score, rs.scoring_status, rs.is_final, rs.payload_json')
             ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id')
+            ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
             ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
@@ -216,6 +237,14 @@ class PsychologyResultService
 
         $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
         foreach ($results as $result) {
+            $membershipConsistent = (int) $result['pointer_membership_id'] === (int) $result['attempt_membership_id']
+                && $result['membership_participant_id'] !== null
+                && (int) $result['membership_participant_id'] === (int) $result['attempt_participant_id']
+                && (int) $result['membership_kegiatan_id'] === (int) $schedule['kegiatan_id'];
+            if (!$membershipConsistent) {
+                return $this->error(409, 'PSYCHOLOGY_MEMBERSHIP_MISMATCH',
+                    'Export dibatalkan: official result pointer tidak cocok dengan membership dan identitas peserta pada Jadwal ini.');
+            }
             if ((string) $result['attempt_status'] !== 'FINISHED') {
                 return $this->error(409, 'PSYCHOLOGY_ATTEMPT_STATUS_MISMATCH',
                     'Export dibatalkan: official result pointer menunjuk Attempt yang bukan FINISHED (kemungkinan sudah digantikan).');
@@ -565,14 +594,19 @@ class PsychologyResultService
         $db = Database::connect();
         $header = $db->table('result_snapshot AS rs')
             ->select('rs.*, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
-                . 'a.jadwal_id, a.root_jadwal_id, pi.nama AS instrument_name, v.version_label, '
+                . 'a.jadwal_id, a.root_jadwal_id, a.peserta_id AS attempt_participant_id, '
+                . 'a.peserta_kegiatan_id AS attempt_membership_id, op.peserta_kegiatan_id AS pointer_membership_id, '
+                . 'pk.peserta_id AS membership_participant_id, pk.kegiatan_id AS membership_kegiatan_id, '
+                . 'pi.nama AS instrument_name, v.version_label, '
                 . 'j.id AS attempt_schedule_id, j.parent_jadwal_id AS attempt_parent_jadwal_id, '
-                . 'root_j.id AS root_schedule_id, j.psych_instrument_version_id AS attempt_version_id, '
+                . 'root_j.id AS root_schedule_id, root_j.kegiatan_id AS root_kegiatan_id, '
+                . 'j.psych_instrument_version_id AS attempt_version_id, '
                 . 'root_j.psych_instrument_version_id AS root_version_id')
             ->join('attempt AS a', 'a.id = rs.attempt_id')
             ->join('jadwal AS j', 'j.id = a.jadwal_id')
             ->join('jadwal AS root_j', 'root_j.id = a.root_jadwal_id')
             ->join('official_result_pointer AS op', 'op.root_jadwal_id = a.root_jadwal_id AND op.attempt_id = a.id AND op.result_snapshot_id = rs.id')
+            ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
@@ -581,6 +615,14 @@ class PsychologyResultService
             ->where('a.root_jadwal_id', 'root_j.id', false)
             ->get()->getRowArray();
         if ($header === null) return $this->error(404, 'NOT_FOUND', 'Hasil Psikologi tidak ditemukan.');
+        $membershipConsistent = (int) $header['pointer_membership_id'] === (int) $header['attempt_membership_id']
+            && $header['membership_participant_id'] !== null
+            && (int) $header['membership_participant_id'] === (int) $header['attempt_participant_id']
+            && (int) $header['membership_kegiatan_id'] === (int) $header['root_kegiatan_id'];
+        if (!$membershipConsistent) {
+            return $this->error(409, 'PSYCHOLOGY_MEMBERSHIP_MISMATCH',
+                'Detail hasil tidak dapat ditampilkan karena pointer tidak cocok dengan membership peserta pada Jadwal utama.');
+        }
         if ((int) $header['attempt_schedule_id'] !== (int) $header['root_schedule_id']
             && (int) ($header['attempt_parent_jadwal_id'] ?? 0) !== (int) $header['root_schedule_id']) {
             return $this->error(409, 'PSYCHOLOGY_SCHEDULE_LINK_MISMATCH',
@@ -591,7 +633,9 @@ class PsychologyResultService
                 'Detail hasil tidak dapat ditampilkan karena versi instrumen Attempt berbeda dari Jadwal utama.');
         }
         unset($header['attempt_schedule_id'], $header['attempt_parent_jadwal_id'],
-            $header['root_schedule_id'], $header['attempt_version_id'], $header['root_version_id']);
+            $header['root_schedule_id'], $header['root_kegiatan_id'], $header['attempt_version_id'], $header['root_version_id'],
+            $header['attempt_participant_id'], $header['attempt_membership_id'], $header['pointer_membership_id'],
+            $header['membership_participant_id'], $header['membership_kegiatan_id']);
         if ((string) ($header['scoring_status'] ?? '') === 'COMPLETE'
             && $header['final_score'] === null) {
             $header['scoring_status'] = 'SCORE_MISSING';
