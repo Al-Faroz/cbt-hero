@@ -281,6 +281,44 @@ class PsychologyInstrumentService
             unset($versionItem);
         }
         unset($section);
+        // Validate legacy/imported norm rows again before READY. Gaps are warnings,
+        // because a population norm may intentionally cover only a defined score band.
+        $normRows = $db->table('psych_version_norm')
+            ->where('psych_instrument_version_id', $versionId)
+            ->get()->getResultArray();
+        $normGroups = [];
+        foreach ($normRows as $normRow) {
+            $scopeKey = (string) ($normRow['norm_group'] ?? '') . '|'
+                . (string) ((int) ($normRow['psych_dimension_id'] ?? 0));
+            $normMin = $normRow['min_score'] === null ? -INF : (float) $normRow['min_score'];
+            $normMax = $normRow['max_score'] === null ? INF : (float) $normRow['max_score'];
+            if (!is_finite($normMin) && $normRow['min_score'] !== null
+                || !is_finite($normMax) && $normRow['max_score'] !== null
+                || $normMin > $normMax) {
+                $errors[] = 'Rentang norma #' . (int) $normRow['id'] . ' memiliki batas angka tidak valid.';
+                continue;
+            }
+            $normGroups[$scopeKey][] = [
+                'id' => (int) $normRow['id'], 'min' => $normMin, 'max' => $normMax,
+            ];
+        }
+        foreach ($normGroups as $scopeKey => $ranges) {
+            usort($ranges, static fn(array $left, array $right): int => $left['min'] <=> $right['min']);
+            $previous = null;
+            foreach ($ranges as $range) {
+                if ($previous !== null) {
+                    if ($range['min'] <= $previous['max']) {
+                        $errors[] = 'Rentang norma #' . $range['id'] . ' bertumpang tindih dengan norma #'
+                            . $previous['id'] . ' pada kelompok populasi/dimensi yang sama.';
+                    } elseif (is_finite($previous['max']) && is_finite($range['min'])) {
+                        $warnings[] = 'Ada celah rentang norma antara norma #' . $previous['id']
+                            . ' dan #' . $range['id'] . ' pada kelompok populasi/dimensi yang sama.';
+                    }
+                }
+                $previous = $range;
+            }
+        }
+
         $versionConfig = json_decode((string) ($version['config_json'] ?? ''), true);
         $version['identity'] = is_array($versionConfig['identity'] ?? null) ? $versionConfig['identity'] : [];
         $version['sections'] = $sections;
