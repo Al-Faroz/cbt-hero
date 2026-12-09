@@ -110,13 +110,16 @@ class PsychologyResultService
             'result_count' => count($rows),
             'complete_count' => count($completeRows),
             'pending_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['version_consistent']) && (string) $row['scoring_status'] !== 'COMPLETE'
+                !empty($row['version_consistent'])
+                && ((string) $row['scoring_status'] !== 'COMPLETE' || $row['final_score'] === null)
             )),
             'final_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['version_consistent']) && (string) $row['scoring_status'] === 'COMPLETE' && !empty($row['is_final'])
+                !empty($row['version_consistent']) && (string) $row['scoring_status'] === 'COMPLETE'
+                && $row['final_score'] !== null && !empty($row['is_final'])
             )),
             'provisional_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['version_consistent']) && (string) $row['scoring_status'] === 'COMPLETE' && empty($row['is_final'])
+                !empty($row['version_consistent']) && (string) $row['scoring_status'] === 'COMPLETE'
+                && $row['final_score'] !== null && empty($row['is_final'])
             )),
             'version_mismatch_count' => $versionMismatchCount,
             'raw_score' => $this->descriptiveStatistics($rawScores),
