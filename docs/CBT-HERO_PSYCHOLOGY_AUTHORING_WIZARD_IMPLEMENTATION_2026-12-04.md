@@ -349,3 +349,11 @@ PHP lint, PHPUnit, dan uji DB/runtime belum dijalankan.
 - UI riwayat menampilkan nilai sebelum/sesudah dan alasan koreksi untuk aksi MANUAL_SCORE. Entri audit tetap ditampilkan apabila JSON historis tidak valid.
 - Data audit dan score_adjustment_log tetap append-only; perubahan ini hanya memperjelas pembacaan riwayat, bukan mengubah skor.
 - PHP lint, JS syntax, dan uji endpoint/UI belum dijalankan.
+
+
+## Preflight norma — rentang overlap dan gap (9 Desember 2026)
+
+- Preflight versi DRAFT kini memeriksa ulang seluruh baris norma yang tersimpan, termasuk data lama: batas non-finite/terbalik dan rentang overlap dalam scope kunci populasi + dimensi yang sama menjadi error dan menghalangi publikasi.
+- Celah di antara rentang yang valid dilaporkan sebagai warning, bukan error. Cakupan norma dapat memang parsial; runtime tetap menghasilkan status NO_MATCH/PARTIAL jika skor tidak memiliki kategori norma.
+- Pemeriksaan ini tidak membuat atau mengubah kategori norma, tidak menyimpulkan norma populasi, dan tidak menganggap satu kelompok populasi berlaku untuk kelompok lain.
+- Source-level only; PHP lint, fixture norma, dan uji preflight/runtime DB belum dijalankan.
