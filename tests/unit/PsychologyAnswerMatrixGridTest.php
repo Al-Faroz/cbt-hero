@@ -86,4 +86,47 @@ final class PsychologyAnswerMatrixGridTest extends CIUnitTestCase
         $this->assertSame(10.0, $maximum);
     }
 
+    private function validateManualMap(array $meta, array $dimensions): array
+    {
+        $service = new App\\Services\\PsychologyScoringService();
+        $method = new ReflectionMethod($service, 'validatedDimensionMap');
+        return $method->invoke($service, $meta, $dimensions);
+    }
+
+    public function testManualDimensionMapAcceptsUniqueWeightsTotalingOneHundred(): void
+    {
+        $this->assertSame([21 => 60.0, 22 => 40.0], $this->validateManualMap([
+            'dimension_map' => [
+                ['psych_dimension_id' => 21, 'weight_percent' => 60],
+                ['psych_dimension_id' => 22, 'weight_percent' => 40],
+            ],
+        ], [21, 22]));
+    }
+
+    public function testManualDimensionMapRejectsWeightsNotTotalingOneHundred(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->validateManualMap(['dimension_map' => [
+            ['psych_dimension_id' => 21, 'weight_percent' => 60],
+            ['psych_dimension_id' => 22, 'weight_percent' => 30],
+        ]], [21, 22]);
+    }
+
+    public function testManualDimensionMapRejectsDuplicateDimension(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->validateManualMap(['dimension_map' => [
+            ['psych_dimension_id' => 21, 'weight_percent' => 50],
+            ['psych_dimension_id' => 21, 'weight_percent' => 50],
+        ]], [21]);
+    }
+
+    public function testManualDimensionMapRejectsDimensionOutsideVersion(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->validateManualMap(['dimension_map' => [
+            ['psych_dimension_id' => 99, 'weight_percent' => 100],
+        ]], [21]);
+    }
+
 }
