@@ -235,9 +235,10 @@
                 root.append(printLink);
             }
             const score = document.createElement('div'); score.className = 'fs-5 fw-semibold mb-3';
+            const scoringComplete = data.result.scoring_status === 'COMPLETE';
             const normalizationStatus = data.payload?.normalization_status || 'NOT_CONFIGURED';
-            const normalizedValue = data.payload?.total_normalized_score;
-            score.textContent = 'Skor mentah: ' + (data.result.final_score ?? 'Belum lengkap')
+            const normalizedValue = scoringComplete ? data.payload?.total_normalized_score : null;
+            score.textContent = 'Skor mentah: ' + (scoringComplete ? (data.result.final_score ?? '—') : 'Belum lengkap')
                 + ' · normalisasi: ' + (normalizedValue == null ? '—' : normalizedValue + '/100')
                 + ' · status: ' + normalizationStatus;
             root.append(score);
@@ -323,7 +324,9 @@
             const list = document.createElement('ol'); list.className = 'small ps-3';
             for (const item of data.items || []) {
                 const li = document.createElement('li');
-                li.textContent = item.question_type + ' · skor ' + (item.raw_score ?? 'menunggu penilaian');
+                const itemPending = ['PENDING', 'PENDING_MANUAL', 'NEEDS_REVIEW'].includes(item.scoring_state);
+                li.textContent = item.question_type + ' · skor '
+                    + (itemPending ? 'menunggu penilaian' : (item.raw_score ?? '—'));
                 list.append(li);
             }
             root.append(list);
