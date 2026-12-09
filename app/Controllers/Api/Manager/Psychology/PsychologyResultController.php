@@ -29,6 +29,19 @@ class PsychologyResultController extends BaseController
             ->setBody($result['data']['csv']);
     }
 
+    public function exportXlsx(string $jadwalId)
+    {
+        $this->response->setHeader('Cache-Control', 'no-store, private');
+        $result = (new PsychologyResultService())->exportXlsx((int) $jadwalId, $this->actor());
+        if (!($result['ok'] ?? false))
+            return $this->apiError($result['code'], $result['message'], $result['status']);
+        return $this->response->setStatusCode(200)
+            ->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $result['data']['filename'] . '"')
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setBody($result['data']['xlsx']);
+    }
+
     public function auditHistory(string $jadwalId)
     {
         $this->response->setHeader('Cache-Control', 'no-store, private');
