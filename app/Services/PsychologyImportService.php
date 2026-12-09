@@ -24,6 +24,11 @@ class PsychologyImportService
     private const MAX_FILE = 5 * 1024 * 1024;
     private const MAX_ROWS = 200;
     private const MAX_UNCOMPRESSED = 30 * 1024 * 1024;
+    private const MAX_EMBEDDED_IMAGES = 20;
+    private const MAX_EMBEDDED_BYTES = 10 * 1024 * 1024;
+    private array $importedMediaIds = [];
+    private int $importedMediaBytes = 0;
+    private int $currentActorId = 0;
 
     public function upload(int $versionId, ?UploadedFile $file, array $actor): array
     {
@@ -40,9 +45,13 @@ class PsychologyImportService
             return $this->error(422, 'VALIDATION_FAILED', 'Pilih file Template Word (.docx) yang valid dengan ukuran maksimal 5 MB.');
         }
 
+        $this->importedMediaIds = [];
+        $this->importedMediaBytes = 0;
+        $this->currentActorId = (int) ($actor['user_id'] ?? 0);
         try {
             $rows = $this->parseOffice($file->getTempName(), $extension);
         } catch (Throwable $e) {
+            $this->discardImportedMedia();
             return $this->error(422, 'IMPORT_INVALID', $e->getMessage());
         }
         if (!$rows || count($rows) > self::MAX_ROWS)
@@ -75,6 +84,7 @@ class PsychologyImportService
             return $this->validate($versionId, $jobId, $actor);
         } catch (Throwable $e) {
             $db->transRollback();
+            $this->discardImportedMedia();
             log_message('error', 'Psychology import staging failed: {message}', ['message' => $e->getMessage()]);
             return $this->error(409, 'STATE_CONFLICT', 'Staging impor tidak dapat dibuat.');
         }
@@ -662,15 +672,47 @@ class PsychologyImportService
         $document = $this->xmlDocument($xml);
         $xp = new DOMXPath($document);
 
-        // Do not silently discard embedded pictures. Image import needs a deliberate
-        // media extraction + staging lifecycle; reject until that lifecycle is wired.
-        if ($xp->query('//*[local-name()="drawing" or local-name()="pict" or local-name()="imagedata"]')->length > 0) {
-            throw new RuntimeException('Dokumen berisi gambar tertanam. Impor gambar dari Word belum tersedia; hapus gambar atau gunakan referensi media yang didukung.');
-        }
-
         $tables = $xp->query('//*[local-name()="body"]/*[local-name()="tbl"]');
         if ($tables->length < 1) throw new RuntimeException('Blok butir Word tidak ditemukan.');
         if ($tables->length > self::MAX_ROWS) throw new RuntimeException('Maksimal 200 blok butir per file.');
+
+        // Embedded images are accepted only in the main item statement field.
+        // Images in option/scoring/configuration cells or legacy flat tables remain rejected.
+        foreach ($xp->query('//*[local-name()="drawing" or local-name()="pict" or local-name()="imagedata"]') as $drawing) {
+            $cell = $drawing;
+            while ($cell !== null && $cell->localName !== 'tc') $cell = $cell->parentNode;
+            $row = $cell;
+            while ($row !== null && $row->localName !== 'tr') $row = $row->parentNode;
+            $table = $row;
+            while ($table !== null && $table->localName !== 'tbl') $table = $table->parentNode;
+            if ($cell === null || $row === null || $table === null || $tables->length < 2) {
+                throw new RuntimeException('Gambar hanya didukung pada kolom Pernyataan / Pertanyaan di template Word blok terbaru.');
+            }
+            $firstCell = $xp->query('./*[local-name()="tc"][1]', $row)->item(0);
+            $label = $firstCell?->textContent ?? '';
+            if (mb_strtolower(trim($label), 'UTF-8') !== 'pernyataan / pertanyaan') {
+                throw new RuntimeException('Gambar Word saat ini hanya didukung pada kolom Pernyataan / Pertanyaan, bukan pada pilihan respons atau matriks.');
+            }
+        }
+
+        $relationshipsXml = $zip->getFromName('word/_rels/document.xml.rels');
+        if ($relationshipsXml === false && $xp->query('//*[local-name()="blip"]')->length > 0) {
+            throw new RuntimeException('Relasi gambar Word tidak ditemukan.');
+        }
+        $relationshipMap = [];
+        if ($relationshipsXml !== false) {
+            $relationshipsDoc = $this->xmlDocument($relationshipsXml);
+            $relationshipsXp = new DOMXPath($relationshipsDoc);
+            foreach ($relationshipsXp->query('//*[local-name()="Relationship"]') as $relationship) {
+                $id = $relationship->getAttribute('Id');
+                $target = str_replace('\\', '/', $relationship->getAttribute('Target'));
+                if ($id === '' || $target === '' || str_starts_with($target, '/') || str_contains($target, '..')) continue;
+                if (str_starts_with($target, 'word/')) $entry = $target;
+                elseif (str_starts_with($target, 'media/')) $entry = 'word/' . $target;
+                else continue;
+                $relationshipMap[$id] = $entry;
+            }
+        }
 
         $cellText = static function ($tc) use ($xp): string {
             $paragraphs = [];
@@ -686,7 +728,7 @@ class PsychologyImportService
         };
         // Render only a small, explicit subset of Word formatting. Text is escaped
         // before markup is added; no source HTML or CSS from the DOCX is trusted.
-        $cellHtml = static function ($tc) use ($xp): string {
+        $cellHtml = function ($tc) use ($xp, $zip, $relationshipMap): string {
             $paragraphs = [];
             foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
                 $rtl = $xp->query('./*[local-name()="pPr"]/*[local-name()="bidi"] | .//*[local-name()="rPr"]/*[local-name()="rtl"]', $paragraph)->length > 0;
@@ -698,7 +740,6 @@ class PsychologyImportService
                         elseif ($node->localName === 'tab') $text .= "\t";
                         else $text .= $node->textContent;
                     }
-                    if ($text === '') continue;
                     $html = htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                     $properties = $xp->query('./*[local-name()="rPr"]', $run)->item(0);
                     if ($properties !== null) {
@@ -711,7 +752,22 @@ class PsychologyImportService
                         if ($xp->query('./*[local-name()="vertAlign"][@*[local-name()="val"]="superscript"]', $properties)->length > 0) $html = '<sup>' . $html . '</sup>';
                         elseif ($xp->query('./*[local-name()="vertAlign"][@*[local-name()="val"]="subscript"]', $properties)->length > 0) $html = '<sub>' . $html . '</sub>';
                     }
-                    $parts[] = $html;
+                    if ($html !== '') $parts[] = $html;
+                    foreach ($xp->query('.//*[local-name()="blip"]', $run) as $blip) {
+                        $relationshipId = $blip->getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed');
+                        $entry = $relationshipMap[$relationshipId] ?? null;
+                        if ($entry === null) throw new RuntimeException('Relasi gambar pada pernyataan Word tidak valid.');
+                        $bytes = $zip->getFromName($entry);
+                        if (!is_string($bytes) || $bytes === '') throw new RuntimeException('Data gambar Word tidak dapat dibaca.');
+                        $this->importedMediaBytes += strlen($bytes);
+                        if (count($this->importedMediaIds) >= self::MAX_EMBEDDED_IMAGES
+                            || $this->importedMediaBytes > self::MAX_EMBEDDED_BYTES) {
+                            throw new RuntimeException('Dokumen maksimal memuat 20 gambar dengan total ukuran 10 MB.');
+                        }
+                        $assetId = (new QuestionMediaService())->importImage($bytes, (int) ($this->currentActorId ?? 0));
+                        $this->importedMediaIds[] = $assetId;
+                        $parts[] = '[[media:' . $assetId . ']]';
+                    }
                 }
                 $content = implode('', $parts);
                 if ($content !== '') {
@@ -830,6 +886,14 @@ class PsychologyImportService
         }
         if (!$result) throw new RuntimeException('Tidak ada baris item pada file.');
         return $result;
+    }
+
+    private function discardImportedMedia(): void
+    {
+        $media = new QuestionMediaService();
+        foreach (array_unique($this->importedMediaIds) as $id) $media->discardImport((int) $id);
+        $this->importedMediaIds = [];
+        $this->importedMediaBytes = 0;
     }
 
     private function wordItemType(string $label): ?string
