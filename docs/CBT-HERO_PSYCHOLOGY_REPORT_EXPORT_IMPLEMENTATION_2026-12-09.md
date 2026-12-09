@@ -101,3 +101,14 @@ Verifikasi runtime dan syntax tetap pending; perubahan ini adalah source review/
 Belum dilakukan uji runtime untuk matriks role/permission atau data Susulan; status verifikasi tetap pending.
 
 - Unit test status helper ditambah kasus `SCORE_MISSING` agar status snapshot tanpa skor resmi tidak dapat salah dilabeli sebagai FINAL.
+
+## Audit lanjutan: relasi Jadwal utama dan Susulan
+
+- Query daftar hasil dan CSV/XLSX kini membaca ID Jadwal Attempt beserta `parent_jadwal_id`.
+- Sebuah Attempt hanya dianggap terhubung ke root Jadwal jika Attempt berada langsung pada Jadwal utama atau Jadwal Attempt memiliki `parent_jadwal_id` yang menunjuk tepat ke Jadwal utama tersebut.
+- Attempt dengan relasi jadwal yang tidak cocok tidak ikut statistik COMPLETE/FINAL/PROVISIONAL; skor individualnya dikosongkan dan dihitung terpisah sebagai `schedule_link_mismatch_count`.
+- CSV/XLSX menolak seluruh export jika menemukan relasi Jadwal Attempt yang tidak sah.
+- Detail individual menolak snapshot dengan relasi Jadwal yang tidak sah meskipun official pointer ditemukan.
+- PDF Jadwal ikut diblokir bila ringkasan mendeteksi mismatch relasi Jadwal.
+- Pemeriksaan ini melengkapi validasi versi instrumen; ia tidak menggantikan validasi official pointer, Attempt FINISHED, dan result_type PSYCHOLOGY.
+- Perubahan masih source-level. Fixture DB untuk Attempt pada Jadwal utama, Susulan valid, Susulan salah-parent, dan versi berbeda belum dijalankan.
