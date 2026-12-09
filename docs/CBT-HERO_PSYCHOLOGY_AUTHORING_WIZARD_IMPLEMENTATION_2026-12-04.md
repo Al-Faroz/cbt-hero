@@ -265,3 +265,13 @@ UI preview menyediakan aksi **Batalkan dan hapus job impor** dengan konfirmasi. 
 ## Koreksi parser gambar untuk dokumen satu butir
 
 Audit statis menemukan guard yang tanpa sengaja menolak gambar ketika DOCX hanya berisi satu tabel blok butir. Parser sebelumnya mensyaratkan minimal dua tabel, padahal template sah dengan satu butir hanya memiliki satu tabel blok. Guard tersebut dihapus; validasi lokasi gambar tetap mensyaratkan gambar berada pada sel Pernyataan / Pertanyaan dalam baris/tabel yang benar. Kasus ini sudah diperbaiki pada source, tetapi perlu fixture DOCX satu butir bergambar untuk membuktikan hasilnya di runtime.
+
+
+## Penyelarasan validasi reverse scoring pada staging Word
+
+Audit konsistensi menemukan bahwa validator staging Word belum sepenuhnya mengikuti kontrak create/revise dan preflight untuk pembalikan skor:
+- Sebelumnya staging belum menolak pembalikan tingkat butir pada cara menjawab selain Pilih Satu.
+- Staging belum menolak penggunaan bersamaan antara pembalikan tingkat butir dan role REVERSE pada matriks pilihan.
+- Perhitungan theoretical maximum staging untuk item-level reverse sebelumnya memakai maksimum normal, bukan rumus `sum(dimension maxima) - minimum(option totals)` yang digunakan kontrak create/revise dan preflight.
+
+Perbaikan pada `PsychologyImportService::validate()` kini memeriksa ketiga aturan tersebut. MOST_LEAST tetap tidak boleh memakai item-level reverse maupun role REVERSE. Ini merupakan koreksi validasi sumber; fixture DOCX dengan reverse scoring dan runtime tests masih harus dijalankan sebelum dinyatakan lulus.
