@@ -393,6 +393,9 @@ class PsychologyScoringService
         $revisionId = (int) $row['psych_item_revision_id'];
         $options = $db->table('psych_option')->select('id, option_key')
             ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
+        if (count($options) < 2) {
+            throw new \RuntimeException('MOST_LEAST requires at least two response options.');
+        }
         $valid = array_column($options, 'id', 'option_key');
         foreach ([$most, $least] as $key) {
             if ($key !== null && !isset($valid[$key])) {
