@@ -247,3 +247,9 @@ Parser DOCX kini mengekstrak gambar tertanam melalui relasi internal dokumen Wor
 ### Verifikasi integrasi media
 
 Source dan alur transaksi ditinjau statis. Belum ada fixture DOCX dengan gambar nyata yang dijalankan; belum diverifikasi hasil ekstraksi, MIME, tampilan media, commit/rollback DB, serta pembersihan aset pada server. PHP lint dan runtime acceptance juga belum dijalankan. Statusnya **implementasi sumber tersedia, belum teruji runtime**.
+
+### Pembatalan job staging dan pembersihan aset media
+
+Endpoint DELETE job impor kini tersedia untuk job yang belum COMMITTED. Service mengunci versi dan job, menolak pembatalan jika versi sudah terkunci atau job sudah commit, mengumpulkan token media dari payload, lalu menghapus baris staging dan job dalam satu transaksi. Setelah transaksi berhasil, `QuestionMediaService::discardImport()` dipanggil untuk setiap aset unik; layanan tersebut hanya menghapus aset lokal jika tidak ada referensi pada revisi Akademik, revisi Psikologi, staging Akademik, maupun staging Psikologi.
+
+UI preview menyediakan aksi **Batalkan dan hapus job impor** dengan konfirmasi. Job yang sudah COMMITTED tidak menampilkan aksi tersebut. Aset pada baris yang hanya dikecualikan tetap dipertahankan agar baris dapat dipulihkan; pembatalan seluruh job menjadi jalur pembersihan eksplisit. Belum ada purge otomatis berdasarkan umur job.
