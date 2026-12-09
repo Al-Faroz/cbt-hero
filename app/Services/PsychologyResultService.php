@@ -25,18 +25,19 @@ class PsychologyResultService
 
         $rows = $db->table('official_result_pointer AS op')
             ->select('op.result_snapshot_id, op.attempt_id, a.nomor_peserta_snapshot, a.nama_snapshot, '
-                . 'a.rombel_snapshot, a.peserta_id AS attempt_participant_id, '
-                . 'a.peserta_kegiatan_id AS attempt_membership_id, op.peserta_kegiatan_id AS pointer_membership_id, '
-                . 'pk.peserta_id AS membership_participant_id, pk.kegiatan_id AS membership_kegiatan_id, '
-                . 'a.status AS attempt_status, attempt_j.id AS attempt_schedule_id, '
-                . 'attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
+                . 'a.rombel_snapshot, a.id AS matched_attempt_id, a.root_jadwal_id AS attempt_root_jadwal_id, '
+                . 'a.peserta_id AS attempt_participant_id, a.peserta_kegiatan_id AS attempt_membership_id, '
+                . 'op.peserta_kegiatan_id AS pointer_membership_id, pk.peserta_id AS membership_participant_id, '
+                . 'pk.kegiatan_id AS membership_kegiatan_id, a.status AS attempt_status, '
+                . 'attempt_j.id AS attempt_schedule_id, attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
                 . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
+                . 'rs.id AS matched_snapshot_id, rs.attempt_id AS snapshot_attempt_id, rs.result_type AS snapshot_result_type, '
                 . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at, rs.payload_json')
-            ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id')
+            ->join('attempt AS a', 'a.id = op.attempt_id', 'left')
             ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
-            ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
-            ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
-            ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
+            ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id', 'left')
+            ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id', 'left')
+            ->where('op.root_jadwal_id', $jadwalId)
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
             ->get()->getResultArray();
 
