@@ -16,6 +16,9 @@
 <div class="metric"><span class="muted">Peserta dengan hasil aktif</span><strong><?= (int) ($report['summary']['result_count'] ?? 0) ?></strong></div>
 <div class="metric"><span class="muted">Scoring lengkap</span><strong><?= (int) ($report['summary']['complete_count'] ?? 0) ?></strong></div>
 <div class="metric"><span class="muted">Belum lengkap / pending</span><strong><?= (int) ($report['summary']['pending_count'] ?? 0) ?></strong></div>
+<div class="metric"><span class="muted">Hasil FINAL</span><strong><?= (int) ($report['summary']['final_count'] ?? 0) ?></strong></div>
+<div class="metric"><span class="muted">Hasil PROVISIONAL</span><strong><?= (int) ($report['summary']['provisional_count'] ?? 0) ?></strong></div>
+<div class="metric"><span class="muted">Mismatch versi</span><strong><?= (int) ($report['summary']['version_mismatch_count'] ?? 0) ?></strong></div>
 </div>
 <h2>Statistik skor total</h2>
 <table><thead><tr><th>Jenis Skor</th><th>Jumlah (n)</th><th>Rata-rata</th><th>Median</th><th>Minimum</th><th>Maksimum</th><th>Standar Deviasi</th></tr></thead><tbody>
