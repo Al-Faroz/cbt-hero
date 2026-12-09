@@ -33,7 +33,7 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertStringContainsString('<c r="B2"><v>42.5</v></c>', $xml);
         $this->assertStringContainsString('t="inlineStr"', $xml);
         $safe = new ReflectionMethod($service, 'csvSafe');
-        $this->assertSame("'=HYPERLINK("https://example.invalid")", $safe->invoke($service, '=HYPERLINK("https://example.invalid")'));
+        $this->assertSame("'=HYPERLINK(\"https://example.invalid\")", $safe->invoke($service, '=HYPERLINK("https://example.invalid")'));
         $this->assertStringNotContainsString('<f>', $xml);
         $this->assertStringNotContainsString('r="B3"', $xml);
     }
