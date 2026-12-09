@@ -26,6 +26,7 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $method = new ReflectionMethod($service, 'resultStatusLabel');
 
         $this->assertSame('PENDING_MANUAL', $method->invoke($service, 'PENDING_MANUAL', true));
+        $this->assertSame('SCORE_MISSING', $method->invoke($service, 'SCORE_MISSING', true));
         $this->assertSame('PROVISIONAL', $method->invoke($service, 'COMPLETE', false));
         $this->assertSame('FINAL', $method->invoke($service, 'COMPLETE', true));
     }
