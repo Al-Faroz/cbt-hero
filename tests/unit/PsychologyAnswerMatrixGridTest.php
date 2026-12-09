@@ -1,7 +1,7 @@
 <?php
 
-use App\\Services\\PsychologyAnswerService;
-use CodeIgniter\\Test\\CIUnitTestCase;
+use App\Services\\PsychologyAnswerService;
+use CodeIgniter\Test\\CIUnitTestCase;
 
 /**
  * @internal
