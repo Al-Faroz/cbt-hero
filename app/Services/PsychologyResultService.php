@@ -49,10 +49,7 @@ class PsychologyResultService
             $row['attempt_id'] = (int) $row['attempt_id'];
             $row['result_snapshot_id'] = (int) $row['result_snapshot_id'];
             $row['is_final'] = (bool) $row['is_final'];
-            $row['membership_consistent'] = (int) $row['pointer_membership_id'] === (int) $row['attempt_membership_id']
-                && $row['membership_participant_id'] !== null
-                && (int) $row['membership_participant_id'] === (int) $row['attempt_participant_id']
-                && (int) $row['membership_kegiatan_id'] === (int) $schedule['kegiatan_id'];
+            $row['membership_consistent'] = $this->isPointerMembershipConsistent($row, (int) $schedule['kegiatan_id']);
             if (!$row['membership_consistent']) {
                 $membershipMismatchCount++;
                 $row['final_score'] = null;
@@ -237,10 +234,7 @@ class PsychologyResultService
 
         $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
         foreach ($results as $result) {
-            $membershipConsistent = (int) $result['pointer_membership_id'] === (int) $result['attempt_membership_id']
-                && $result['membership_participant_id'] !== null
-                && (int) $result['membership_participant_id'] === (int) $result['attempt_participant_id']
-                && (int) $result['membership_kegiatan_id'] === (int) $schedule['kegiatan_id'];
+            $membershipConsistent = $this->isPointerMembershipConsistent($result, (int) $schedule['kegiatan_id']);
             if (!$membershipConsistent) {
                 return $this->error(409, 'PSYCHOLOGY_MEMBERSHIP_MISMATCH',
                     'Export dibatalkan: official result pointer tidak cocok dengan membership dan identitas peserta pada Jadwal ini.');
@@ -615,10 +609,7 @@ class PsychologyResultService
             ->where('a.root_jadwal_id', 'root_j.id', false)
             ->get()->getRowArray();
         if ($header === null) return $this->error(404, 'NOT_FOUND', 'Hasil Psikologi tidak ditemukan.');
-        $membershipConsistent = (int) $header['pointer_membership_id'] === (int) $header['attempt_membership_id']
-            && $header['membership_participant_id'] !== null
-            && (int) $header['membership_participant_id'] === (int) $header['attempt_participant_id']
-            && (int) $header['membership_kegiatan_id'] === (int) $header['root_kegiatan_id'];
+        $membershipConsistent = $this->isPointerMembershipConsistent($header, (int) $header['root_kegiatan_id']);
         if (!$membershipConsistent) {
             return $this->error(409, 'PSYCHOLOGY_MEMBERSHIP_MISMATCH',
                 'Detail hasil tidak dapat ditampilkan karena pointer tidak cocok dengan membership peserta pada Jadwal utama.');
@@ -680,6 +671,10 @@ class PsychologyResultService
         $result = $this->index($jadwalId, $actor);
         if (!($result['ok'] ?? false)) return $result;
         $data = $result['data'];
+        if ((int) ($data['summary']['membership_mismatch_count'] ?? 0) > 0) {
+            return $this->error(409, 'PSYCHOLOGY_MEMBERSHIP_MISMATCH',
+                'PDF dibatalkan karena official result pointer tidak cocok dengan membership peserta pada Jadwal utama.');
+        }
         if ((int) ($data['summary']['attempt_status_mismatch_count'] ?? 0) > 0) {
             return $this->error(409, 'PSYCHOLOGY_ATTEMPT_STATUS_MISMATCH',
                 'PDF dibatalkan karena official result pointer menunjuk Attempt yang bukan FINISHED atau sudah digantikan.');
@@ -790,6 +785,14 @@ class PsychologyResultService
             'limit' => 200,
             'items' => $rows,
         ]];
+    }
+
+    private function isPointerMembershipConsistent(array $row, int $expectedKegiatanId): bool
+    {
+        return (int) ($row['pointer_membership_id'] ?? 0) === (int) ($row['attempt_membership_id'] ?? 0)
+            && ($row['membership_participant_id'] ?? null) !== null
+            && (int) $row['membership_participant_id'] === (int) ($row['attempt_participant_id'] ?? 0)
+            && (int) ($row['membership_kegiatan_id'] ?? 0) === $expectedKegiatanId;
     }
 
     private function resultStatusLabel(string $scoringStatus, bool $isFinal): string
