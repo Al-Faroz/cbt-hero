@@ -302,6 +302,32 @@
             if ($('psychExportResults')) $('psychExportResults').disabled = hasVersionMismatch;
         }
     });
+    if (canExport && $('psychExportXlsx')) $('psychExportXlsx').addEventListener('click', async () => {
+        const id = Number($('psychResultSchedule').value || 0);
+        if (!id) return;
+        $('psychExportXlsx').disabled = true;
+        try {
+            const response = await fetch(base + '/jadwal/' + id + '/export/xlsx', {
+                method: 'GET', credentials: 'same-origin',
+                headers: {Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},
+            });
+            if (!response.ok) {
+                const result = await response.json().catch(() => null);
+                throw new Error(result?.error?.message || 'Export Excel gagal.');
+            }
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url; link.download = 'hasil-psikologi-jadwal-' + id + '.xlsx';
+            document.body.append(link); link.click(); link.remove();
+            URL.revokeObjectURL(url);
+            feedback('Export Excel berhasil dibuat.');
+        } catch (error) {
+            feedback(error.message, true);
+        } finally {
+            if ($('psychExportXlsx')) $('psychExportXlsx').disabled = hasVersionMismatch;
+        }
+    });
     if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').addEventListener('click', async () => {
         const id = Number($('psychResultSchedule').value || 0);
         if (!id || !schedule || schedule.results_finalized_at) return;
