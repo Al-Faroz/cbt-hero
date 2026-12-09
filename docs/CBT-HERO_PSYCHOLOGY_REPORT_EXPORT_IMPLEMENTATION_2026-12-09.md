@@ -1,0 +1,57 @@
+# CBT-HERO — Implementasi Awal Batch 5P Psychology Report & Export
+
+Tanggal: 9 Desember 2026  
+Branch: `feat/psychology-report-exports-spec`  
+PR: #15 (Draft)
+
+## Perubahan source
+
+### XLSX
+- `PsychologyResultService::exportXlsx()` membangun workbook dengan dua sheet:
+  - `Ringkasan`: identitas, instrumen/versi, skor total, status normalisasi/scoring/final, populasi, norma total.
+  - `Dimensi`: satu baris per peserta per dimensi, termasuk raw, normalized, kategori, interpretasi.
+- Data memakai jalur CSV official pointer yang sama, bukan query scoring tersendiri.
+- Numeric cells ditulis sebagai numeric OpenXML cells. Null tetap blank.
+- Formula injection ditangani dengan inline string + sanitasi teks CSV yang dipakai sebagai sumber.
+- Batas maksimum 50.000 peserta; query mengambil maksimum 50.001 untuk mendeteksi overflow.
+- XLSX memerlukan ekstensi PHP `zip`; jika tidak tersedia endpoint mengembalikan error konfigurasi server.
+- Audit action XLSX terpisah dari CSV.
+
+### Printable PDF
+- `printableSchedule()` membangun data laporan jadwal dari service hasil yang sama dengan halaman daftar/statistik.
+- `printableIndividual()` memakai `detail()`, sehingga hanya snapshot yang masih ditunjuk official pointer, Attempt FINISHED, dan versi yang konsisten yang dapat dicetak.
+- View `manager/psychology/print.php` menyediakan tombol browser Print / Save as PDF; tidak ada generator PDF server-side.
+- Header no-store/private, pragma no-cache, dan nosniff.
+- PDF jadwal tidak menyertakan baris identitas individu jika actor tidak memiliki permission melihat respons.
+- PDF individual memerlukan kedua permission: export dan melihat respons.
+
+### Grafik profil
+- Detail UI dan PDF individual menggambar bar hanya untuk skor normalisasi numerik dalam rentang 0–100 dan scoring COMPLETE.
+- Null tidak diperlakukan sebagai 0.
+- Bila normalisasi tidak tersedia, tidak ada grafik raw-score lintas dimensi; tabel skor menjadi fallback.
+- Hasil scoring pending tidak menampilkan skor internal sementara sebagai nol pada daftar, export, atau PDF.
+
+### Audit
+- XLSX, PDF jadwal, dan PDF individual dicatat sebagai aktivitas export terpisah.
+- CSV tetap menggunakan audit action yang sudah ada.
+
+## File utama
+- `app/Services/PsychologyResultService.php`
+- `app/Controllers/Api/Manager/Psychology/PsychologyResultController.php`
+- `app/Config/Routes.php`
+- `app/Views/manager/psychology/print.php`
+- `app/Views/manager/psychology/results.php`
+- `assets/js/manager-psychology-results.js`
+- `tests/unit/PsychologyReportExportTest.php`
+
+## Status verifikasi
+
+Belum dijalankan:
+- PHP lint dan JS syntax check.
+- PHPUnit.
+- Membuka XLSX pada Microsoft Excel/LibreOffice.
+- Browser Print / Save as PDF.
+- Runtime MySQL dan fixture official pointer, Susulan, mismatch versi, pending/provisional.
+- Permission tests, formula injection, dan privacy acceptance.
+
+Status: **IMPLEMENTED SOURCE / VERIFICATION PENDING**. Tidak boleh dianggap operational PASS.
