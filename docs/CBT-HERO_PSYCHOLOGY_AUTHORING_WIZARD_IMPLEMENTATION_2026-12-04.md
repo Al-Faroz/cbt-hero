@@ -320,3 +320,16 @@ Perbaikan:
 - Ditambahkan unit test untuk maksimum teoretis MULTIPLE_CHOICE dan SINGLE_CHOICE reverse.
 
 Unit test dan runtime DB belum dijalankan; perubahan ini belum dinyatakan lulus.
+
+
+## Validasi ulang alokasi dimensi untuk scoring MANUAL
+
+Audit snapshot menemukan bahwa distribusi nilai MANUAL memakai `dimension_map`, tetapi runtime belum memeriksa ulang bahwa mapping tidak kosong, tidak memiliki dimensi ganda, seluruh dimensi termasuk versi instrumen, dan total bobot tepat 100%.
+
+Perbaikan:
+- Snapshot kini memvalidasi mapping sebelum mengalokasikan maksimum maupun skor aktual.
+- Mapping kosong, dimensi di luar versi, ID dimensi duplikat, bobot non-numerik/tidak finite, bobot di luar 0–100%, atau total bobot berbeda lebih dari 0,0001 dari 100% akan menggagalkan snapshot secara fail-closed.
+- Distribusi skor dan maksimum memakai hasil mapping yang sama agar penyebut normalisasi per dimensi konsisten.
+- Ditambahkan empat unit test: mapping valid, total bukan 100%, dimensi duplikat, dan dimensi di luar versi.
+
+PHP lint, PHPUnit, dan uji DB/runtime belum dijalankan.
