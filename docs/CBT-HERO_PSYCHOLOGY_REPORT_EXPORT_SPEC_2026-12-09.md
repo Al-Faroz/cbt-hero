@@ -129,7 +129,7 @@ Akses PDF individual memerlukan izin export Psikologi dan izin melihat detail re
 - [x] PDF individual memerlukan dua izin: export + response detail.
 - [x] Grafik tidak menampilkan null sebagai nol dan tidak membandingkan raw score beda skala.
 - [x] Identitas dan versi berasal dari snapshot/Jadwal yang tervalidasi.
-- [ ] Tidak ada diagnosis, norma default, atau kategori hasil rekaan.
+- [x] Tidak ada diagnosis, norma default, atau kategori hasil rekaan.
 
 ### Functional acceptance (belum dijalankan)
 - [ ] Uji fixture campuran Akademik/Psikologi dan pastikan tidak ada kebocoran domain.
