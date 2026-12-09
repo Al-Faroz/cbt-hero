@@ -217,7 +217,11 @@ class PsychologyImportService
                                 && (string) $section['response_mode'] !== 'SINGLE_CHOICE') {
                                 $errors[] = 'Format Butir ' . $itemType . ' harus berada pada Bagian dengan cara menjawab Pilih Satu.';
                             }
-                            if ($itemType === 'MOST_LEAST' && (int) ($payload['reverse_scoring'] ?? 0) === 1) {
+                            $itemReverse = (int) ($payload['reverse_scoring'] ?? 0) === 1;
+                            if ($itemReverse && (string) $section['response_mode'] !== 'SINGLE_CHOICE') {
+                                $errors[] = 'Pembalikan skor butir hanya didukung pada cara menjawab Pilih Satu.';
+                            }
+                            if ($itemType === 'MOST_LEAST' && $itemReverse) {
                                 $errors[] = 'Format Sesuai / Tidak Sesuai tidak menggunakan pembalikan skor tingkat butir.';
                             }
                             if (!$options) $errors[] = 'Bagian Pilihan Respons memerlukan pilihan jawaban.';
@@ -237,6 +241,7 @@ class PsychologyImportService
                             if ((string) $version['scoring_model'] === 'MATRIX') {
                                 if (!$scoreMap || !$dimensions) $errors[] = 'Model MATRIX memerlukan matriks skor dan dimensi.';
                                 $matrixTuples = []; $matrixRules = []; $dimensionScaleMaxima = [];
+                                $hasReverseRole = false;
                                 foreach ($scoreMap as $score) {
                                     $scoreKey = is_array($score) ? mb_strtolower((string) ($score['option_key'] ?? ''), 'UTF-8') : '';
                                     $dimensionId = (int) ($score['dimension_id'] ?? 0);
@@ -256,12 +261,16 @@ class PsychologyImportService
                                     if (isset($matrixTuples[$tuple])) $errors[] = 'Matriks memiliki pasangan opsi/dimensi duplikat.';
                                     $matrixTuples[$tuple] = true;
                                     $matrixRules[$scoreKey][$dimensionId] = ['points' => $points, 'role' => $role];
+                                    if ($role === 'REVERSE') $hasReverseRole = true;
                                     if ($role === 'SELECT') {
                                         $dimensionScaleMaxima[$dimensionId] = max(
                                             (float) ($dimensionScaleMaxima[$dimensionId] ?? 0),
                                             $points
                                         );
                                     }
+                                }
+                                if ($itemReverse && $hasReverseRole) {
+                                    $errors[] = 'Pembalikan skor tingkat butir dan tingkat pilihan tidak boleh digunakan bersamaan.';
                                 }
                                 $optionTotals = [];
                                 foreach (array_keys($optionKeys) as $optionKey) {
@@ -299,6 +308,8 @@ class PsychologyImportService
                                         }
                                     }
                                     $maximum = 2 * array_sum(array_values($dimensionMaxima));
+                                } elseif ($section['response_mode'] === 'SINGLE_CHOICE' && $itemReverse) {
+                                    $maximum = max(0.0, array_sum($dimensionScaleMaxima) - min(array_values($optionTotals)));
                                 } else {
                                     $maximum = $section['response_mode'] === 'SINGLE_CHOICE'
                                         ? max([0.0, ...array_values($optionTotals)])
