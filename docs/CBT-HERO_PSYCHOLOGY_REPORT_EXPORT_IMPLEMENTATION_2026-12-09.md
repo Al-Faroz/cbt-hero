@@ -112,3 +112,13 @@ Belum dilakukan uji runtime untuk matriks role/permission atau data Susulan; sta
 - PDF Jadwal ikut diblokir bila ringkasan mendeteksi mismatch relasi Jadwal.
 - Pemeriksaan ini melengkapi validasi versi instrumen; ia tidak menggantikan validasi official pointer, Attempt FINISHED, dan result_type PSYCHOLOGY.
 - Perubahan masih source-level. Fixture DB untuk Attempt pada Jadwal utama, Susulan valid, Susulan salah-parent, dan versi berbeda belum dijalankan.
+
+## Audit lanjutan: pointer yang masih menunjuk Attempt pengganti lama
+
+- Query daftar hasil dan CSV/XLSX tidak lagi diam-diam membuang pointer hanya karena Attempt yang ditunjuk bukan FINISHED.
+- Status Attempt ikut dibaca dari baris pointer. Pointer yang menunjuk Attempt SUPERSEDED/selain FINISHED ditandai sebagai mismatch status Attempt dan tidak boleh menyumbang skor, statistik COMPLETE, FINAL, atau PROVISIONAL.
+- Ringkasan memisahkan `attempt_status_mismatch_count` dari mismatch versi dan relasi Jadwal.
+- CSV/XLSX ditolak jika pointer resmi menunjuk Attempt yang bukan FINISHED.
+- PDF Jadwal juga diblokir jika ada pointer stale; detail individual sejak awal hanya menerima Attempt FINISHED dan pointer yang tepat.
+- Ini menjaga agar hasil Attempt lama tidak tampil sebagai hasil resmi setelah replacement. Saat pengganti belum memiliki snapshot final, laporan tidak menghidupkan kembali skor lama.
+- Belum diuji dengan fixture DB replacement berantai; status masih source-level.
