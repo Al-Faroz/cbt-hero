@@ -389,6 +389,68 @@ class PsychologyImportService
         return $this->validate($versionId, $jobId, $actor);
     }
 
+    public function discard(int $versionId, int $jobId, array $actor): array
+    {
+        $db = Database::connect();
+        $mediaIds = [];
+        $db->transBegin();
+        try {
+            $version = $db->query(
+                'SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE', [$versionId]
+            )->getRowArray();
+            $job = $db->query(
+                'SELECT * FROM psych_import_jobs WHERE id = ? AND psych_instrument_version_id = ? FOR UPDATE',
+                [$jobId, $versionId]
+            )->getRowArray();
+            if ($version === null || $job === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Versi atau job impor tidak ditemukan.');
+            }
+            if ($job['status'] === 'COMMITTED') {
+                $db->transRollback();
+                return $this->error(409, 'IMPORT_ALREADY_COMMITTED', 'Job yang sudah di-commit tidak dapat dibatalkan.');
+            }
+            if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'VERSION_LOCKED', 'Job impor hanya dapat dibatalkan selama versi masih DRAFT dan belum terkunci.');
+            }
+
+            $rows = $db->table('psych_import_staging_items')
+                ->select('id, payload_json')->where('psych_import_job_id', $jobId)->get()->getResultArray();
+            foreach ($rows as $row) {
+                $payload = json_decode((string) $row['payload_json'], true);
+                if (!is_array($payload)) continue;
+                foreach (['content_html'] as $field) {
+                    if (preg_match_all('/\\[\\[media:([1-9][0-9]{0,18})\\]\\]/', (string) ($payload[$field] ?? ''), $matches)) {
+                        foreach ($matches[1] as $id) $mediaIds[] = (int) $id;
+                    }
+                }
+                foreach (is_array($payload['options'] ?? null) ? $payload['options'] : [] as $option) {
+                    if (is_array($option) && preg_match_all('/\\[\\[media:([1-9][0-9]{0,18})\\]\\]/',
+                        (string) ($option['content_html'] ?? ''), $matches)) {
+                        foreach ($matches[1] as $id) $mediaIds[] = (int) $id;
+                    }
+                }
+            }
+            $db->table('psych_import_staging_items')->where('psych_import_job_id', $jobId)->delete();
+            $db->table('psych_import_jobs')->where('id', $jobId)->delete();
+            if ($db->transStatus() === false || $db->transCommit() === false) {
+                throw new RuntimeException('Pembatalan job impor gagal.');
+            }
+        } catch (Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Psychology import discard failed: {message}', ['message' => $e->getMessage()]);
+            return $this->error(409, 'IMPORT_DISCARD_FAILED', 'Job impor tidak dapat dibatalkan.');
+        }
+
+        foreach (array_unique($mediaIds) as $mediaId) (new QuestionMediaService())->discardImport((int) $mediaId);
+        if ($actor) (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+            'DISCARD_PSYCHOLOGY_IMPORT', 'MASTER_UJIAN', 'Membatalkan job impor Psikologi #' . $jobId,
+            (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+            'psych_import_jobs', $jobId, ['status' => $job['status']], ['discarded' => true]);
+        return ['ok' => true, 'status' => 200, 'data' => ['job_id' => $jobId, 'discarded' => true]];
+    }
+
     public function commit(int $versionId, int $jobId, array $actor): array
     {
         $db = Database::connect();
