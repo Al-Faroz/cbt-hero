@@ -160,3 +160,9 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 - `pointer_relation_mismatch_count` memeriksa root Attempt, snapshot target, kepemilikan snapshot oleh Attempt, dan `result_type=PSYCHOLOGY`.
 - CSV/XLSX dan PDF Jadwal diblokir jika relasi pointer–Attempt–snapshot rusak; detail individual tetap fail-closed.
 - Helper relasi dipusatkan dan regression unit test mencakup root berbeda, snapshot hilang, snapshot milik Attempt lain, dan result_type salah. Belum dijalankan.
+
+
+## Siklus pointer saat replacement (konfirmasi source)
+- `AttemptStartService` mengubah Attempt lama dari FINISHED ke SUPERSEDED dan menghapus `official_result_pointer` untuk root + membership + Attempt lama dalam transaksi START yang sama.
+- Snapshot Attempt pengganti dibuat ketika Attempt pengganti selesai; `ResultSnapshotService` menulis pointer baru dalam transaksi finalisasi Attempt yang sama. Dengan demikian, skor Attempt lama tidak tetap tampil resmi selama replacement aktif.
+- Konsekuensi UI saat ini: peserta tersebut sementara tidak muncul pada daftar hasil berbasis official pointer sampai Attempt pengganti menghasilkan snapshot. Ini bukan kehilangan riwayat—snapshot lama tetap tersimpan—tetapi daftar hasil bukan daftar lengkap seluruh membership selama replacement sedang berjalan. Perlu dipertimbangkan sebagai status operasional terpisah bila Master Dokumen mengharuskan semua peserta selalu terlihat.
