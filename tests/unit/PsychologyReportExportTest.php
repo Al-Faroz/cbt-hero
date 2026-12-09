@@ -20,6 +20,20 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertSame('', $method->invoke($service, 'INF'));
     }
 
+    public function testDescriptiveStatisticsIgnoresMissingValuesInsteadOfCountingThemAsZero(): void
+    {
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'descriptiveStatistics');
+
+        $stats = $method->invoke($service, [null, '', 'not-a-score', '10', 20]);
+
+        $this->assertSame(2, $stats['count']);
+        $this->assertSame(15.0, $stats['mean']);
+        $this->assertSame(15.0, $stats['median']);
+        $this->assertSame(10.0, $stats['min']);
+        $this->assertSame(20.0, $stats['max']);
+    }
+
     public function testWorksheetWritesNumbersAsNumericCellsAndEscapesText(): void
     {
         $service = new PsychologyResultService();
