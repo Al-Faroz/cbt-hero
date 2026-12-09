@@ -55,3 +55,10 @@ Belum dijalankan:
 - Permission tests, formula injection, dan privacy acceptance.
 
 Status: **IMPLEMENTED SOURCE / VERIFICATION PENDING**. Tidak boleh dianggap operational PASS.
+
+
+### Batas data skor maksimum per dimensi
+
+- Snapshot tabel `psych_dimension_result` saat ini menyimpan raw score, normalized score, kategori, interpretasi, dan urutan; belum menyimpan maksimum per dimensi.
+- Karena itu kolom maksimum dimensi belum ditampilkan pada XLSX/PDF. Nilai maksimum tidak direka dari skor peserta atau skala instrumen umum.
+- Jika Master Dokumen nantinya mensyaratkan maksimum per dimensi sebagai keluaran wajib, tambahkan nilai tersebut secara eksplisit ke payload snapshot (atau skema yang disetujui) sebelum dipakai laporan.
