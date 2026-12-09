@@ -109,7 +109,9 @@ class PsychologyResultService
         $summary = [
             'result_count' => count($rows),
             'complete_count' => count($completeRows),
-            'pending_count' => count($rows) - count($completeRows),
+            'pending_count' => count(array_filter($rows, static fn(array $row): bool =>
+                !empty($row['version_consistent']) && (string) $row['scoring_status'] !== 'COMPLETE'
+            )),
             'final_count' => count(array_filter($rows, static fn(array $row): bool =>
                 !empty($row['version_consistent']) && (string) $row['scoring_status'] === 'COMPLETE' && !empty($row['is_final'])
             )),
