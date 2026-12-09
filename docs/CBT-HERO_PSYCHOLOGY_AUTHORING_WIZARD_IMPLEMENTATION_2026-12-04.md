@@ -261,3 +261,7 @@ UI preview menyediakan aksi **Batalkan dan hapus job impor** dengan konfirmasi. 
 - Payload yang bukan array tidak diubah oleh normalizer agar tetap dapat ditolak oleh validasi tipe pada pemanggil.
 - Ditambahkan unit test tests/unit/PsychologyOptionKeyNormalizationTest.php untuk normalisasi opsi dan matriks, preservasi payload invalid, serta penyamaan kode duplikat setelah normalisasi.
 - Unit test belum dijalankan pada lingkungan PHP/PHPUnit. Hasilnya belum boleh dianggap PASS.
+
+## Koreksi parser gambar untuk dokumen satu butir
+
+Audit statis menemukan guard yang tanpa sengaja menolak gambar ketika DOCX hanya berisi satu tabel blok butir. Parser sebelumnya mensyaratkan minimal dua tabel, padahal template sah dengan satu butir hanya memiliki satu tabel blok. Guard tersebut dihapus; validasi lokasi gambar tetap mensyaratkan gambar berada pada sel Pernyataan / Pertanyaan dalam baris/tabel yang benar. Kasus ini sudah diperbaiki pada source, tetapi perlu fixture DOCX satu butir bergambar untuk membuktikan hasilnya di runtime.
