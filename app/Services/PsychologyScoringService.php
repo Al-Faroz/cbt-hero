@@ -374,6 +374,9 @@ class PsychologyScoringService
         $db, array $row, ?array $answer, float $maxPoint, array $expectedDimensionIds
     ): array
     {
+        if ((int) ($row['reverse_scoring'] ?? 0) === 1) {
+            throw new \\RuntimeException('MOST_LEAST does not support item-level reverse scoring.');
+        }
         if ($answer !== null && array_diff(array_keys($answer), ['most', 'least']) !== []) {
             throw new \RuntimeException('Malformed MOST_LEAST payload on Psychology item #' . (int) $row['item_id']);
         }
