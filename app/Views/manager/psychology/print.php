@@ -41,14 +41,14 @@
 <?php else: foreach ($report['rows'] as $row): ?><tr><?php foreach ($row as $value): ?><td><?= esc((string) ($value === '' ? '—' : $value)) ?></td><?php endforeach ?></tr><?php endforeach; endif ?>
 </tbody></table></div>
 <?php endif ?>
-<?php else: $result = $report['result'] ?? []; $payload = $report['payload'] ?? []; $scoresComplete = (string) ($result['scoring_status'] ?? '') === 'COMPLETE'; ?>
+<?php else: $result = $report['result'] ?? []; $payload = $report['payload'] ?? []; $scoresComplete = (string) ($result['scoring_status'] ?? '') === 'COMPLETE'; $resultStatus = $scoresComplete ? (!empty($result['is_final']) ? 'FINAL' : 'PROVISIONAL') : ((string) ($result['scoring_status'] ?? '') ?: 'PENDING'); ?>
 <h1><?= esc($report['title'] ?? 'Laporan Individual Psikologis') ?></h1>
 <p class="meta muted"><?= esc($result['instrument_name'] ?? '') ?> · <?= esc($result['version_label'] ?? '') ?></p>
 <p class="meta muted">Snapshot: <?= esc($result['created_at'] ?? '—') ?> · Finalisasi: <?= esc($result['finalized_at'] ?? '—') ?></p>
 <div class="summary">
 <div class="metric"><span class="muted">Nama peserta</span><strong><?= esc($result['nama_snapshot'] ?? '—') ?></strong><span><?= esc($result['nomor_peserta_snapshot'] ?? '') ?></span></div>
 <div class="metric"><span class="muted">Rombel</span><strong><?= esc($result['rombel_snapshot'] ?? '—') ?></strong></div>
-<div class="metric"><span class="muted">Status hasil</span><strong><?= !empty($result['is_final']) ? 'FINAL' : 'PROVISIONAL' ?></strong><span><?= esc($result['scoring_status'] ?? '') ?></span></div>
+<div class="metric"><span class="muted">Status hasil</span><strong><?= esc($resultStatus) ?></strong><span><?= esc($result['scoring_status'] ?? '') ?></span></div>
 <div class="metric"><span class="muted">Skor mentah total</span><strong><?= esc($scoresComplete ? ($result['final_score'] ?? '—') : '—') ?></strong></div>
 <div class="metric"><span class="muted">Skor normalisasi total</span><strong><?= esc($scoresComplete ? ($payload['total_normalized_score'] ?? '—') : '—') ?><?= $scoresComplete && isset($payload['total_normalized_score']) ? ' / 100' : '' ?></strong><span><?= esc($payload['normalization_status'] ?? 'NOT_CONFIGURED') ?></span></div>
 <div class="metric"><span class="muted">Kunci populasi</span><strong><?= esc($payload['population_key_snapshot'] ?? '—') ?></strong></div>
@@ -63,7 +63,7 @@
 <h2>Detail respons</h2>
 <div class="table-wrap"><table><thead><tr><th>No.</th><th>Jenis</th><th>Pernyataan</th><th>Respons</th><th>Skor</th><th>Status</th></tr></thead><tbody>
 <?php foreach (($report['items'] ?? []) as $item): $answer = $item['payload'] ?? []; ?>
-<tr><td><?= (int) ($item['sequence_no'] ?? 0) ?></td><td><?= esc($item['item_type'] ?? '') ?></td><td><?= esc(trim(strip_tags((string) ($item['content_html'] ?? '')))) ?></td><td><?= esc(is_array($answer) ? json_encode($answer, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '—') ?></td><td><?= esc(in_array((string) ($item['scoring_state'] ?? ''), ['PENDING', 'PENDING_MANUAL', 'NEEDS_REVIEW'], true) ? '—' : ($item['raw_score'] ?? '—')) ?></td><td><?= esc($item['scoring_state'] ?? '') ?></td></tr>
+<tr><td><?= (int) ($item['sequence_no'] ?? 0) ?></td><td><?= esc($item['item_type'] ?? '') ?></td><td><?= esc(trim(strip_tags((string) ($item['content_html'] ?? '')))) ?></td><td><?= esc(is_array($answer) ? json_encode($answer, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : '—') ?></td><td><?= esc(!$scoresComplete || in_array((string) ($item['scoring_state'] ?? ''), ['PENDING', 'PENDING_MANUAL', 'NEEDS_REVIEW'], true) ? '—' : ($item['raw_score'] ?? '—')) ?></td><td><?= esc($item['scoring_state'] ?? '') ?></td></tr>
 <?php endforeach ?>
 </tbody></table></div>
 <?php endif ?>
