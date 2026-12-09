@@ -275,3 +275,6 @@ Audit konsistensi menemukan bahwa validator staging Word belum sepenuhnya mengik
 - Perhitungan theoretical maximum staging untuk item-level reverse sebelumnya memakai maksimum normal, bukan rumus `sum(dimension maxima) - minimum(option totals)` yang digunakan kontrak create/revise dan preflight.
 
 Perbaikan pada `PsychologyImportService::validate()` kini memeriksa ketiga aturan tersebut. MOST_LEAST tetap tidak boleh memakai item-level reverse maupun role REVERSE. Ini merupakan koreksi validasi sumber; fixture DOCX dengan reverse scoring dan runtime tests masih harus dijalankan sebelum dinyatakan lulus.
+
+
+Validator staging juga diberi guard untuk baris invalid tanpa opsi: baris tetap masuk status REVIEW dan theoretical maximum sementara menjadi 0, tanpa memanggil `min([])`. Ini mencegah payload Word yang tidak lengkap mengubah kesalahan validasi menjadi kegagalan proses validasi secara keseluruhan.
