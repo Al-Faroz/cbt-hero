@@ -122,3 +122,23 @@ Belum dilakukan uji runtime untuk matriks role/permission atau data Susulan; sta
 - PDF Jadwal juga diblokir jika ada pointer stale; detail individual sejak awal hanya menerima Attempt FINISHED dan pointer yang tepat.
 - Ini menjaga agar hasil Attempt lama tidak tampil sebagai hasil resmi setelah replacement. Saat pengganti belum memiliki snapshot final, laporan tidak menghidupkan kembali skor lama.
 - Belum diuji dengan fixture DB replacement berantai; status masih source-level.
+
+
+## Audit kardinalitas pointer dan konsistensi membership (9 Desember 2026)
+
+### Kontrak skema yang diverifikasi
+- `official_result_pointer` memiliki unique key `uq_official_result (root_jadwal_id, peserta_kegiatan_id)`, sehingga secara skema hanya ada satu baris pointer untuk satu membership peserta pada satu Jadwal root.
+- `peserta_kegiatan` memiliki unique key `uq_pk_kegiatan_peserta (kegiatan_id, peserta_id)`, sehingga satu peserta hanya mempunyai satu membership pada satu Kegiatan.
+- Pointer menyimpan FK terpisah ke root Jadwal, membership, Attempt, dan snapshot; skema belum memiliki composite FK yang memaksa keempat relasi itu cocok satu sama lain.
+
+### Temuan source
+Query daftar dan ekspor sebelumnya menghubungkan pointer ke Attempt melalui root dan attempt ID, tetapi tidak membuktikan bahwa `op.peserta_kegiatan_id` sama dengan `attempt.peserta_kegiatan_id`, bahwa membership tersebut milik `attempt.peserta_id`, dan bahwa membership berada pada Kegiatan root. Dengan demikian, pointer yang korup atau tertukar dapat mengaitkan hasil seorang peserta ke membership peserta lain. Unique key saja tidak mencegah ketidakcocokan lintas kolom tersebut.
+
+### Perbaikan source pada PR ini
+- Daftar hasil menghitung `membership_mismatch_count`; hasil mismatch tidak masuk statistik COMPLETE/FINAL/PROVISIONAL, agregat skor, atau detail individual yang ditampilkan.
+- CSV/XLSX ditolak dengan `PSYCHOLOGY_MEMBERSHIP_MISMATCH` jika pointer, Attempt, identitas peserta, dan Kegiatan membership tidak cocok.
+- Detail individual menolak mismatch yang sama; PDF individual mengikuti guard detail.
+- Validasi memakai membership ID pointer, membership ID Attempt, `peserta_id`, dan `kegiatan_id` terhadap Kegiatan Jadwal root.
+
+### Batas
+Audit ini statis. Belum ada fixture database untuk pointer membership silang, peserta tidak cocok, membership lintas Kegiatan, unique-key collision, atau transaksi konkurensi. Tidak ada klaim operational PASS.
