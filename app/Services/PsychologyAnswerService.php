@@ -265,6 +265,7 @@ class PsychologyAnswerService
         $itemMeta = is_array($meta) ? $meta : [];
         $responseMode = strtoupper((string) ($itemMeta['response_mode'] ?? ''));
         $itemType = strtoupper((string) ($itemMeta['item_type'] ?? $item['item_type'] ?? ''));
+        if ($itemType === 'MOST_LEAST' && count($optionIds) < 2) return false;
         $itemReverse = (int) ($item['reverse_scoring'] ?? 0) === 1;
         $theoreticalMaximum = $this->matrixTheoreticalMaximum(
             $optionIds, $dimensionIds, $rows, $responseMode, $itemReverse, $itemType
