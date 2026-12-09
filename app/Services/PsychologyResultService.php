@@ -392,7 +392,7 @@ class PsychologyResultService
                 '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                 . $sheetRelations . '</Relationships>');
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             $zip->close();
             @unlink($path);
             throw $e;
