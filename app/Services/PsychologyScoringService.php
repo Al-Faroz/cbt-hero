@@ -480,7 +480,7 @@ class PsychologyScoringService
     {
         $rows = $meta['dimension_map'] ?? null;
         if (!is_array($rows) || $rows === []) {
-            throw new \\RuntimeException('MANUAL scoring requires a non-empty dimension allocation map.');
+            throw new \RuntimeException('MANUAL scoring requires a non-empty dimension allocation map.');
         }
 
         $expected = array_fill_keys(array_map('intval', $expectedDimensionIds), true);
@@ -488,24 +488,24 @@ class PsychologyScoringService
         $total = 0.0;
         foreach ($rows as $row) {
             if (!is_array($row)) {
-                throw new \\RuntimeException('Invalid item dimension allocation map.');
+                throw new \RuntimeException('Invalid item dimension allocation map.');
             }
             $id = (int) ($row['psych_dimension_id'] ?? 0);
             $weightValue = $row['weight_percent'] ?? null;
             if (!isset($expected[$id]) || array_key_exists($id, $result)
                 || !is_numeric($weightValue) || !is_finite((float) $weightValue)) {
-                throw new \\RuntimeException('Invalid or duplicate item dimension allocation.');
+                throw new \RuntimeException('Invalid or duplicate item dimension allocation.');
             }
             $weight = (float) $weightValue;
             if ($weight < 0 || $weight > 100) {
-                throw new \\RuntimeException('Item dimension allocation weight is outside 0–100%.');
+                throw new \RuntimeException('Item dimension allocation weight is outside 0–100%.');
             }
             $result[$id] = $weight;
             $total += $weight;
         }
 
         if (abs($total - 100.0) > 0.0001) {
-            throw new \\RuntimeException('MANUAL dimension allocation weights must total exactly 100%.');
+            throw new \RuntimeException('MANUAL dimension allocation weights must total exactly 100%.');
         }
 
         return $result;
@@ -539,7 +539,7 @@ class PsychologyScoringService
         $query->groupStart()->where('max_score', null)->orWhere('max_score >=', $rawScore)->groupEnd();
         $matches = $query->orderBy('sort_order', 'ASC')->get()->getResultArray();
         if (count($matches) > 1) {
-            throw new \\RuntimeException(
+            throw new \RuntimeException(
                 'Overlapping Psychology norms detected for version #' . $versionId
                 . ', dimension ' . ($dimensionId === null ? 'TOTAL' : $dimensionId)
                 . ', population ' . $populationKey . '.'
