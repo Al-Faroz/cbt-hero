@@ -306,3 +306,16 @@ Perbaikan:
 - Ditambahkan unit test terarah untuk grid lengkap, sel hilang, tuple ganda, dan referensi di luar grid.
 
 Perubahan ini menyelaraskan gerbang Answer Sync dengan validasi fail-closed pada snapshot. Unit test, PHP lint, dan uji DB/runtime tetap harus dijalankan sebelum dinyatakan lulus.
+
+
+## Validasi ulang Max Point pada Answer Sync dan snapshot
+
+Audit lanjutan menemukan bahwa grid lengkap saja belum cukup: sumber authoring mensyaratkan Max Point sama dengan maksimum teoretis matriks, tetapi Answer Sync dan snapshot sebelumnya hanya membatasi skor aktual agar tidak melebihi Max Point. Data matriks yang berubah/rusak dapat tetap lolos apabila skor peserta kebetulan masih di bawah batas yang salah.
+
+Perbaikan:
+- Answer Sync menghitung ulang maksimum teoretis dari seluruh opsi × dimensi dan membandingkannya dengan `metadata_json.max_point` menggunakan toleransi 0,0001.
+- Rumus mengikuti kontrak authoring: SINGLE_CHOICE normal mengambil skor opsi maksimum; SINGLE_CHOICE item-level reverse memakai jumlah maksimum dimensi dikurangi skor opsi minimum; MULTIPLE_CHOICE menjumlahkan skor maksimum setiap opsi; MOST_LEAST memakai dua kali jumlah maksimum tiap dimensi.
+- Snapshot scoring mengulangi pemeriksaan yang sama secara independen, termasuk MOST_LEAST, sehingga snapshot tetap menjadi gerbang terakhir bila data berubah setelah Answer Sync.
+- Ditambahkan unit test untuk maksimum teoretis MULTIPLE_CHOICE dan SINGLE_CHOICE reverse.
+
+Unit test dan runtime DB belum dijalankan; perubahan ini belum dinyatakan lulus.
