@@ -88,3 +88,5 @@ Status: **IMPLEMENTED SOURCE / VERIFICATION PENDING**. Tidak boleh dianggap oper
 Verifikasi runtime dan syntax tetap pending; perubahan ini adalah source review/fix, bukan klaim functional PASS.
 
 - Ringkasan jumlah `pending_count` kini hanya menghitung hasil dengan versi instrumen yang konsisten tetapi scoring belum COMPLETE. Hasil mismatch dihitung terpisah sehingga tidak menggandakan angka pending.
+
+- Snapshot berstatus `COMPLETE` tetapi `final_score` kosong tidak dihitung sebagai FINAL/PROVISIONAL; dimasukkan ke pending agar ringkasan tidak mengklaim skor lengkap yang tidak tersedia.
