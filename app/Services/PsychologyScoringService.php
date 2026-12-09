@@ -123,7 +123,7 @@ class PsychologyScoringService
                 }
             } else {
                 [$itemRaw, $itemDimensions, $itemDimensionMaxima] = $this->scoreMatrixItem(
-                    $db, $row, $answer, $mode, $maxPoint
+                    $db, $row, $answer, $mode, $maxPoint, array_keys($dimensionScores)
                 );
                 $raw = $itemRaw;
                 foreach ($itemDimensions as $dimensionId => $score) {
@@ -237,10 +237,12 @@ class PsychologyScoringService
         ];
     }
 
-    private function scoreMatrixItem($db, array $row, ?array $answer, string $mode, float $maxPoint): array
+    private function scoreMatrixItem(
+        $db, array $row, ?array $answer, string $mode, float $maxPoint, array $expectedDimensionIds
+    ): array
     {
         if (strtoupper((string) ($row['item_type'] ?? '')) === 'MOST_LEAST') {
-            return $this->scoreMostLeastSnapshot($db, $row, $answer, $maxPoint);
+            return $this->scoreMostLeastSnapshot($db, $row, $answer, $maxPoint, $expectedDimensionIds);
         }
         $revisionId = (int) $row['psych_item_revision_id'];
         $optionRows = $db->table('psych_option')->select('id, option_key')
@@ -269,29 +271,40 @@ class PsychologyScoringService
             ->where('sm.psych_item_revision_id', $revisionId)->get()->getResultArray();
         $matrixByOption = [];
         $optionMaxima = [];
+        $seenTuples = [];
+        $hasReverseRole = false;
         foreach ($matrix as $entry) {
             $key = (string) $entry['option_key'];
             $dimensionId = (int) $entry['psych_dimension_id'];
             $role = strtoupper((string) $entry['response_role']);
             $points = (float) $entry['points'];
-            if (!isset($optionByKey[$key]) || !in_array($role, ['SELECT', 'REVERSE', 'IGNORE'], true)
+            if (!isset($optionByKey[$key]) || !in_array($dimensionId, $expectedDimensionIds, true)
+                || !in_array($role, ['SELECT', 'REVERSE', 'IGNORE'], true)
                 || !is_finite($points) || $points < 0) {
                 throw new \RuntimeException('Invalid scoring matrix row on Psychology item #' . (int) $row['item_id']);
             }
-            $matrixByOption[$key][] = ['dimension_id' => $dimensionId, 'points' => $points, 'role' => $role];
-            if ($role === 'SELECT') {
-                $optionMaxima[$key][$dimensionId] = ($optionMaxima[$key][$dimensionId] ?? 0.0) + $points;
-            }
+            $tuple = $key . ':' . $dimensionId;
+            if (isset($seenTuples[$tuple])) throw new \RuntimeException('Duplicate scoring matrix tuple.');
+            $seenTuples[$tuple] = true;
+            if ($role === 'REVERSE') $hasReverseRole = true;
+            $matrixByOption[$key][$dimensionId] = ['dimension_id' => $dimensionId, 'points' => $points, 'role' => $role];
+        }
+        if ($hasReverseRole && ($mode !== 'SINGLE_CHOICE' || (int) ($row['reverse_scoring'] ?? 0) === 1)) {
+            throw new \RuntimeException('Invalid combined or unsupported reverse scoring.');
         }
         foreach ($optionByKey as $key => $_) {
-            if (!isset($matrixByOption[$key])) {
-                throw new \RuntimeException('Selected/available option has no scoring matrix row on Psychology item #' . (int) $row['item_id']);
+            foreach ($expectedDimensionIds as $dimensionId) {
+                if (!isset($matrixByOption[$key][$dimensionId])) {
+                    throw new \RuntimeException('Scoring matrix option/dimension grid is incomplete.');
+                }
             }
         }
 
         $dimensionMaxima = [];
-        foreach ($optionMaxima as $key => $byDimension) {
-            foreach ($byDimension as $dimensionId => $points) {
+        foreach ($matrixByOption as $key => $byDimension) {
+            foreach ($byDimension as $dimensionId => $entry) {
+                if ($entry['role'] !== 'SELECT') continue;
+                $points = (float) $entry['points'];
                 if ($mode === 'SINGLE_CHOICE') {
                     $dimensionMaxima[$dimensionId] = max((float) ($dimensionMaxima[$dimensionId] ?? 0), $points);
                 } else {
@@ -331,7 +344,9 @@ class PsychologyScoringService
         return [$raw, $dimensionScores, $dimensionMaxima];
     }
 
-    private function scoreMostLeastSnapshot($db, array $row, ?array $answer, float $maxPoint): array
+    private function scoreMostLeastSnapshot(
+        $db, array $row, ?array $answer, float $maxPoint, array $expectedDimensionIds
+    ): array
     {
         if ($answer !== null && array_diff(array_keys($answer), ['most', 'least']) !== []) {
             throw new \RuntimeException('Malformed MOST_LEAST payload on Psychology item #' . (int) $row['item_id']);
@@ -359,22 +374,30 @@ class PsychologyScoringService
             ->select('o.option_key, sm.psych_dimension_id, sm.points, sm.response_role')
             ->join('psych_option AS o', 'o.id = sm.psych_option_id')
             ->where('sm.psych_item_revision_id', $revisionId)->get()->getResultArray();
-        $matrix = []; $maxima = [];
+        $matrix = []; $maxima = []; $seenTuples = [];
         foreach ($rows as $entry) {
             $key = (string) $entry['option_key'];
             $dimensionId = (int) $entry['psych_dimension_id'];
             $role = strtoupper((string) $entry['response_role']);
             $points = (float) $entry['points'];
-            if (!in_array($role, ['SELECT', 'IGNORE'], true) || !is_finite($points) || $points < 0) {
+            if (!isset($valid[$key]) || !in_array($dimensionId, $expectedDimensionIds, true)
+                || !in_array($role, ['SELECT', 'IGNORE'], true) || !is_finite($points) || $points < 0) {
                 throw new \RuntimeException('Invalid MOST_LEAST scoring matrix.');
             }
+            $tuple = $key . ':' . $dimensionId;
+            if (isset($seenTuples[$tuple])) throw new \RuntimeException('Duplicate MOST_LEAST matrix tuple.');
+            $seenTuples[$tuple] = true;
             $matrix[$key][$dimensionId] = ['points' => $points, 'role' => $role];
             if ($role === 'SELECT') $maxima[$dimensionId] = max((float) ($maxima[$dimensionId] ?? 0), $points);
         }
         foreach ($options as $option) {
-            if (!isset($matrix[(string) $option['option_key']])) {
-                throw new \RuntimeException('MOST_LEAST matrix does not cover every option.');
+            $key = (string) $option['option_key'];
+            foreach ($expectedDimensionIds as $dimensionId) {
+                if (!isset($matrix[$key][$dimensionId])) throw new \RuntimeException('MOST_LEAST option/dimension grid is incomplete.');
             }
+        }
+        foreach ($expectedDimensionIds as $dimensionId) {
+            if (!array_key_exists($dimensionId, $maxima)) $maxima[$dimensionId] = 0.0;
         }
         $dimensionScores = [];
         if ($most !== null && $least !== null) foreach ($maxima as $dimensionId => $maximum) {
