@@ -1,0 +1,70 @@
+<?php
+
+use App\Services\PsychologyResultService;
+use CodeIgniter\Test\CIUnitTestCase;
+
+/**
+ * @internal
+ */
+final class PsychologyReportExportTest extends CIUnitTestCase
+{
+    public function testNumericOrBlankKeepsNullAndNumericTypesDistinct(): void
+    {
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'numericOrBlank');
+
+        $this->assertSame('', $method->invoke($service, null));
+        $this->assertSame('', $method->invoke($service, ''));
+        $this->assertSame(12, $method->invoke($service, '12'));
+        $this->assertSame(12.5, $method->invoke($service, '12.5'));
+        $this->assertSame('', $method->invoke($service, 'INF'));
+    }
+
+    public function testWorksheetWritesNumbersAsNumericCellsAndEscapesText(): void
+    {
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'psychologyWorksheetXml');
+        $xml = $method->invoke($service, [
+            ['Nama', 'Skor', 'Catatan'],
+            ['Siswa', 42.5, '=HYPERLINK("https://example.invalid")'],
+            ['Kosong', '', null],
+        ]);
+
+        $this->assertStringContainsString('<c r="B2"><v>42.5</v></c>', $xml);
+        $this->assertStringContainsString('t="inlineStr"', $xml);
+        $this->assertStringNotContainsString('<f>', $xml);
+        $this->assertStringNotContainsString('r="B3"', $xml);
+    }
+
+    public function testWorkbookContainsSeparateSummaryAndDimensionSheets(): void
+    {
+        if (!class_exists(ZipArchive::class)) {
+            $this->markTestSkipped('PHP zip extension is not installed.');
+        }
+
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'buildPsychologyWorkbook');
+        $bytes = $method->invoke($service, [
+            ['name' => 'Ringkasan', 'rows' => [['Nama', 'Skor'], ['Siswa', 80]]],
+            ['name' => 'Dimensi', 'rows' => [['Nama', 'Dimensi'], ['Siswa', 'Minat']]],
+        ]);
+
+        $path = tempnam(sys_get_temp_dir(), 'psych_xlsx_test_');
+        $this->assertNotFalse($path);
+        file_put_contents($path, $bytes);
+        $zip = new ZipArchive();
+        try {
+            $this->assertSame(true, $zip->open($path));
+            $workbook = $zip->getFromName('xl/workbook.xml');
+            $summary = $zip->getFromName('xl/worksheets/sheet1.xml');
+            $dimensions = $zip->getFromName('xl/worksheets/sheet2.xml');
+            $this->assertStringContainsString('Ringkasan', (string) $workbook);
+            $this->assertStringContainsString('Dimensi', (string) $workbook);
+            $this->assertStringContainsString('<v>80</v>', (string) $summary);
+            $this->assertStringContainsString('Minat', (string) $dimensions);
+        } finally {
+            $zip->close();
+            @unlink($path);
+        }
+    }
+}
