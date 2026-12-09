@@ -50,6 +50,13 @@ PR: #15 (Draft)
 - Ditambahkan unit test terarah untuk memastikan nilai hilang tidak memengaruhi jumlah, rata-rata, median, minimum, dan maksimum.
 - Pengujian tersebut baru ditambahkan ke source dan belum dijalankan.
 
+### Konsistensi label status FINAL
+
+- Label `FINAL` hanya ditampilkan jika `scoring_status = COMPLETE` dan snapshot ditandai final.
+- Snapshot yang belum lengkap tetap menampilkan status scoring sebenarnya, sekalipun flag final pada data lama/inkonsisten bernilai true.
+- Satu helper service dipakai oleh daftar hasil, CSV, dan PDF; UI menggunakan label status hasil dari service.
+- Ditambahkan unit test untuk kombinasi pending, complete provisional, dan complete final. Belum dijalankan.
+
 ## Status verifikasi
 
 Belum dijalankan:
