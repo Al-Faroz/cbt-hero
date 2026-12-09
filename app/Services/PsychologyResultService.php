@@ -94,6 +94,20 @@ class PsychologyResultService
                 // Internal provisional zero is not a reportable participant score.
                 $row['final_score'] = null;
             }
+            // Preserve the most relevant integrity failure as the visible row status.
+            if (!$row['pointer_relation_consistent']) {
+                $row['scoring_status'] = 'POINTER_RELATION_MISMATCH';
+            } elseif (!$row['membership_consistent']) {
+                $row['scoring_status'] = 'MEMBERSHIP_MISMATCH';
+            } elseif (!$row['attempt_status_consistent']) {
+                $row['scoring_status'] = 'ATTEMPT_NOT_FINISHED';
+            } elseif (!$row['schedule_link_consistent']) {
+                $row['scoring_status'] = 'SCHEDULE_LINK_MISMATCH';
+            } elseif (!$row['version_consistent']) {
+                $row['scoring_status'] = 'VERSION_MISMATCH';
+            } elseif ((string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] === null) {
+                $row['scoring_status'] = 'SCORE_MISSING';
+            }
             unset($row['attempt_status'], $row['attempt_schedule_id'], $row['attempt_parent_jadwal_id'],
                 $row['attempt_participant_id'], $row['attempt_membership_id'], $row['pointer_membership_id'],
                 $row['membership_participant_id'], $row['membership_kegiatan_id'], $row['matched_attempt_id'],
