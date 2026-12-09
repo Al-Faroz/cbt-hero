@@ -236,45 +236,85 @@ class PsychologyAnswerService
 
     /**
      * Verify that answer ingestion and final snapshot scoring share the same
-     * matrix contract. Reverse-keyed options are supported only for single
-     * choice; item-level reverse scoring cannot be combined with REVERSE roles.
+     * matrix contract, including the complete option x version-dimension grid.
      */
     private function matrixContractIsScorable($db, array $item): bool
     {
         $revisionId = (int) ($item['psych_item_revision_id'] ?? 0);
-        if ($revisionId < 1) return false;
+        $versionId = (int) ($item['psych_instrument_version_id'] ?? 0);
+        if ($revisionId < 1 || $versionId < 1) return false;
+
+        $optionRows = $db->table('psych_option')->select('id')
+            ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
+        $dimensionRows = $db->table('psych_version_dimension')->select('psych_dimension_id')
+            ->where('psych_instrument_version_id', $versionId)->get()->getResultArray();
+        if (!$optionRows || !$dimensionRows) return false;
+
+        $optionIds = array_map(static fn(array $row): int => (int) $row['id'], $optionRows);
+        $dimensionIds = array_map(
+            static fn(array $row): int => (int) $row['psych_dimension_id'],
+            $dimensionRows
+        );
         $rows = $db->table('psych_scoring_matrix')
             ->select('psych_option_id, psych_dimension_id, points, response_role')
             ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
-        if (!$rows) return false;
-        $optionRows = $db->table('psych_option')->select('id')
-            ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
-        if (!$optionRows) return false;
-        $mappedOptionIds = [];
-        foreach ($rows as $row) $mappedOptionIds[(int) $row['psych_option_id']] = true;
-        foreach ($optionRows as $option) {
-            if (!isset($mappedOptionIds[(int) $option['id']])) return false;
-        }
-        $seen = [];
+        if (!$this->matrixGridIsComplete($optionIds, $dimensionIds, $rows)) return false;
+
         $hasReverse = false;
         foreach ($rows as $row) {
-            $role = (string) $row['response_role'];
+            $role = strtoupper((string) $row['response_role']);
+            $points = (float) $row['points'];
             if (!in_array($role, ['SELECT', 'IGNORE', 'REVERSE'], true)
-                || !is_numeric($row['points']) || (float) $row['points'] < 0) return false;
+                || !is_numeric($row['points']) || !is_finite($points) || $points < 0) {
+                return false;
+            }
             if ($role === 'REVERSE') $hasReverse = true;
-            $key = (int) $row['psych_option_id'] . ':' . (int) $row['psych_dimension_id'];
-            if (isset($seen[$key])) return false;
-            $seen[$key] = true;
         }
+
         $meta = json_decode((string) ($item['metadata_json'] ?? ''), true);
-        $responseMode = is_array($meta) ? (string) ($meta['response_mode'] ?? '') : '';
         $itemMeta = is_array($meta) ? $meta : [];
-        if (strtoupper((string) ($itemMeta['item_type'] ?? $item['item_type'] ?? '')) === 'MOST_LEAST'
-            && ($responseMode !== 'SINGLE_CHOICE' || $hasReverse || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
-        if ((int) ($item['reverse_scoring'] ?? 0) === 1 && $responseMode !== 'SINGLE_CHOICE') return false;
-        if ($hasReverse && ($responseMode !== 'SINGLE_CHOICE'
-            || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
+        $responseMode = strtoupper((string) ($itemMeta['response_mode'] ?? ''));
+        $itemType = strtoupper((string) ($itemMeta['item_type'] ?? $item['item_type'] ?? ''));
+        $itemReverse = (int) ($item['reverse_scoring'] ?? 0) === 1;
+
+        if ($itemReverse && $responseMode !== 'SINGLE_CHOICE') return false;
+        if ($hasReverse && ($responseMode !== 'SINGLE_CHOICE' || $itemReverse)) return false;
+        if ($itemType === 'MOST_LEAST'
+            && ($responseMode !== 'SINGLE_CHOICE' || $hasReverse || $itemReverse)) return false;
+
         return true;
+    }
+
+    /**
+     * A valid MATRIX snapshot must contain exactly one tuple for every
+     * option/dimension pair in the immutable instrument version.
+     */
+    private function matrixGridIsComplete(array $optionIds, array $dimensionIds, array $rows): bool
+    {
+        if (!$optionIds || !$dimensionIds || !$rows) return false;
+
+        $expectedOptions = array_fill_keys(array_map('intval', $optionIds), true);
+        $expectedDimensions = array_fill_keys(array_map('intval', $dimensionIds), true);
+        $seen = [];
+
+        foreach ($rows as $row) {
+            $optionId = (int) ($row['psych_option_id'] ?? 0);
+            $dimensionId = (int) ($row['psych_dimension_id'] ?? 0);
+            if (!isset($expectedOptions[$optionId]) || !isset($expectedDimensions[$dimensionId])) {
+                return false;
+            }
+            $tuple = $optionId . ':' . $dimensionId;
+            if (isset($seen[$tuple])) return false;
+            $seen[$tuple] = true;
+        }
+
+        foreach ($expectedOptions as $optionId => $_) {
+            foreach ($expectedDimensions as $dimensionId => $_dimension) {
+                if (!isset($seen[$optionId . ':' . $dimensionId])) return false;
+            }
+        }
+
+        return count($seen) === count($expectedOptions) * count($expectedDimensions);
     }
 
     private function error(string $message): array
