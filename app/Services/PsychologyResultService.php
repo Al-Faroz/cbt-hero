@@ -41,6 +41,13 @@ class PsychologyResultService
             $row['result_snapshot_id'] = (int) $row['result_snapshot_id'];
             $row['is_final'] = (bool) $row['is_final'];
             $row['version_consistent'] = (int) $row['attempt_version_id'] === $expectedVersionId;
+            if ($row['version_consistent']
+                && (string) $row['scoring_status'] === 'COMPLETE'
+                && $row['final_score'] === null) {
+                // A COMPLETE marker without its official total score is an
+                // inconsistent snapshot, not a reportable FINAL/PROVISIONAL result.
+                $row['scoring_status'] = 'SCORE_MISSING';
+            }
             if (!$row['version_consistent']) {
                 $versionMismatchCount++;
                 // Do not present a mismatched snapshot score as an official
@@ -222,15 +229,20 @@ class PsychologyResultService
             $payload = $result['payload_json'] ? json_decode((string) $result['payload_json'], true) : [];
             $payload = is_array($payload) ? $payload : [];
             $totalNorm = is_array($payload['total_norm'] ?? null) ? $payload['total_norm'] : [];
-            $isScoringComplete = (string) ($result['scoring_status'] ?? '') === 'COMPLETE';
+            $isScoringComplete = (string) ($result['scoring_status'] ?? '') === 'COMPLETE'
+                && $result['final_score'] !== null;
+            $reportScoringStatus = (string) ($result['scoring_status'] ?? '');
+            if ($reportScoringStatus === 'COMPLETE' && !$isScoringComplete) {
+                $reportScoringStatus = 'SCORE_MISSING';
+            }
             $row = [
                 $this->csvSafe($result['nomor_peserta_snapshot']), $this->csvSafe($result['nama_snapshot']), $this->csvSafe($result['rombel_snapshot']),
                 $this->csvSafe($schedule['instrument_name']), $this->csvSafe($schedule['version_label']),
                 $isScoringComplete ? $result['final_score'] : '',
                 $isScoringComplete ? ($payload['total_normalized_score'] ?? '') : '',
                 $this->csvSafe($payload['normalization_status'] ?? 'NOT_CONFIGURED'),
-                $result['scoring_status'], $this->resultStatusLabel(
-                    (string) $result['scoring_status'], (bool) $result['is_final']
+                $reportScoringStatus, $this->resultStatusLabel(
+                    $reportScoringStatus, (bool) $result['is_final']
                 ),
                 $this->csvSafe($payload['population_key_snapshot'] ?? ''),
                 $isScoringComplete ? $this->csvSafe($totalNorm['category'] ?? '') : '',
@@ -540,6 +552,10 @@ class PsychologyResultService
                 'Detail hasil tidak dapat ditampilkan karena versi instrumen Attempt berbeda dari Jadwal utama.');
         }
         unset($header['attempt_version_id'], $header['root_version_id']);
+        if ((string) ($header['scoring_status'] ?? '') === 'COMPLETE'
+            && $header['final_score'] === null) {
+            $header['scoring_status'] = 'SCORE_MISSING';
+        }
 
         $items = $db->table('result_item_snapshot AS ris')
             ->select('ris.*, pai.sequence_no, pai.psych_item_id, pai.psych_item_revision_id, '
