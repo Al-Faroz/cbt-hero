@@ -293,6 +293,12 @@ class PsychologyResultService
             $summaryRows[] = $summary;
 
             for ($i = 0; $i < $dimensionCount; $i++) {
+                // Excel worksheets support at most 1,048,576 rows including the header.
+                if (count($dimensionRows) >= 1048576) {
+                    fclose($stream);
+                    return $this->error(413, 'EXPORT_TOO_LARGE',
+                        'Jumlah baris dimensi melampaui kapasitas satu sheet Excel. Gunakan Jadwal dengan jumlah peserta atau dimensi lebih kecil.');
+                }
                 $rawHeader = (string) $headers[13 + $i];
                 $label = preg_replace('/ \\(Skor Mentah\\)$/u', '', $rawHeader);
                 $parts = explode(' — ', (string) $label, 2);
@@ -349,6 +355,7 @@ class PsychologyResultService
         $path = $tmp . '.xlsx';
         $zip = new ZipArchive();
         if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            @unlink($path);
             throw new RuntimeException('Paket Excel tidak dapat dibuat.');
         }
 
@@ -385,10 +392,13 @@ class PsychologyResultService
                 '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                 . $sheetRelations . '</Relationships>');
-        } finally {
+        } catch (\\Throwable $e) {
             $zip->close();
+            @unlink($path);
+            throw $e;
         }
 
+        $zip->close();
         $bytes = file_get_contents($path);
         @unlink($path);
         if ($bytes === false || strlen($bytes) < 500) throw new RuntimeException('File Excel kosong.');
