@@ -20,6 +20,16 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertSame('', $method->invoke($service, 'INF'));
     }
 
+    public function testPendingScoringCannotBeLabeledFinal(): void
+    {
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'resultStatusLabel');
+
+        $this->assertSame('PENDING_MANUAL', $method->invoke($service, 'PENDING_MANUAL', true));
+        $this->assertSame('PROVISIONAL', $method->invoke($service, 'COMPLETE', false));
+        $this->assertSame('FINAL', $method->invoke($service, 'COMPLETE', true));
+    }
+
     public function testDescriptiveStatisticsIgnoresMissingValuesInsteadOfCountingThemAsZero(): void
     {
         $service = new PsychologyResultService();
