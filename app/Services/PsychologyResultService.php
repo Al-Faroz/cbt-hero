@@ -156,7 +156,12 @@ class PsychologyResultService
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
             ->where('op.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
-            ->get()->getResultArray();
+            ->limit(50001)->get()->getResultArray();
+
+        if (count($results) > 50000) {
+            return $this->error(413, 'EXPORT_TOO_LARGE',
+                'Export melebihi batas 50.000 peserta. Gunakan filter Jadwal atau hubungi administrator.');
+        }
 
         $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
         foreach ($results as $result) {
