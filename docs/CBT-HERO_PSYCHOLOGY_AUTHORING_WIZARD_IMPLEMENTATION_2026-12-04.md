@@ -333,3 +333,11 @@ Perbaikan:
 - Ditambahkan empat unit test: mapping valid, total bukan 100%, dimensi duplikat, dan dimensi di luar versi.
 
 PHP lint, PHPUnit, dan uji DB/runtime belum dijalankan.
+
+
+## Audit lanjutan — fail-closed norma dan rentang skor (9 Desember 2026)
+
+- Validasi penyimpanan norma sekarang menolak batas minimum/maksimum yang numerik tetapi menghasilkan nilai non-finite (misalnya overflow menjadi INF), selain tetap menolak rentang terbalik.
+- Lookup norma pada scoring runtime tidak lagi mengambil baris pertama jika satu skor cocok dengan lebih dari satu rentang pada versi, dimensi, dan kunci populasi yang sama. Kondisi overlap legacy/korup sekarang menggagalkan snapshot secara eksplisit agar kategori interpretasi tidak dipilih secara ambigu.
+- Rentang yang tidak mencakup skor tetap menghasilkan tidak ada kecocokan; sistem tidak membuat kategori norma otomatis.
+- Pemeriksaan ini adalah hardening source-level. PHP lint, PHPUnit, fixture norma overlap/gap, dan runtime DB belum dijalankan.
