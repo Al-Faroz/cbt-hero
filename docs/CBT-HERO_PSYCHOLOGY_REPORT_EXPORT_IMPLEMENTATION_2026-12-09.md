@@ -75,3 +75,14 @@ Status: **IMPLEMENTED SOURCE / VERIFICATION PENDING**. Tidak boleh dianggap oper
 - Snapshot tabel `psych_dimension_result` saat ini menyimpan raw score, normalized score, kategori, interpretasi, dan urutan; belum menyimpan maksimum per dimensi.
 - Karena itu kolom maksimum dimensi belum ditampilkan pada XLSX/PDF. Nilai maksimum tidak direka dari skor peserta atau skala instrumen umum.
 - Jika Master Dokumen nantinya mensyaratkan maksimum per dimensi sebagai keluaran wajib, tambahkan nilai tersebut secara eksplisit ke payload snapshot (atau skema yang disetujui) sebelum dipakai laporan.
+
+
+### Audit lanjutan — konsistensi laporan individual dan ketahanan XLSX
+
+- Label status pada PDF individual kini mengikuti status scoring: `FINAL` hanya untuk `COMPLETE` + final; hasil yang belum lengkap menampilkan status scoring sebenarnya, bukan `PROVISIONAL` secara keliru.
+- Skor per item pada tampilan detail dan PDF individual disembunyikan selama scoring keseluruhan belum `COMPLETE`. Ini mencegah skor parsial terlihat seolah hasil akhir.
+- Pembuatan workbook XLSX kini menghapus file sementara juga ketika proses penulisan ZIP melempar exception.
+- Sheet Dimensi menolak export jika melewati batas maksimum baris Excel (1.048.576 termasuk header), bukan menghasilkan workbook yang tidak valid.
+- Batas peserta tetap 50.000; batas baris sheet Dimensi merupakan guard tambahan karena satu peserta dapat menghasilkan beberapa baris dimensi.
+
+Verifikasi runtime dan syntax tetap pending; perubahan ini adalah source review/fix, bukan klaim functional PASS.
