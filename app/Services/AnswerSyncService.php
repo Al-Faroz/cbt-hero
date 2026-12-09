@@ -50,8 +50,9 @@ class AnswerSyncService
             $itemIds = array_values(array_unique(array_filter($itemIds, static fn(int $id): bool => $id > 0)));
             if ($attempt['psych_instrument_id'] !== null) {
                 $itemRows = $itemIds ? $db->table('prepared_assignment_item AS pai')
-                    ->select('pai.id AS item_id, pai.psych_item_revision_id, pai.metadata_json, '
-                        . 'pir.item_type, pir.reverse_scoring')
+                    ->select('pai.id AS item_id, pai.prepared_assignment_id, pa.psych_instrument_version_id, '
+                        . 'pai.psych_item_revision_id, pai.metadata_json, pir.item_type, pir.reverse_scoring')
+                    ->join('prepared_assignment AS pa', 'pa.id = pai.prepared_assignment_id')
                     ->join('psych_item_revision AS pir', 'pir.id = pai.psych_item_revision_id')
                     ->where('pai.prepared_assignment_id', (int) $attempt['prepared_assignment_id'])
                     ->whereIn('pai.id', $itemIds)->get()->getResultArray() : [];
