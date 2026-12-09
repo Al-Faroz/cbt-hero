@@ -537,6 +537,14 @@ class PsychologyScoringService
         else $query->where('psych_dimension_id', $dimensionId);
         $query->groupStart()->where('min_score', null)->orWhere('min_score <=', $rawScore)->groupEnd();
         $query->groupStart()->where('max_score', null)->orWhere('max_score >=', $rawScore)->groupEnd();
-        return $query->orderBy('sort_order', 'ASC')->get()->getRowArray() ?: null;
+        $matches = $query->orderBy('sort_order', 'ASC')->get()->getResultArray();
+        if (count($matches) > 1) {
+            throw new \\RuntimeException(
+                'Overlapping Psychology norms detected for version #' . $versionId
+                . ', dimension ' . ($dimensionId === null ? 'TOTAL' : $dimensionId)
+                . ', population ' . $populationKey . '.'
+            );
+        }
+        return $matches[0] ?? null;
     }
 }
