@@ -300,7 +300,7 @@ class PsychologyScoringService
         }
 
         $dimensionMaxima = [];
-        foreach ($matrixByOption as $key => $byDimension) {
+        foreach ($matrixByOption as $byDimension) {
             foreach ($byDimension as $dimensionId => $entry) {
                 if ($entry['role'] !== 'SELECT') continue;
                 $points = (float) $entry['points'];
@@ -310,6 +310,33 @@ class PsychologyScoringService
                     $dimensionMaxima[$dimensionId] = (float) ($dimensionMaxima[$dimensionId] ?? 0) + $points;
                 }
             }
+        }
+
+        $optionTotals = [];
+        foreach ($matrixByOption as $key => $byDimension) {
+            $optionTotal = 0.0;
+            foreach ($byDimension as $dimensionId => $entry) {
+                if ($entry['role'] === 'IGNORE') continue;
+                $points = (float) $entry['points'];
+                if ($entry['role'] === 'REVERSE') {
+                    $points = max(0.0, (float) ($dimensionMaxima[$dimensionId] ?? 0) - $points);
+                }
+                $optionTotal += $points;
+            }
+            $optionTotals[$key] = $optionTotal;
+        }
+        if ($mode === 'SINGLE_CHOICE') {
+            $theoreticalMaximum = (int) ($row['reverse_scoring'] ?? 0) === 1
+                ? max(0.0, array_sum($dimensionMaxima) - min($optionTotals))
+                : max($optionTotals);
+        } else {
+            $theoreticalMaximum = array_sum(array_map(
+                static fn(float $score): float => max(0.0, $score),
+                array_values($optionTotals)
+            ));
+        }
+        if (abs($theoreticalMaximum - $maxPoint) > 0.0001) {
+            throw new \\RuntimeException('Matrix Max Point does not match its theoretical maximum on Psychology item #' . (int) $row['item_id']);
         }
 
         $dimensionScores = [];
@@ -397,6 +424,10 @@ class PsychologyScoringService
         }
         foreach ($expectedDimensionIds as $dimensionId) {
             if (!array_key_exists($dimensionId, $maxima)) $maxima[$dimensionId] = 0.0;
+        }
+        $theoreticalMaximum = 2 * array_sum($maxima);
+        if (abs($theoreticalMaximum - $maxPoint) > 0.0001) {
+            throw new \\RuntimeException('MOST_LEAST Max Point does not match its theoretical maximum on Psychology item #' . (int) $row['item_id']);
         }
         $dimensionScores = [];
         if ($most !== null && $least !== null) foreach ($maxima as $dimensionId => $maximum) {
