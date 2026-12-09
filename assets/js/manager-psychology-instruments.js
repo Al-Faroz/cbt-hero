@@ -284,7 +284,7 @@
         rows.className = 'table table-sm table-bordered align-middle';
         const thead = document.createElement('thead');
         const header = document.createElement('tr');
-        ['Baris','Bagian','Kode Butir','Format Butir','Status','Temuan','Aksi'].forEach(label => {
+        ['Baris','Bagian','Kode Butir','Format Butir','Status','Media','Temuan','Aksi'].forEach(label => {
             const th = document.createElement('th'); th.textContent = label; header.append(th);
         });
         thead.append(header); rows.append(thead);
@@ -292,10 +292,18 @@
         for (const item of data.items || []) {
             const payload = item.payload || {};
             const tr = document.createElement('tr');
-            [item.row_no, payload.section_key || '', payload.stable_key || '', itemTypeLabel(payload.item_type), item.validation_status || '',
-                (item.errors || []).join(' ')].forEach(value => {
-                const td = document.createElement('td'); td.textContent = String(value); tr.append(td);
-            });
+            [item.row_no, payload.section_key || '', payload.stable_key || '', itemTypeLabel(payload.item_type), item.validation_status || '']
+                .forEach(value => {
+                    const td = document.createElement('td'); td.textContent = String(value); tr.append(td);
+                });
+            const mediaCell = document.createElement('td');
+            const mediaIds = [...new Set([...String(payload.content_html || '').matchAll(/\\[\\[media:([1-9][0-9]{0,18})\\]\\]/g)].map(match => match[1]))];
+            if (mediaIds.length) renderMediaPreview(mediaCell, payload.content_html);
+            else mediaCell.textContent = '—';
+            tr.append(mediaCell);
+            const errorsCell = document.createElement('td');
+            errorsCell.textContent = (item.errors || []).join(' ');
+            tr.append(errorsCell);
             const action = document.createElement('td');
             if (job.status !== 'COMMITTED') {
                 const button = document.createElement('button');
