@@ -456,26 +456,59 @@ class PsychologyScoringService
 
     private function allocateManualScore(array &$dimensionScores, array &$dimensionMaxima, array $meta, float $score, float $maxPoint): void
     {
-        foreach (($meta['dimension_map'] ?? []) as $mapping) {
-            $id = (int) ($mapping['psych_dimension_id'] ?? 0);
-            $weight = (float) ($mapping['weight_percent'] ?? 0);
-            if (!isset($dimensionScores[$id]) || $weight < 0 || $weight > 100) {
-                throw new \RuntimeException('Invalid item dimension allocation map.');
-            }
-            $dimensionScores[$id]['raw_score'] += $score * $weight / 100;
+        $mapping = $this->validatedDimensionMap($meta, array_keys($dimensionScores));
+        foreach ($mapping as $dimensionId => $weight) {
+            $dimensionScores[$dimensionId]['raw_score'] += $score * $weight / 100;
         }
     }
 
     private function allocateManualMaximum(array &$dimensionMaxima, array $meta, float $maxPoint): void
     {
-        foreach (($meta['dimension_map'] ?? []) as $mapping) {
-            $id = (int) ($mapping['psych_dimension_id'] ?? 0);
-            $weight = (float) ($mapping['weight_percent'] ?? 0);
-            if (!array_key_exists($id, $dimensionMaxima) || $weight < 0 || $weight > 100) {
-                throw new \RuntimeException('Invalid item dimension allocation map.');
-            }
-            $dimensionMaxima[$id] += $maxPoint * $weight / 100;
+        $mapping = $this->validatedDimensionMap($meta, array_keys($dimensionMaxima));
+        foreach ($mapping as $dimensionId => $weight) {
+            $dimensionMaxima[$dimensionId] += $maxPoint * $weight / 100;
         }
+    }
+
+    /**
+     * MANUAL scoring must distribute exactly 100% across unique dimensions
+     * that belong to the immutable instrument version.
+     *
+     * @return array<int, float> dimension ID => weight percentage
+     */
+    private function validatedDimensionMap(array $meta, array $expectedDimensionIds): array
+    {
+        $rows = $meta['dimension_map'] ?? null;
+        if (!is_array($rows) || $rows === []) {
+            throw new \\RuntimeException('MANUAL scoring requires a non-empty dimension allocation map.');
+        }
+
+        $expected = array_fill_keys(array_map('intval', $expectedDimensionIds), true);
+        $result = [];
+        $total = 0.0;
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                throw new \\RuntimeException('Invalid item dimension allocation map.');
+            }
+            $id = (int) ($row['psych_dimension_id'] ?? 0);
+            $weightValue = $row['weight_percent'] ?? null;
+            if (!isset($expected[$id]) || array_key_exists($id, $result)
+                || !is_numeric($weightValue) || !is_finite((float) $weightValue)) {
+                throw new \\RuntimeException('Invalid or duplicate item dimension allocation.');
+            }
+            $weight = (float) $weightValue;
+            if ($weight < 0 || $weight > 100) {
+                throw new \\RuntimeException('Item dimension allocation weight is outside 0–100%.');
+            }
+            $result[$id] = $weight;
+            $total += $weight;
+        }
+
+        if (abs($total - 100.0) > 0.0001) {
+            throw new \\RuntimeException('MANUAL dimension allocation weights must total exactly 100%.');
+        }
+
+        return $result;
     }
 
     private function selectedKeys(?array $answer): array
