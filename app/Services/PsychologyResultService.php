@@ -14,7 +14,8 @@ class PsychologyResultService
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
             ->select('j.id, j.kegiatan_id, j.psych_instrument_id, j.psych_instrument_version_id, '
-                . 'j.results_finalized_at, k.nama AS kegiatan_nama, pi.nama AS instrument_name, v.version_label')
+                . 'j.mulai_at, j.selesai_at, j.results_finalized_at, k.nama AS kegiatan_nama, '
+                . 'pi.nama AS instrument_name, v.version_label')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
@@ -582,9 +583,12 @@ class PsychologyResultService
         return ['ok' => true, 'status' => 200, 'data' => [
             'type' => 'schedule',
             'title' => 'Laporan Hasil Psikologis',
-            'subtitle' => ($data['schedule']['kegiatan_nama'] ?? '') . ' · '
+            'subtitle' => 'Jadwal #' . $jadwalId . ' · '
+                . ($data['schedule']['kegiatan_nama'] ?? '') . ' · '
                 . ($data['schedule']['instrument_name'] ?? '') . ' · '
-                . ($data['schedule']['version_label'] ?? ''),
+                . ($data['schedule']['version_label'] ?? '') . ' · '
+                . ($data['schedule']['mulai_at'] ?? 'waktu belum diatur')
+                . (($data['schedule']['selesai_at'] ?? null) ? ' s.d. ' . $data['schedule']['selesai_at'] : ''),
             'schedule' => $data['schedule'],
             'summary' => $data['summary'],
             'items_restricted' => !empty($data['items_restricted']),
