@@ -25,25 +25,32 @@ class PsychologyResultService
 
         $rows = $db->table('official_result_pointer AS op')
             ->select('op.result_snapshot_id, op.attempt_id, a.nomor_peserta_snapshot, a.nama_snapshot, '
-                . 'a.rombel_snapshot, attempt_j.id AS attempt_schedule_id, '
+                . 'a.rombel_snapshot, a.status AS attempt_status, attempt_j.id AS attempt_schedule_id, '
                 . 'attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
                 . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
                 . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at, rs.payload_json')
             ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id')
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
-            ->where('op.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')
+            ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
             ->get()->getResultArray();
 
         $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
         $versionMismatchCount = 0;
         $scheduleLinkMismatchCount = 0;
+        $attemptStatusMismatchCount = 0;
         foreach ($rows as &$row) {
             $row['attempt_id'] = (int) $row['attempt_id'];
             $row['result_snapshot_id'] = (int) $row['result_snapshot_id'];
             $row['is_final'] = (bool) $row['is_final'];
             $row['version_consistent'] = (int) $row['attempt_version_id'] === $expectedVersionId;
+            $row['attempt_status_consistent'] = (string) $row['attempt_status'] === 'FINISHED';
+            if (!$row['attempt_status_consistent']) {
+                $attemptStatusMismatchCount++;
+                $row['final_score'] = null;
+                $row['scoring_status'] = 'ATTEMPT_NOT_FINISHED';
+            }
             $row['schedule_link_consistent'] = (int) $row['attempt_schedule_id'] === $jadwalId
                 || (int) ($row['attempt_parent_jadwal_id'] ?? 0) === $jadwalId;
             if (!$row['schedule_link_consistent']) {
@@ -68,7 +75,7 @@ class PsychologyResultService
                 // Internal provisional zero is not a reportable participant score.
                 $row['final_score'] = null;
             }
-            unset($row['attempt_schedule_id'], $row['attempt_parent_jadwal_id']);
+            unset($row['attempt_status'], $row['attempt_schedule_id'], $row['attempt_parent_jadwal_id']);
             $row['report_status'] = $this->resultStatusLabel(
                 (string) $row['scoring_status'],
                 (bool) $row['is_final']
@@ -81,7 +88,7 @@ class PsychologyResultService
         // the exact same immutable instrument version. Never mix scores when
         // stale or manually-corrupted schedule data violates that contract.
         $completeRows = array_values(array_filter($rows, static fn(array $row): bool =>
-            $row['version_consistent'] && $row['schedule_link_consistent']
+            $row['version_consistent'] && $row['schedule_link_consistent'] && $row['attempt_status_consistent']
             && (string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] !== null
         ));
         $rawScores = array_map(static fn(array $row): float => (float) $row['final_score'], $completeRows);
@@ -128,21 +135,22 @@ class PsychologyResultService
             'result_count' => count($rows),
             'complete_count' => count($completeRows),
             'pending_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['version_consistent']) && !empty($row['schedule_link_consistent'])
+                !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent'])
                 && ((string) $row['scoring_status'] !== 'COMPLETE' || $row['final_score'] === null)
             )),
             'final_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['version_consistent']) && !empty($row['schedule_link_consistent'])
+                !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent'])
                 && (string) $row['scoring_status'] === 'COMPLETE'
                 && $row['final_score'] !== null && !empty($row['is_final'])
             )),
             'provisional_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['version_consistent']) && !empty($row['schedule_link_consistent'])
+                !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent'])
                 && (string) $row['scoring_status'] === 'COMPLETE'
                 && $row['final_score'] !== null && empty($row['is_final'])
             )),
             'version_mismatch_count' => $versionMismatchCount,
             'schedule_link_mismatch_count' => $scheduleLinkMismatchCount,
+            'attempt_status_mismatch_count' => $attemptStatusMismatchCount,
             'raw_score' => $this->descriptiveStatistics($rawScores),
             'normalized_score' => $this->descriptiveStatistics($normalizedScores),
             'normalization_status' => array_count_values($normalizationStatuses),
@@ -191,13 +199,13 @@ class PsychologyResultService
             ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
         $results = $db->table('official_result_pointer AS op')
             ->select('op.result_snapshot_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
-                . 'attempt_j.id AS attempt_schedule_id, attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
+                . 'a.status AS attempt_status, attempt_j.id AS attempt_schedule_id, attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
                 . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
                 . 'rs.final_score, rs.scoring_status, rs.is_final, rs.payload_json')
             ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id')
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
-            ->where('op.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')
+            ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
             ->limit(50001)->get()->getResultArray();
 
@@ -208,6 +216,10 @@ class PsychologyResultService
 
         $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
         foreach ($results as $result) {
+            if ((string) $result['attempt_status'] !== 'FINISHED') {
+                return $this->error(409, 'PSYCHOLOGY_ATTEMPT_STATUS_MISMATCH',
+                    'Export dibatalkan: official result pointer menunjuk Attempt yang bukan FINISHED (kemungkinan sudah digantikan).');
+            }
             if ((int) $result['attempt_schedule_id'] !== $jadwalId
                 && (int) ($result['attempt_parent_jadwal_id'] ?? 0) !== $jadwalId) {
                 return $this->error(409, 'PSYCHOLOGY_SCHEDULE_LINK_MISMATCH',
