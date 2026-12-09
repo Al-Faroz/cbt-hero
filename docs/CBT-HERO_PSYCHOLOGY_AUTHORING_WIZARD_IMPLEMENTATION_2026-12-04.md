@@ -226,3 +226,24 @@ Audit lama mencatat nilai negatif sebagai keputusan domain yang belum difinalkan
 ### Verifikasi
 
 Perubahan baru ditinjau statis melalui source PR. PHP lint, unit/contract test, fixture DOCX, transaksi DB, dan runtime acceptance belum dijalankan. Jangan menyebut validasi ini PASS sebelum pengujian tersebut dilakukan.
+
+## Integrasi gambar tertanam dari Template Word
+
+Parser DOCX kini mengekstrak gambar tertanam melalui relasi internal dokumen Word dan menyimpannya menggunakan `QuestionMediaService::importImage()`. Dukungan dibatasi secara sengaja:
+- Gambar hanya diterima pada field **Pernyataan / Pertanyaan** di format template Word blok terbaru.
+- Gambar pada Pilihan Respons, Matriks Skor, Alokasi Dimensi, tabel format lama, atau relasi gambar yang tidak dikenal ditolak dengan pesan validasi; tidak diabaikan diam-diam.
+- Format gambar yang diterima mengikuti layanan media bersama: JPG, PNG, dan WebP; maksimal 5 MB per gambar, maksimal 20 gambar per dokumen, dan total byte gambar maksimal 10 MB.
+- Konten pernyataan menyimpan token `[[media:id]]`; commit item memanggil `QuestionMediaService::attachPsychology()` sehingga relasi media masuk ke `psych_item_revision_media` dalam transaksi item.
+- Jika parsing atau pembuatan staging gagal, aset yang sempat dibuat dibersihkan. Setelah staging berhasil, aset tetap terlindungi karena `discardImport()` kini memeriksa referensi pada staging Akademik maupun staging Psikologi, selain referensi revisi.
+- Jika commit item gagal, transaksi item/import di-rollback dan staging tetap tersedia untuk diperiksa atau dicoba ulang; aset tidak dibuang selama token masih direferensikan staging.
+
+### Batasan dan risiko yang masih terbuka
+
+- Gambar pada opsi belum didukung oleh parser Word; pengguna perlu menempatkan gambar pada field pernyataan atau memakai Manual Editor.
+- Gambar VML/format lama dan gambar di tabel template lama ditolak secara eksplisit.
+- Job staging yang dikecualikan tetap mempertahankan token dan aset agar baris dapat dipulihkan. Belum ada alur purge job staging yang menghapus aset yatim secara otomatis; jangan menghapus token atau aset tanpa pemeriksaan referensi.
+- Preview job saat ini menampilkan ringkasan dan status validasi, belum menampilkan thumbnail gambar per baris.
+
+### Verifikasi integrasi media
+
+Source dan alur transaksi ditinjau statis. Belum ada fixture DOCX dengan gambar nyata yang dijalankan; belum diverifikasi hasil ekstraksi, MIME, tampilan media, commit/rollback DB, serta pembersihan aset pada server. PHP lint dan runtime acceptance juga belum dijalankan. Statusnya **implementasi sumber tersedia, belum teruji runtime**.
