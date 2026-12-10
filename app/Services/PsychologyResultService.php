@@ -762,6 +762,15 @@ class PsychologyResultService
             ->where('dr.result_snapshot_id', $snapshotId)->orderBy('dr.sort_order', 'ASC')
             ->get()->getResultArray();
         $payload = $header['payload_json'] ? json_decode((string) $header['payload_json'], true) : null;
+        if (!is_array($payload)) $payload = [];
+        $normalizationApplied = $this->isNormalizationApplied($payload);
+        $payload['total_normalized_score'] = $normalizationApplied
+            ? $this->normalizedScoreOrNull($payload['total_normalized_score'] ?? null) : null;
+        foreach ($dimensions as &$dimension) {
+            $dimension['normalized_score'] = $normalizationApplied
+                ? $this->normalizedScoreOrNull($dimension['normalized_score'] ?? null) : null;
+        }
+        unset($dimension);
         unset($header['payload_json']);
 
         (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
