@@ -36,7 +36,7 @@ class PsychologyResultService
                 . 'WHERE rs_latest.attempt_id = op.attempt_id) AS latest_snapshot_version, '
                 . '(SELECT MAX(a_latest.id) FROM attempt a_latest WHERE a_latest.root_jadwal_id = op.root_jadwal_id '
                 . 'AND a_latest.peserta_kegiatan_id = op.peserta_kegiatan_id AND a_latest.status = \'FINISHED\') AS latest_finished_attempt_id, '
-                . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at, rs.payload_json')
+                . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at, rs.payload_json', false)
             ->join('attempt AS a', 'a.id = op.attempt_id', 'left')
             ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id', 'left')
@@ -282,7 +282,7 @@ class PsychologyResultService
                 . 'WHERE rs_latest.attempt_id = op.attempt_id) AS latest_snapshot_version, '
                 . '(SELECT MAX(a_latest.id) FROM attempt a_latest WHERE a_latest.root_jadwal_id = op.root_jadwal_id '
                 . 'AND a_latest.peserta_kegiatan_id = op.peserta_kegiatan_id AND a_latest.status = \'FINISHED\') AS latest_finished_attempt_id, '
-                . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.payload_json')
+                . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.payload_json', false)
             // Keep broken pointers visible so integrity checks fail closed instead
             // of silently exporting a partial participant list.
             ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id', 'left')
@@ -682,7 +682,7 @@ class PsychologyResultService
                 . 'root_j.results_finalized_at AS root_results_finalized_at, '
                 . '(SELECT MAX(rs_latest.snapshot_version) FROM result_snapshot rs_latest WHERE rs_latest.attempt_id = rs.attempt_id) AS latest_snapshot_version, '
                 . '(SELECT MAX(a_latest.id) FROM attempt a_latest WHERE a_latest.root_jadwal_id = a.root_jadwal_id '
-                . 'AND a_latest.peserta_kegiatan_id = a.peserta_kegiatan_id AND a_latest.status = \'FINISHED\') AS latest_finished_attempt_id')
+                . 'AND a_latest.peserta_kegiatan_id = a.peserta_kegiatan_id AND a_latest.status = \'FINISHED\') AS latest_finished_attempt_id', false)
             ->join('attempt AS a', 'a.id = rs.attempt_id')
             ->join('jadwal AS j', 'j.id = a.jadwal_id')
             ->join('jadwal AS root_j', 'root_j.id = a.root_jadwal_id')
