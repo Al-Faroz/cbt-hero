@@ -33,6 +33,8 @@ Perubahan terdahulu yang membuat `AcademicScoringService` selalu membaca revisi 
 - `b7673b4` — serialisasi Live Edit dengan lock Jadwal finalisasi dan pin revision assignment.
 - `dc806b9` — scoring snapshot memakai revision pin assignment.
 - `ba6c2fe` — assignment historis tetap terlindungi walau `used_at` kosong.
+- `d029309` — urutan lock Jadwal Susulan distabilkan pada Finalisasi Hasil Manager.
+- `8bf7e5c` — urutan lock Jadwal Susulan distabilkan pada Rescore.
 - `2cdb510` — audit race sebelumnya (konteks lock Attempt/Answer Sync).
 
 ## Status verifikasi
