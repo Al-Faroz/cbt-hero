@@ -164,8 +164,9 @@ class PsychologyResultService
             $snapshotPayload = json_decode((string) ($completeRow['payload_json'] ?? ''), true);
             $snapshotPayload = is_array($snapshotPayload) ? $snapshotPayload : [];
             $normalizationStatuses[] = (string) ($snapshotPayload['normalization_status'] ?? 'NOT_CONFIGURED');
-            if (isset($snapshotPayload['total_normalized_score']) && is_numeric($snapshotPayload['total_normalized_score'])) {
-                $normalizedScores[] = (float) $snapshotPayload['total_normalized_score'];
+            if ($this->isNormalizationApplied($snapshotPayload)) {
+                $normalizedTotal = $this->normalizedScoreOrNull($snapshotPayload['total_normalized_score'] ?? null);
+                if ($normalizedTotal !== null) $normalizedScores[] = $normalizedTotal;
             }
         }
         $summaryDimensions = [];
