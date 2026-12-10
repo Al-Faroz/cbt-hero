@@ -380,3 +380,16 @@ Perbaikan source:
 - Unit test helper ditambahkan untuk pointer valid, pointer Attempt lama, dan snapshot versi lama.
 
 Catatan: pemeriksaan ini menggunakan MAX(id) untuk urutan Attempt FINISHED dan MAX(snapshot_version) untuk riwayat snapshot dalam Attempt, sesuai kontrak ID Attempt yang meningkat dan unique (attempt_id, snapshot_version). Fixture DB replacement berantai dan PHPUnit belum dijalankan.
+
+## Audit kontrak skor normalisasi pada laporan
+
+Audit terhadap PsychologyScoringService memastikan formula V1 yang didukung adalah PERCENT_OF_MAX dan payload menyimpan normalization_formula serta normalization_status. Jalur laporan sebelumnya hanya memeriksa nilai normalized_score tidak NULL/numerik; payload lama atau rusak dapat membawa nilai normalisasi walau status formula tidak APPLIED.
+
+Perbaikan source:
+- Statistik total dan dimensi hanya mengagregasi normalisasi jika normalization_status=APPLIED dan normalization_formula=PERCENT_OF_MAX.
+- Detail UI/PDF individual menyamarkan skor normalisasi bila formula tidak benar-benar diterapkan.
+- CSV/XLSX hanya mengisi sel normalisasi untuk formula yang APPLIED; nilai null, non-finite, atau di luar 0–100 menjadi kosong.
+- Statistik dimensi memakai hanya nilai normalisasi valid 0–100 dari snapshot yang memenuhi kontrak formula.
+- Ditambahkan unit test untuk status/formula, batas 0 dan 100, nilai di luar rentang, INF, dan null.
+
+PHPUnit dan fixture DB belum dijalankan; status tetap source-level / verification pending.
