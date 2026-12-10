@@ -422,3 +422,10 @@ Catatan: ini membatasi ukuran hasil yang dimuat ke memori, tetapi implementasi X
 - CSV/XLSX dan PDF Jadwal ditolak HTTP 409 jika ada Attempt FINISHED terbaru yang belum memiliki official pointer, sehingga daftar hasil yang tampak lengkap tidak menyembunyikan Attempt yang hilang.
 - Pemeriksaan mencakup seluruh Attempt FINISHED terbaru dalam kelompok root Jadwal + membership, termasuk jika relasi Jadwal Attempt ternyata malformed; kondisi malformed tidak boleh membuat Attempt hilang dari rekonsiliasi.
 - Query memakai index existing `attempt(root_jadwal_id, peserta_kegiatan_id)` dan unique `official_result_pointer(root_jadwal_id, peserta_kegiatan_id)`; execution plan belum diperiksa di DB aktual.
+
+## Quality Gate batas dataset dan pointer hilang (10 Desember 2026)
+- Commit: `5d5b3567f462ac066bf4f29963956dd3ee58be7a`.
+- GitHub Actions run #243: PHP lint PASS pada PHP 8.2 dan 8.3; PHPUnit PASS 43 tests / 112 assertions pada kedua versi; JavaScript syntax PASS.
+- Perubahan mencakup limit index 10.000 baris, export 50.000 peserta, chunk query dimensi 500 snapshot ID, batas operasional XLSX 100.000 baris Dimensi, dan deteksi Attempt FINISHED terbaru tanpa official pointer.
+- Run #237 pada commit sebelum pengetatan query missing-pointer juga PASS 43 tests / 112 assertions; run #243 adalah quality gate untuk source akhir setelah query missing-pointer disederhanakan.
+- DB integration, EXPLAIN/query plan, pengukuran memori, validasi file Excel/LibreOffice, browser Print, dan concurrency tetap pending.
