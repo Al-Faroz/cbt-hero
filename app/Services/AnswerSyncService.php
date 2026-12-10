@@ -64,9 +64,13 @@ class AnswerSyncService
                 $answerService = new PsychologyAnswerService();
             } else {
                 $itemRows = $itemIds ? $db->table('prepared_assignment_item AS pai')
-                    ->select('pai.id AS item_id, pai.soal_revision_id, pai.mapping_json, sr.question_type, sr.max_point, '
+                    ->select('pai.id AS item_id, sr.id AS soal_revision_id, pai.mapping_json, sr.question_type, sr.max_point, '
                         . 'sr.scoring_mode, sr.short_answer_mode, sr.expected_numeric, sr.numeric_tolerance', false)
-                    ->join('soal_revision AS sr', 'sr.id = pai.soal_revision_id')
+                    // Runtime items are rendered from the current Live Edit revision.
+                    // Validate incoming answers against that same revision, not the
+                    // immutable preparation baseline stored on pai.soal_revision_id.
+                    ->join('soal AS s', 's.id = pai.soal_id')
+                    ->join('soal_revision AS sr', 'sr.soal_id = s.id AND sr.revision_no = s.current_revision_no', 'inner', false)
                     ->where('pai.prepared_assignment_id', (int) $attempt['prepared_assignment_id'])
                     ->whereIn('pai.id', $itemIds)->get()->getResultArray() : [];
                 $answerService = new AcademicAnswerService();
