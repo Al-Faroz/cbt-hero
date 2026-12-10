@@ -170,8 +170,9 @@ class PsychologyImportService
                     if ($sequence === false || $sequence < 1) $errors[] = 'Urutan Butir harus berupa bilangan bulat positif.';
                     elseif (isset($seenSequences[$sequence])) $errors[] = 'Urutan Butir tidak boleh sama dalam satu file.';
                     else $seenSequences[$sequence] = true;
-                    if (!is_numeric($payload['max_point'] ?? null) || (float) $payload['max_point'] < 0)
-                        $errors[] = 'Skor Maksimum harus berupa angka nol atau lebih.';
+                    if (!is_numeric($payload['max_point'] ?? null)
+                        || !is_finite((float) $payload['max_point']) || (float) $payload['max_point'] < 0)
+                        $errors[] = 'Skor Maksimum harus berupa angka nol atau lebih dan bernilai hingga.';
                     if (trim((string) ($payload['content_html'] ?? '')) === '') $errors[] = 'Konten item wajib diisi.';
                     if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'TEXT', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST'], true))
                         $errors[] = 'Format Butir tidak didukung.';
@@ -334,7 +335,9 @@ class PsychologyImportService
                     foreach ($dimensionMap as $mapping) {
                         $dimensionId = is_array($mapping) ? (int) ($mapping['dimension_id'] ?? 0) : 0;
                         if (!is_array($mapping) || !in_array($dimensionId, $dimensions, true)
-                            || !is_numeric($mapping['weight_percent'] ?? null) || (float) $mapping['weight_percent'] < 0
+                            || !is_numeric($mapping['weight_percent'] ?? null)
+                            || !is_finite((float) ($mapping['weight_percent'] ?? NAN))
+                            || (float) $mapping['weight_percent'] < 0
                             || isset($dimensionSeen[$dimensionId])) {
                             $errors[] = 'Alokasi dimensi tidak valid atau duplikat untuk versi ini.'; break;
                         }
