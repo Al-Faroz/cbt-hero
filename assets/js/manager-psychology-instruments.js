@@ -263,13 +263,16 @@
         return Number(state.version.id);
     };
     const toggleEditor = () => {
-        const enabled = Boolean(state.version && state.version.status === 'DRAFT');
+        const editable = Boolean(state.version
+            && state.version.status === 'DRAFT'
+            && !state.detail?.locked_at);
         for (const id of ['psychSectionForm','psychDimensionForm','psychItemForm','psychNormForm'])
-            $(id).querySelectorAll('input,select,textarea,button').forEach(node => { node.disabled = !enabled; });
-        for (const id of ['psychPreflight','psychPublish','psychNewVersion'])
-            $(id).disabled = !state.instrument || (id !== 'psychNewVersion' && !state.version);
+            $(id).querySelectorAll('input,select,textarea,button').forEach(node => { node.disabled = !editable; });
+        $('psychPreflight').disabled = !state.version;
+        $('psychPublish').disabled = !editable;
+        $('psychNewVersion').disabled = !state.instrument;
         $('psychVersion').disabled = !state.instrument;
-        $('psychImportUpload').disabled = !enabled;
+        $('psychImportUpload').disabled = !editable;
         updateWordTemplateLink();
     };
 
