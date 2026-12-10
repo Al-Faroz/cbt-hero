@@ -54,6 +54,7 @@ class PsychologyResultService
                 'Daftar hasil melebihi batas 10.000 peserta untuk satu tampilan. Persempit Jadwal atau gunakan export yang tersedia.');
         }
 
+        $missingOfficialPointerCount = $this->countMissingLatestOfficialPointers($jadwalId);
         $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
         $versionMismatchCount = 0;
         $scheduleLinkMismatchCount = 0;
@@ -218,6 +219,7 @@ class PsychologyResultService
         }
         $summary = [
             'result_count' => count($rows),
+            'missing_official_pointer_count' => $missingOfficialPointerCount,
             'complete_count' => count($completeRows),
             'pending_count' => count(array_filter($rows, static fn(array $row): bool =>
                 !empty($row['pointer_relation_consistent']) && !empty($row['membership_consistent']) && !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent']) && !empty($row['finalization_consistent']) && !empty($row['attempt_pointer_latest']) && !empty($row['snapshot_pointer_latest'])
@@ -281,6 +283,12 @@ class PsychologyResultService
             ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
             ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+
+        $missingOfficialPointerCount = $this->countMissingLatestOfficialPointers($jadwalId);
+        if ($missingOfficialPointerCount > 0) {
+            return $this->error(409, 'PSYCHOLOGY_MISSING_OFFICIAL_POINTER',
+                'Export dibatalkan: ada Attempt FINISHED terbaru yang belum memiliki official result pointer.');
+        }
 
         $dimensions = $db->table('psych_version_dimension AS vd')
             ->select('vd.psych_dimension_id AS id, vd.dimension_code_snapshot AS code, '
@@ -520,6 +528,33 @@ class PsychologyResultService
         return ['ok' => true, 'status' => 200, 'data' => [
             'xlsx' => $bytes, 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.xlsx',
         ]];
+    }
+
+    private function countMissingLatestOfficialPointers(int $jadwalId): int
+    {
+        if ($jadwalId < 1) return 0;
+        $sql = "SELECT COUNT(*) AS missing_count
+            FROM attempt a
+            INNER JOIN jadwal attempt_j ON attempt_j.id = a.jadwal_id
+            WHERE a.root_jadwal_id = ?
+              AND a.status = 'FINISHED'
+              AND (attempt_j.id = ? OR attempt_j.parent_jadwal_id = ?)
+              AND a.id = (
+                  SELECT MAX(a_latest.id)
+                  FROM attempt a_latest
+                  WHERE a_latest.root_jadwal_id = a.root_jadwal_id
+                    AND a_latest.peserta_kegiatan_id = a.peserta_kegiatan_id
+                    AND a_latest.status = 'FINISHED'
+              )
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM official_result_pointer op
+                  WHERE op.root_jadwal_id = a.root_jadwal_id
+                    AND op.peserta_kegiatan_id = a.peserta_kegiatan_id
+                    AND op.attempt_id = a.id
+              )";
+        $row = Database::connect()->query($sql, [$jadwalId, $jadwalId, $jadwalId])->getRowArray();
+        return (int) ($row['missing_count'] ?? 0);
     }
 
     private function excelDimensionRowCountFits(int $participantCount, int $dimensionCount): bool
@@ -814,6 +849,10 @@ class PsychologyResultService
         $result = $this->index($jadwalId, $actor);
         if (!($result['ok'] ?? false)) return $result;
         $data = $result['data'];
+        if ((int) ($data['summary']['missing_official_pointer_count'] ?? 0) > 0) {
+            return $this->error(409, 'PSYCHOLOGY_MISSING_OFFICIAL_POINTER',
+                'PDF dibatalkan karena ada Attempt FINISHED terbaru yang belum memiliki official result pointer.');
+        }
         if ((int) ($data['summary']['pointer_relation_mismatch_count'] ?? 0) > 0) {
             return $this->error(409, 'PSYCHOLOGY_POINTER_RELATION_MISMATCH',
                 'PDF dibatalkan karena pointer tidak cocok dengan Attempt dan snapshot Psikologi yang dirujuk.');
