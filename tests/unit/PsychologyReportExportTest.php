@@ -8,6 +8,20 @@ use CodeIgniter\Test\CIUnitTestCase;
  */
 final class PsychologyReportExportTest extends CIUnitTestCase
 {
+    public function testReportDatasetAndExcelDimensionCapacityAreBounded(): void
+    {
+        $service = new PsychologyResultService();
+        $reflection = new ReflectionClass($service);
+        $this->assertSame(10000, $reflection->getConstant('MAX_INDEX_ROWS'));
+        $this->assertSame(50000, $reflection->getConstant('MAX_EXPORT_ROWS'));
+
+        $fits = new ReflectionMethod($service, 'excelDimensionRowCountFits');
+        $this->assertTrue($fits->invoke($service, 50000, 20));
+        $this->assertFalse($fits->invoke($service, 50000, 21));
+        $this->assertTrue($fits->invoke($service, 0, 100));
+        $this->assertFalse($fits->invoke($service, -1, 1));
+    }
+
     public function testNumericOrBlankKeepsNullAndNumericTypesDistinct(): void
     {
         $service = new PsychologyResultService();
