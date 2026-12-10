@@ -61,6 +61,15 @@ class PsychologyImportService
 
         $db->transBegin();
         try {
+            // Recheck and lock the version after parsing: it may have been locked
+            // while the DOCX was being inspected and its images were imported.
+            $lockedVersion = $db->query(
+                'SELECT id, status, locked_at FROM psych_instrument_version WHERE id = ? FOR UPDATE',
+                [$versionId]
+            )->getRowArray();
+            if ($lockedVersion === null || $lockedVersion['status'] !== 'DRAFT' || $lockedVersion['locked_at'] !== null) {
+                throw new RuntimeException('Versi tidak lagi dapat menerima impor.');
+            }
             $db->table('psych_import_jobs')->insert([
                 'psych_instrument_version_id' => $versionId,
                 'original_filename' => mb_substr(basename($name), 0, 255),
@@ -87,6 +96,9 @@ class PsychologyImportService
         } catch (Throwable $e) {
             $db->transRollback();
             $this->discardImportedMedia();
+            if (str_contains($e->getMessage(), 'Versi tidak lagi dapat menerima impor.')) {
+                return $this->error(423, 'VERSION_LOCKED', 'Versi tidak lagi dapat menerima impor.');
+            }
             log_message('error', 'Psychology import staging failed: {message}', ['message' => $e->getMessage()]);
             return $this->error(409, 'STATE_CONFLICT', 'Staging impor tidak dapat dibuat.');
         }
@@ -729,13 +741,28 @@ class PsychologyImportService
         try {
             if ($zip->numFiles > 250) throw new RuntimeException('Dokumen terlalu kompleks.');
             $total = 0;
+            $seenEntries = [];
             for ($i = 0; $i < $zip->numFiles; $i++) {
-                $entry = $zip->statIndex($i); $entryName = (string) ($entry['name'] ?? '');
-                $total += (int) ($entry['size'] ?? 0);
+                $entry = $zip->statIndex($i);
+                if (!is_array($entry) || !isset($entry['name'], $entry['size'])) {
+                    throw new RuntimeException('Struktur arsip DOCX tidak valid.');
+                }
+                $entryName = str_replace('\\', '/', (string) $entry['name']);
+                $normalizedName = ltrim($entryName, './');
+                if ($entryName === '' || str_contains($entryName, "\0")
+                    || preg_match('~(^|/)\.\.?(/|$)~', $entryName)
+                    || str_starts_with($entryName, '/') || preg_match('~^[A-Za-z]:~', $entryName)) {
+                    throw new RuntimeException('Path arsip DOCX tidak valid.');
+                }
+                if (isset($seenEntries[$normalizedName])) {
+                    throw new RuntimeException('Arsip DOCX memiliki nama file duplikat.');
+                }
+                $seenEntries[$normalizedName] = true;
+                $total += (int) $entry['size'];
                 if ($total > self::MAX_UNCOMPRESSED) throw new RuntimeException('Ukuran hasil ekstraksi melebihi batas.');
-                if (str_contains($entryName, '..') || str_contains($entryName, 'vbaProject'))
-                    throw new RuntimeException('Path traversal atau dokumen bermakro tidak didukung.');
-                if (str_ends_with($entryName, '.rels')) {
+                if (stripos($entryName, 'vbaProject') !== false)
+                    throw new RuntimeException('Dokumen bermakro tidak didukung.');
+                if (str_ends_with(strtolower($entryName), '.rels')) {
                     $rel = $zip->getFromIndex($i);
                     if (is_string($rel) && preg_match('/TargetMode\s*=\s*["\']External["\']/i', $rel))
                         throw new RuntimeException('Relasi eksternal Office tidak didukung.');
