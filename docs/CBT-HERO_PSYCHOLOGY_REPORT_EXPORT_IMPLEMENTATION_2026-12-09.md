@@ -319,3 +319,36 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 - Belum ada fixture DB untuk membandingkan satu peserta yang sama pada index/detail/CSV/XLSX/PDF, termasuk status PENDING, SCORE_MISSING, PROVISIONAL, FINAL, dan Attempt replacement.
 - Belum dilakukan uji browser print, cache browser/proxy, atau inspeksi file hasil di Excel/LibreOffice.
 - Status: SOURCE AUDIT COMPLETE FOR THIS PASS / RUNTIME VERIFICATION PENDING.
+
+
+## Audit integrasi 1 dari 2 — koreksi manual dan refresh UI (10 Desember 2026)
+
+### Temuan
+- Setelah POST koreksi manual berhasil, frontend memanggil `loadResponses(question_id)` tanpa `scoring_revision_id`.
+- Fungsi `loadResponses(questionId, revisionId)` mencari pasangan question + revision secara ketat. Nilai revision yang hilang menjadi `NaN`, sehingga baris soal tidak ditemukan dan panel respons tidak memuat ulang hasil koreksi yang baru tersimpan.
+- Dampaknya bukan kehilangan transaksi: koreksi, snapshot, dan pointer tetap tersimpan; masalah berada pada refresh UI setelah server mengembalikan sukses.
+
+### Perbaikan
+- Pemanggilan refresh kini mengirim `state.selectedQuestion.scoring_revision_id` bersama question ID.
+- Perbaikan dilakukan di `assets/js/manager-scoring.js` pada commit `972c952acc07becd77b82a334e4e52e035eca162`.
+
+### Verifikasi
+- Source diff telah diperiksa untuk memastikan parameter revisi dikirim.
+- Belum menjalankan browser acceptance atau uji koreksi manual terhadap database. Status: SOURCE FIXED / RUNTIME PENDING.
+
+## Audit integrasi 2 dari 2 — transaksi koreksi, snapshot, pointer, dan finalisasi (10 Desember 2026)
+
+### Hasil source audit
+- Koreksi manual mengunci Jadwal utama terlebih dahulu, kemudian Jadwal Susulan bila ada, lalu response/Attempt. Finalisasi mengunci Jadwal utama dan seluruh Jadwal Susulan sebelum memeriksa Attempt aktif dan membangun snapshot. Pola ini konsisten dengan urutan lock root → child yang dipakai pada START Susulan.
+- Koreksi manual hanya menerima Attempt FINISHED; menolak Jadwal utama/Susulan yang sudah FINAL, item VOID, MATRIX Psikologi, respons kosong, versi/domain instrumen yang tidak cocok, dan skor di luar rentang 0..max_point.
+- Idempotency key manual terikat pada response ID, skor yang dinormalisasi 4 desimal, dan alasan. Replay dengan payload sama mengembalikan snapshot koreksi terdahulu; payload berbeda ditolak. Unique key di `score_adjustment_log` menjadi perlindungan request bersamaan. Audit log, response update, snapshot, pointer, dan idempotency record berada dalam transaksi yang sama.
+- Snapshot Psikologi memeriksa ulang Attempt FINISHED, root MAIN, hubungan Jadwal root/Susulan, Kegiatan, dan membership peserta sebelum insert.
+- Official pointer tidak mundur ke Attempt ID lebih kecil; snapshot baru pada Attempt yang sama dapat memperbarui pointer. Ini menjaga rescore Attempt lama agar tidak menggantikan hasil Susulan yang lebih baru.
+- Finalisasi hanya dari Jadwal MAIN, menolak Attempt ACTIVE, memvalidasi official pointer dan konsistensi domain/versi, serta menolak scoring yang belum COMPLETE. Snapshot FINAL dan status finalisasi root/Susulan ditulis dalam satu transaksi.
+- Replay finalisasi tetap memvalidasi operasi idempotency setelah Jadwal FINAL; request key yang sama dapat mengembalikan state final, sedangkan konflik key ditolak.
+
+### Batas verifikasi dan risiko tersisa
+- Belum menjalankan uji concurrency nyata untuk koreksi vs finalisasi, START Susulan vs finalisasi, dua koreksi bersamaan, dan replay key bersamaan.
+- Upgrade SQL Phase 9 untuk kolom/index idempotency manual masih wajib dijalankan sebelum source terkait di-deploy; belum dieksekusi pada database pengguna.
+- Belum menjalankan PHPUnit, PHP lint, DB fixture, maupun end-to-end correction → rescore → finalization.
+- Source audit tidak membuktikan perilaku lock engine/database pada instalasi aktual. Status: SOURCE AUDIT COMPLETE / DATABASE AND CONCURRENCY VERIFICATION PENDING.
