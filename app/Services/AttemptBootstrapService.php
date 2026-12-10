@@ -170,17 +170,21 @@ class AttemptBootstrapService
      */
     private function referencedMediaIds($db, int $assignmentId): array
     {
-        $items = $db->table('prepared_assignment_item')
-            ->select('soal_revision_id, psych_item_revision_id')
-            ->where('prepared_assignment_id', $assignmentId)
+        $items = $db->table('prepared_assignment_item AS pai')
+            ->select('pai.soal_revision_id, pai.psych_item_revision_id, sr.id AS current_soal_revision_id')
+            ->join('soal AS s', 's.id = pai.soal_id', 'left')
+            ->join('soal_revision AS sr', 'sr.soal_id = s.id AND sr.revision_no = s.current_revision_no', 'left', false)
+            ->where('pai.prepared_assignment_id', $assignmentId)
             ->get()->getResultArray();
 
         $academicRevisionIds = [];
         $psychologyRevisionIds = [];
         foreach ($items as $item) {
             $academicId = (int) ($item['soal_revision_id'] ?? 0);
+            $currentAcademicId = (int) ($item['current_soal_revision_id'] ?? 0);
             $psychologyId = (int) ($item['psych_item_revision_id'] ?? 0);
             if ($academicId > 0) $academicRevisionIds[$academicId] = $academicId;
+            if ($currentAcademicId > 0) $academicRevisionIds[$currentAcademicId] = $currentAcademicId;
             if ($psychologyId > 0) $psychologyRevisionIds[$psychologyId] = $psychologyId;
         }
 
