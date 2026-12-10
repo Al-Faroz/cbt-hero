@@ -387,3 +387,10 @@ PHP lint, PHPUnit, dan uji DB/runtime belum dijalankan.
 - Verifikasi masih source-level; fixture DOCX dengan lebih dari 26 opsi dan runtime import belum dijalankan.
 
 - Audit lanjutan pada parser yang sama menemukan campuran kode eksplisit dan otomatis dapat menghasilkan tabrakan (contoh: opsi pertama berkode B, opsi berikutnya tanpa kode juga otomatis B). Generator kini melacak kode yang sudah dipakai dan melewati kandidat yang bertabrakan; duplikasi eksplisit tetap ditolak validasi.
+
+
+## Audit lanjutan — nilai non-finite pada validasi staging Word
+
+- Validasi staging sebelumnya memakai `is_numeric()` dan pemeriksaan nilai negatif untuk Skor Maksimum serta bobot alokasi dimensi. Notasi numerik overflow seperti `1e999` dapat lolos pemeriksaan awal sebagai nilai non-finite.
+- Validator kini mensyaratkan nilai maksimum dan bobot dimensi juga lolos `is_finite()`, sebelum baris dinyatakan VALID. Ini menyamakan gerbang staging dengan validasi domain yang fail-closed.
+- Perubahan source-level; fixture payload overflow dan uji runtime database belum dijalankan.
