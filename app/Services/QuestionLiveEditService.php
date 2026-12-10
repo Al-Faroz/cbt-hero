@@ -567,14 +567,17 @@ class QuestionLiveEditService
     private function lockActiveAttempts($db, int $questionId): array
     {
         $rows = $db->query(
-            'SELECT DISTINCT a.id
+            'SELECT a.id
              FROM attempt AS a
-             INNER JOIN prepared_assignment_item AS pai
-                ON pai.prepared_assignment_id = a.prepared_assignment_id
-             WHERE pai.soal_id = ? AND a.status = ?
+             WHERE a.status = ?
+               AND EXISTS (
+                   SELECT 1 FROM prepared_assignment_item AS pai
+                   WHERE pai.prepared_assignment_id = a.prepared_assignment_id
+                     AND pai.soal_id = ?
+               )
              ORDER BY a.id ASC
              FOR UPDATE',
-            [$questionId, 'ACTIVE']
+            ['ACTIVE', $questionId]
         )->getResultArray();
 
         return array_values(array_map(
