@@ -71,12 +71,18 @@ Gap indeks Attempt untuk filter status telah diperbaiki pada schema baseline dan
 - Hasil setiap batch langsung digabung ke accumulator statistik per dimensi; array hasil query batch dilepas sebelum batch berikutnya.
 - Tetap memakai indeks unik `psych_dimension_result(result_snapshot_id, psych_dimension_id)`; tidak perlu indeks baru untuk perubahan ini.
 
-### Temuan memory export XLSX
-- Batas peserta 50.000 dan batas operasional 100.000 baris Dimensi sudah mencegah workbook tidak terbatas.
-- Namun implementasi saat ini masih menahan beberapa representasi sekaligus: hasil query peserta, map skor dimensi, CSV string penuh, stream CSV sementara, array seluruh baris Ringkasan/Dimensi, XML sheet penuh, dan byte XLSX akhir.
-- `php://temp` dapat berpindah ke disk setelah ambang memori PHP, tetapi hasil `stream_get_contents`, array PHP, XML hasil `implode`, dan byte workbook tetap memerlukan memori proses.
-- Karena itu batas 100.000 baris adalah batas operasional jumlah data, bukan jaminan penggunaan RAM aman pada setiap hosting.
-- Refactor streaming XLSX sejati (query per halaman, tulis worksheet XML bertahap ke file sementara, `ZipArchive::addFile`, hindari CSV perantara dan array seluruh sheet) ditetapkan sebagai gap implementasi berikutnya. Jangan menaikkan batas export sebelum refactor dan pengukuran peak memory.
+### Refactor memory XLSX — tahap 1
+- Builder workbook tidak lagi membentuk XML worksheet sebagai satu string besar melalui `implode`.
+- XML tiap worksheet sekarang ditulis bertahap ke file sementara melalui `fwrite`; ZIP memasukkan file tersebut menggunakan `ZipArchive::addFile`.
+- File worksheet sementara dibersihkan setelah ZIP ditutup, termasuk pada jalur exception.
+- Format dua sheet (Ringkasan/Dimensi), inline string, escaping XML, numeric cell, freeze header, dan auto-filter dipertahankan.
+- Test workbook yang sudah ada tetap memeriksa dua sheet, nilai numerik, dan konten dimensi.
+
+### Batas refactor yang masih tersisa
+- Tahap ini belum merupakan streaming end-to-end: `exportCsv()` masih menghasilkan CSV string penuh; XLSX masih memuat hasil query peserta, map skor dimensi, array seluruh baris Ringkasan/Dimensi, dan byte XLSX akhir di memori.
+- Query export belum dipaginasi/keyset; pengambilan skor dimensi masih memakai map yang menampung seluruh snapshot.
+- Karena itu batas 50.000 peserta dan 100.000 baris Dimensi tetap dipertahankan. Batas ini adalah guard jumlah data, bukan jaminan RAM aman untuk semua hosting.
+- Tahap berikutnya harus menghilangkan CSV perantara dan map skor global, membaca peserta per halaman, mengambil skor dimensi per batch, menghasilkan baris kedua sheet secara iteratif, lalu mengirim file hasil tanpa `file_get_contents` seluruh workbook. Perlu dipastikan mekanisme response/download CI4 dan lifecycle file sementara sebelum implementasi controller.
 
 ### Status
-Perubahan batch ringkasan dimensi sudah masuk source. Pengukuran peak memory, EXPLAIN aktual, dan uji export pada volume besar belum dilakukan.
+Penulisan XML worksheet ke file sementara dan ZIP `addFile` sudah masuk source. Quality Gate commit refactor sedang berjalan saat dokumen ini diperbarui. Pengukuran peak memory, EXPLAIN aktual, serta uji export pada volume besar belum dilakukan.
