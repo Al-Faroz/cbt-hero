@@ -207,3 +207,12 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 - Source mendukung Susulan berulang melalui rantai replacement dan menjaga satu pointer resmi per membership/root. Tidak ditemukan kebutuhan perubahan source pada audit statis ini.
 - Ketahanan terhadap dua START replacement bersamaan didukung oleh lock root yang sama, tetapi belum dibuktikan melalui uji konkurensi database.
 - Fixture berantai (MAIN → SUSULAN 1 → SUSULAN 2), replacement berulang, rescore Attempt lama, replay finalisasi, serta anomali dua Attempt FINISHED belum dijalankan. Status tetap SOURCE AUDIT / VERIFICATION PENDING, bukan operational PASS.
+
+
+## Audit seluruh pemanggil ResultSnapshotService (10 Desember 2026)
+- Jalur peserta FINALIZE memakai AttemptOwnershipService yang memuat domain instrumen; domain Psikologi diteruskan ke snapshot service.
+- Jalur Paksa Selesai mengambil domain dari Jadwal Attempt sebelum scoring dan pembuatan snapshot.
+- Jalur koreksi manual mengambil psych_instrument_id dari konteks response/Jadwal, lalu mengisinya pada data Attempt sebelum membuat snapshot.
+- Jalur finalisasi manager mengisi psych_instrument_id dari Jadwal Attempt yang di-join sebelum memanggil snapshot service.
+- Dengan demikian, seluruh pemanggil yang ditemukan mengirimkan domain Psikologi sehingga guard terpusat tidak dilewati karena field domain hilang. Query guard kemudian membaca ulang status FINISHED dan relasi root/Jadwal/membership langsung dari database, bukan mempercayai status pada array pemanggil.
+- Pemeriksaan ini statis pada semua pemanggil source yang ditemukan; belum ada test runtime. Jika kelak menambah pemanggil baru, wajib memastikan psych_instrument_id diisi dari sumber Jadwal tepercaya.
