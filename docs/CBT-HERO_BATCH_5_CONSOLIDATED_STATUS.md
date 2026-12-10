@@ -89,3 +89,12 @@ Semua PR harus dipertahankan dalam urutan stack. Mergeability bukan bukti test P
 - Audit Manual Editor menemukan bahwa event perubahan Kode Opsi memanggil `syncScoreEditor()` setelah mengganti key, tetapi tidak memperbarui `option_key` pada baris matriks yang lama. Akibatnya nilai matriks opsi yang sedang diganti terbuang dan dibuat ulang sebagai nol.
 - Event kini memindahkan referensi baris matriks dari key lama ke key baru sebelum renderer disinkronkan. Nilai poin dan response role tetap ikut terbawa.
 - Perlu verifikasi browser untuk perubahan kode opsi dengan beberapa dimensi, serta kondisi kode duplikat; syntax check CI bukan pengganti acceptance UI.
+
+
+## Gap Authoring Psikologi — parity Manual Editor MATRIX/MANUAL dan MOST_LEAST
+
+- Ditemukan bug kontrak pada Manual Editor: versi MANUAL masih menampilkan/membangun matriks skor untuk butir objektif dan mengirimkannya saat simpan, sedangkan backend secara benar menolak matriks pada model MANUAL. Dampaknya butir objektif MANUAL gagal disimpan.
+- Manual Editor kini menyembunyikan editor matriks dan mengirim `score_map=[]` untuk model MANUAL; pilihan respons tetap tersedia untuk butir objektif yang dinilai manual.
+- Kontrol role matriks untuk MOST_LEAST kini hanya menampilkan SELECT/IGNORE; role REVERSE tidak ditawarkan. Perubahan jenis butir juga menyegarkan kontrol matriks. Listener ganda yang sebelumnya hanya memperbarui petunjuk jenis butir dirapikan.
+- Diperbaiki juga rename Kode Opsi agar semua nilai poin dan role pada matriks ikut dipindahkan ke kode baru, bukan hilang dan dibuat ulang nol.
+- Perlu browser acceptance untuk MATRIX, MANUAL, MOST_LEAST, dan rename kode opsi; CI syntax check saja tidak membuktikan perilaku interaksi.
