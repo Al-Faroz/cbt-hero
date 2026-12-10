@@ -193,22 +193,28 @@ class PsychologyResultService
             static fn(array $row): int => (int) $row['result_snapshot_id'], $completeRows
         )));
         if ($completeSnapshotIds !== []) {
-            $dimensionRows = $db->table('psych_dimension_result AS dr')
-                ->select('dr.result_snapshot_id, dr.psych_dimension_id, dr.dimension_code_snapshot AS code, '
-                    . 'dr.dimension_name_snapshot AS name, dr.raw_score, dr.normalized_score')
-                ->whereIn('dr.result_snapshot_id', $completeSnapshotIds)
-                ->orderBy('dr.sort_order', 'ASC')->get()->getResultArray();
+            // Keep the IN predicate bounded even when the report reaches its
+            // 10,000-participant display limit. The unique index begins with
+            // result_snapshot_id, so each chunk remains an indexed lookup.
             $byDimension = [];
-            foreach ($dimensionRows as $dimensionRow) {
-                $dimensionId = (int) $dimensionRow['psych_dimension_id'];
-                $byDimension[$dimensionId]['code'] = (string) $dimensionRow['code'];
-                $byDimension[$dimensionId]['name'] = (string) $dimensionRow['name'];
-                $byDimension[$dimensionId]['scores'][] = $dimensionRow['raw_score'];
-                $normalizedDimension = isset($normalizationAppliedSnapshotIds[(int) $dimensionRow['result_snapshot_id']])
-                    ? $this->normalizedScoreOrNull($dimensionRow['normalized_score']) : null;
-                if ($normalizedDimension !== null) {
-                    $byDimension[$dimensionId]['normalized_scores'][] = $normalizedDimension;
+            foreach (array_chunk($completeSnapshotIds, 500) as $snapshotIdChunk) {
+                $dimensionRows = $db->table('psych_dimension_result AS dr')
+                    ->select('dr.result_snapshot_id, dr.psych_dimension_id, dr.dimension_code_snapshot AS code, '
+                        . 'dr.dimension_name_snapshot AS name, dr.raw_score, dr.normalized_score')
+                    ->whereIn('dr.result_snapshot_id', $snapshotIdChunk)
+                    ->orderBy('dr.sort_order', 'ASC')->get()->getResultArray();
+                foreach ($dimensionRows as $dimensionRow) {
+                    $dimensionId = (int) $dimensionRow['psych_dimension_id'];
+                    $byDimension[$dimensionId]['code'] = (string) $dimensionRow['code'];
+                    $byDimension[$dimensionId]['name'] = (string) $dimensionRow['name'];
+                    $byDimension[$dimensionId]['scores'][] = $dimensionRow['raw_score'];
+                    $normalizedDimension = isset($normalizationAppliedSnapshotIds[(int) $dimensionRow['result_snapshot_id']])
+                        ? $this->normalizedScoreOrNull($dimensionRow['normalized_score']) : null;
+                    if ($normalizedDimension !== null) {
+                        $byDimension[$dimensionId]['normalized_scores'][] = $normalizedDimension;
+                    }
                 }
+                unset($dimensionRows);
             }
             foreach ($byDimension as $dimension) {
                 $summaryDimensions[] = [
