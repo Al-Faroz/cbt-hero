@@ -13,6 +13,7 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $service = new PsychologyResultService();
         $reflection = new ReflectionClass($service);
         $this->assertSame(10000, $reflection->getConstant('MAX_INDEX_ROWS'));
+        $this->assertSame(10000, $reflection->getConstant('MAX_PENDING_SCORING_ROWS'));
         $this->assertSame(50000, $reflection->getConstant('MAX_EXPORT_ROWS'));
 
         $fits = new ReflectionMethod($service, 'excelDimensionRowCountFits');
