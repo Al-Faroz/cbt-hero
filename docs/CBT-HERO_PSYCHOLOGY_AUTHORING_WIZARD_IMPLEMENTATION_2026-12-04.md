@@ -394,3 +394,17 @@ PHP lint, PHPUnit, dan uji DB/runtime belum dijalankan.
 - Validasi staging sebelumnya memakai `is_numeric()` dan pemeriksaan nilai negatif untuk Skor Maksimum serta bobot alokasi dimensi. Notasi numerik overflow seperti `1e999` dapat lolos pemeriksaan awal sebagai nilai non-finite.
 - Validator kini mensyaratkan nilai maksimum dan bobot dimensi juga lolos `is_finite()`, sebelum baris dinyatakan VALID. Ini menyamakan gerbang staging dengan validasi domain yang fail-closed.
 - Perubahan source-level; fixture payload overflow dan uji runtime database belum dijalankan.
+
+
+## Audit lanjutan — integritas arsip DOCX dan race kondisi lock versi
+
+Audit upload dan ekstraksi DOCX menemukan dua celah:
+- Arsip ZIP dapat memuat nama entry duplikat. Parser mengambil entry berdasarkan nama (getFromName), sehingga arsip ambigu tidak semestinya diproses.
+- Status DRAFT/locked diperiksa sebelum parsing. Versi dapat terkunci selama parsing berlangsung, tetapi job staging masih sempat dibuat.
+
+Perbaikan:
+- Parser menolak entry ZIP yang nama/path-nya kosong, absolut, memakai segmen traversal, mengandung NUL, atau berduplikasi setelah normalisasi separator.
+- Pemeriksaan nama makro dibuat case-insensitive; batas jumlah entry dan total ukuran hasil ekstraksi tetap berlaku.
+- Sebelum membuat job staging, transaksi mengunci ulang baris versi dengan SELECT ... FOR UPDATE dan memeriksa status DRAFT serta locked_at. Jika versi sudah terkunci, transaksi dibatalkan, media hasil ekstraksi dibersihkan, dan respons menjadi VERSION_LOCKED.
+
+Verifikasi masih source-level. Belum dijalankan PHP lint, fixture ZIP/DOCX ber-entry duplikat/path traversal, maupun uji konkurensi penguncian versi.
