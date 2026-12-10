@@ -54,9 +54,17 @@
                 const asset = media[match[1]];
                 if (!asset) element.append(document.createTextNode(match[0]));
                 else if (asset.kind === 'IMAGE') {
-                    const image = document.createElement('img'); image.src = asset.url;
+                    const image = document.createElement('img');
                     image.alt = 'Gambar soal'; image.loading = 'eager'; image.decoding = 'async'; image.style.maxWidth = '100%';
-                    image.className = 'd-block my-2 cbt-rich-image'; element.append(image);
+                    image.className = 'd-block my-2 cbt-rich-image';
+                    image.addEventListener('error', () => {
+                        const fallback = document.createElement('span');
+                        fallback.className = 'small text-danger d-block my-2 cbt-media-error';
+                        fallback.textContent = 'Gambar tidak dapat dimuat. Periksa koneksi atau muat ulang paket ujian.';
+                        image.replaceWith(fallback);
+                    }, {once: true});
+                    image.src = String(asset.url || '');
+                    element.append(image);
                 } else if (asset.kind === 'AUDIO') {
                     if (asset.provider === 'GDRIVE' || driveFileId(asset.url)) renderDrive(element, 'AUDIO', asset.url);
                     else {
