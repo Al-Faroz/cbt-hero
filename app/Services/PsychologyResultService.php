@@ -490,7 +490,7 @@ class PsychologyResultService
             'Skor Mentah', 'Skor Normalisasi', 'Kategori', 'Interpretasi'];
         $buildRows = function (bool $dimensionSheet) use (
             $db, $jadwalId, $schedule, $dimensions, $summaryHeaders, $dimensionHeaders
-        ): \\Generator {
+        ): \Generator {
             yield $dimensionSheet ? $dimensionHeaders : $summaryHeaders;
             $pageSize = 200;
             $offset = 0;
@@ -606,7 +606,7 @@ class PsychologyResultService
                 ['name' => 'Ringkasan', 'rows' => $buildRows(false)],
                 ['name' => 'Dimensi', 'rows' => $buildRows(true)],
             ]);
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             if (is_string($path)) @unlink($path);
             log_message('error', 'Export XLSX Psikologi gagal: {message}', ['message' => $e->getMessage()]);
             $message = str_starts_with($e->getMessage(), 'Export dibatalkan:')
