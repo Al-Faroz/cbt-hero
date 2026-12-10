@@ -476,101 +476,41 @@ class PsychologyResultService
                 'Jumlah baris dimensi melampaui batas operasional 100.000 baris per workbook. Kurangi jumlah peserta atau dimensi pada Jadwal ini.');
         }
         $summaryHeaders = array_slice($headers, 0, 13);
-        $dimensionHeaders = ['Nomor Peserta', 'Nama', 'Rombel', 'Kode Dimensi', 'Nama Dimensi',
-            'Skor Mentah', 'Skor Normalisasi', 'Kategori', 'Interpretasi'];
-        $summaryRows = [$summaryHeaders];
-        $dimensionRows = [$dimensionHeaders];
-        while (($row = fgetcsv($stream)) !== false) {
-            if (count($row) !== count($headers)) {
-                fclose($stream);
-                return $this->error(500, 'EXPORT_FAILED', 'Jumlah kolom hasil Psikologi tidak konsisten.');
-            }
-            $summary = array_slice($row, 0, 13);
-            foreach ([5, 6] as $numericIndex) {
-                $summary[$numericIndex] = $this->numericOrBlank($summary[$numericIndex] ?? '');
-            }
-            $summaryRows[] = $summary;
-
-            for ($i = 0; $i < $dimensionCount; $i++) {
-                // Excel worksheets support at most 1,048,576 rows including the header.
-                if (count($dimensionRows) >= self::MAX_EXCEL_ROWS) {
-                    fclose($stream);
-                    return $this->error(413, 'EXPORT_TOO_LARGE',
-                        'Jumlah baris dimensi melampaui kapasitas satu sheet Excel. Gunakan Jadwal dengan jumlah peserta atau dimensi lebih kecil.');
-                }
-                $rawHeader = (string) $headers[13 + $i];
-                $label = preg_replace('/ \\(Skor Mentah\\)$/u', '', $rawHeader);
-                $parts = explode(' — ', (string) $label, 2);
-                $raw = $this->numericOrBlank($row[13 + $i] ?? '');
-                $normalized = $this->numericOrBlank($row[13 + $dimensionCount + $i] ?? '');
-                $dimensionRows[] = [
-                    $row[0] ?? '', $row[1] ?? '', $row[2] ?? '',
-                    $parts[0] ?? '', $parts[1] ?? '',
-                    $raw, $normalized,
-                    $row[13 + ($dimensionCount * 2) + $i] ?? '',
-                    $row[13 + ($dimensionCount * 3) + $i] ?? '',
-                ];
-            }
-        }
-        fclose($stream);
-
-        if (count($summaryRows) - 1 > self::MAX_EXPORT_ROWS) {
-            return $this->error(413, 'EXPORT_TOO_LARGE', 'Export melebihi batas 50.000 peserta. Gunakan filter Jadwal atau hubungi administrator.');
-        }
+        $dimensionRowCount = $participantCount * $dimensionCount;
+        // Both worksheets re-read the seekable CSV stream and yield one row at a time.
+        // No full Summary/Dimension PHP row arrays are constructed.
+        $summaryRows = function () use ($stream, $summaryHeaders) {
+            yield $summaryHeaders;
+            yield from $this->summaryRowsFromCsv($stream);
+        };
+        $dimensionRows = function () use ($stream, $headers, $dimensionCount) {
+            yield ['Nomor Peserta', 'Nama', 'Rombel', 'Kode Dimensi', 'Nama Dimensi',
+                'Skor Mentah', 'Skor Normalisasi', 'Kategori', 'Interpretasi'];
+            yield from $this->dimensionRowsFromCsv($stream, $headers, $dimensionCount);
+        };
 
         try {
             $bytes = $this->buildPsychologyWorkbook([
                 ['name' => 'Ringkasan', 'rows' => $summaryRows],
                 ['name' => 'Dimensi', 'rows' => $dimensionRows],
             ]);
-        } catch (\Throwable $e) {
+        } catch (\\Throwable $e) {
             log_message('error', 'Export XLSX Psikologi gagal: {message}', ['message' => $e->getMessage()]);
+            fclose($stream);
             return $this->error(500, 'EXPORT_FAILED', 'File Excel Psikologi belum dapat dibuat.');
         }
+        fclose($stream);
 
         (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
             'EXPORT_PSYCHOLOGY_RESULTS_XLSX', 'PSYCHOLOGY_RESULT', 'Export XLSX hasil psikologi Jadwal #' . $jadwalId,
             (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
-            'jadwal', $jadwalId, null, ['participant_count' => count($summaryRows) - 1,
-                'dimension_row_count' => count($dimensionRows) - 1]);
+            'jadwal', $jadwalId, null, ['participant_count' => $participantCount,
+                'dimension_row_count' => $dimensionRowCount]);
         return ['ok' => true, 'status' => 200, 'data' => [
             'xlsx' => $bytes, 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.xlsx',
         ]];
     }
-
-    private function countMissingLatestOfficialPointers(int $jadwalId): int
-    {
-        if ($jadwalId < 1) return 0;
-        $sql = "SELECT COUNT(*) AS missing_count
-            FROM attempt a
-            WHERE a.root_jadwal_id = ?
-              AND a.status = 'FINISHED'
-              AND a.id = (
-                  SELECT MAX(a_latest.id)
-                  FROM attempt a_latest
-                  WHERE a_latest.root_jadwal_id = a.root_jadwal_id
-                    AND a_latest.peserta_kegiatan_id = a.peserta_kegiatan_id
-                    AND a_latest.status = 'FINISHED'
-              )
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM official_result_pointer op
-                  WHERE op.root_jadwal_id = a.root_jadwal_id
-                    AND op.peserta_kegiatan_id = a.peserta_kegiatan_id
-                    AND op.attempt_id = a.id
-              )";
-        $row = Database::connect()->query($sql, [$jadwalId])->getRowArray();
-        return (int) ($row['missing_count'] ?? 0);
-    }
-
-    private function excelDimensionRowCountFits(int $participantCount, int $dimensionCount): bool
-    {
-        if ($participantCount < 0 || $dimensionCount < 0) return false;
-        return ($participantCount * $dimensionCount) + 1 <= self::MAX_XLSX_DIMENSION_ROWS
-            && ($participantCount * $dimensionCount) + 1 <= self::MAX_EXCEL_ROWS;
-    }
-
-    private function numericOrBlank(mixed $value): int|float|string
+int|float|string
     {
         if ($value === null || $value === '' || !is_numeric($value)) return '';
         $number = (float) $value;
@@ -600,7 +540,43 @@ class PsychologyResultService
                 $workbookSheets .= '<sheet name="' . $sheetName . '" sheetId="' . $sheetNo . '" r:id="rId' . $sheetNo . '"/>';
                 $sheetRelations .= '<Relationship Id="rId' . $sheetNo . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $sheetNo . '.xml"/>';
                 $sheetOverrides .= '<Override PartName="/xl/worksheets/sheet' . $sheetNo . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
-                $zip->addFromString('xl/worksheets/sheet' . $sheetNo . '.xml', $this->psychologyWorksheetXml($sheet['rows']));
+                $zip->addFromString('xl/worksheets/sheet' . $sheetNo . '.xml', $this->psychologyWorks    private function buildPsychologyWorkbook(array $sheets): string
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'cbt_psych_');
+        if ($tmp === false) throw new RuntimeException('File sementara tidak dapat dibuat.');
+        @unlink($tmp);
+        $path = $tmp . '.xlsx';
+        $zip = new ZipArchive();
+        if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            @unlink($path);
+            throw new RuntimeException('Paket Excel tidak dapat dibuat.');
+        }
+
+        $sheetOverrides = '';
+        $sheetRelations = '';
+        $workbookSheets = '';
+        $sheetPaths = [];
+        try {
+            foreach ($sheets as $index => $sheet) {
+                $sheetNo = $index + 1;
+                $sheetName = htmlspecialchars((string) $sheet['name'], ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                $workbookSheets .= '<sheet name="' . $sheetName . '" sheetId="' . $sheetNo . '" r:id="rId' . $sheetNo . '"/>';
+                $sheetRelations .= '<Relationship Id="rId' . $sheetNo . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $sheetNo . '.xml"/>';
+                $sheetOverrides .= '<Override PartName="/xl/worksheets/sheet' . $sheetNo . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+                $sheetPath = tempnam(sys_get_temp_dir(), 'cbt_psych_sheet_');
+                if ($sheetPath === false) throw new RuntimeException('File sementara worksheet tidak dapat dibuat.');
+                $sheetPaths[] = $sheetPath;
+                $handle = fopen($sheetPath, 'wb');
+                if ($handle === false) throw new RuntimeException('Worksheet tidak dapat ditulis.');
+                try {
+                    $rows = is_callable($sheet['rows']) ? ($sheet['rows'])() : $sheet['rows'];
+                    $this->writePsychologyWorksheet($handle, $rows);
+                } finally {
+                    fclose($handle);
+                }
+                if (!$zip->addFile($sheetPath, 'xl/worksheets/sheet' . $sheetNo . '.xml')) {
+                    throw new RuntimeException('Worksheet tidak dapat ditambahkan ke paket Excel.');
+                }
             }
             $zip->addFromString('[Content_Types].xml',
                 '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -623,78 +599,115 @@ class PsychologyResultService
                 '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
                 . $sheetRelations . '</Relationships>');
-        } catch (\Throwable $e) {
+        } catch (\\Throwable $e) {
             $zip->close();
             @unlink($path);
+            foreach ($sheetPaths as $sheetPath) @unlink($sheetPath);
             throw $e;
         }
 
         $zip->close();
+        foreach ($sheetPaths as $sheetPath) @unlink($sheetPath);
         $bytes = file_get_contents($path);
         @unlink($path);
         if ($bytes === false || strlen($bytes) < 500) throw new RuntimeException('File Excel kosong.');
         return $bytes;
     }
 
-    private function psychologyWorksheetXml(array $rows): string
+    /** @param resource $handle */
+    private function writePsychologyWorksheet($handle, iterable $rows): void
     {
-        $xmlRows = [];
-        foreach (array_values($rows) as $rowIndex => $row) {
-            $cells = [];
+        $rowCount = 0;
+        $columnCount = 1;
+        $prefix = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
+            . '<sheetData>';
+        if (fwrite($handle, $prefix) === false) throw new RuntimeException('Header worksheet gagal ditulis.');
+        foreach ($rows as $row) {
+            $rowCount++;
+            if ($rowCount === 1) $columnCount = count($row);
+            $cells = '';
             foreach (array_values($row) as $columnIndex => $value) {
                 if ($value === null || $value === '') continue;
-                $reference = $this->excelColumnName($columnIndex + 1) . ($rowIndex + 1);
+                $reference = $this->excelColumnName($columnIndex + 1) . $rowCount;
                 if (is_int($value) || is_float($value)) {
                     $numeric = number_format((float) $value, 8, '.', '');
                     $numeric = rtrim(rtrim($numeric, '0'), '.');
                     if ($numeric === '' || $numeric === '-0') $numeric = '0';
-                    $cells[] = '<c r="' . $reference . '"><v>' . $numeric . '</v></c>';
+                    $cells .= '<c r="' . $reference . '"><v>' . $numeric . '</v></c>';
                 } else {
                     $text = $this->csvSafe($value);
-                    $cells[] = '<c r="' . $reference . '" t="inlineStr"><is><t xml:space="preserve">'
+                    $cells .= '<c r="' . $reference . '" t="inlineStr"><is><t xml:space="preserve">'
                         . htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</t></is></c>';
                 }
             }
-            $xmlRows[] = '<row r="' . ($rowIndex + 1) . '">' . implode('', $cells) . '</row>';
+            if (fwrite($handle, '<row r="' . $rowCount . '">' . $cells . '</row>') === false) {
+                throw new RuntimeException('Baris worksheet gagal ditulis.');
+            }
         }
-        $lastColumn = $this->excelColumnName(max(1, count($rows[0] ?? [])));
-        $lastRow = max(1, count($rows));
-        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
-            . '<sheetData>' . implode('', $xmlRows) . '</sheetData>'
-            . '<autoFilter ref="A1:' . $lastColumn . $lastRow . '"/>'
-            . '</worksheet>';
+        $suffix = '</sheetData><autoFilter ref="A1:' . $this->excelColumnName(max(1, $columnCount))
+            . max(1, $rowCount) . '"/></worksheet>';
+        if (fwrite($handle, $suffix) === false) throw new RuntimeException('Footer worksheet gagal ditulis.');
     }
 
-    private function excelColumnName(int $index): string
+    private function summaryRowsFromCsv($stream): \\Generator
     {
-        $name = '';
-        while ($index > 0) {
-            $index--;
-            $name = chr(65 + ($index % 26)) . $name;
-            $index = intdiv($index, 26);
+        rewind($stream);
+        $headers = fgetcsv($stream);
+        if (is_array($headers) && isset($headers[0])) {
+            $headers[0] = preg_replace('/^\\xEF\\xBB\\xBF/', '', (string) $headers[0]);
         }
-        return $name;
+        while (($row = fgetcsv($stream)) !== false) {
+            if (!is_array($headers) || count($row) !== count($headers)) {
+                throw new RuntimeException('Jumlah kolom hasil Psikologi tidak konsisten.');
+            }
+            $summary = array_slice($row, 0, 13);
+            foreach ([5, 6] as $numericIndex) {
+                $summary[$numericIndex] = $this->numericOrBlank($summary[$numericIndex] ?? '');
+            }
+            yield $summary;
+        }
     }
 
-    public function pendingScoring(int $jadwalId, array $actor): array
+    private function dimensionRowsFromCsv($stream, array $headers, int $dimensionCount): \\Generator
     {
-        $db = Database::connect();
-        $schedule = $db->table('jadwal AS j')
-            ->select('j.id, j.results_finalized_at, j.psych_instrument_version_id, pi.nama AS instrument_name')
-            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
-            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
-            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
-            ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
-        if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
-        if ($schedule['results_finalized_at'] !== null) {
-            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
-                'VIEW_PSYCHOLOGY_PENDING_SCORING', 'PSYCHOLOGY_RESULT',
-                'Membuka antrean koreksi Jadwal Psikologi yang sudah FINAL #' . $jadwalId,
-                (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
-                'jadwal', $jadwalId, null, ['pending_count' => 0, 'finalized' => true]);
-            return ['ok' => true, 'status' => 200, 'data' => [
+        rewind($stream);
+        fgetcsv($stream);
+        while (($row = fgetcsv($stream)) !== false) {
+            if (count($row) !== count($headers)) {
+                throw new RuntimeException('Jumlah kolom hasil Psikologi tidak konsisten.');
+            }
+            for ($i = 0; $i < $dimensionCount; $i++) {
+                $rawHeader = (string) $headers[13 + $i];
+                $label = preg_replace('/ \\(Skor Mentah\\)$/u', '', $rawHeader);
+                $parts = explode(' — ', (string) $label, 2);
+                yield [
+                    $row[0] ?? '', $row[1] ?? '', $row[2] ?? '',
+                    $parts[0] ?? '', $parts[1] ?? '',
+                    $this->numericOrBlank($row[13 + $i] ?? ''),
+                    $this->numericOrBlank($row[13 + $dimensionCount + $i] ?? ''),
+                    $row[13 + ($dimensionCount * 2) + $i] ?? '',
+                    $row[13 + ($dimensionCount * 3) + $i] ?? '',
+                ];
+            }
+        }
+    }
+
+    private function psychologyWorksheetXml(array $rows): string
+    {
+        $stream = fopen('php://temp', 'w+b');
+        if ($stream === false) throw new RuntimeException('Worksheet stream tidak dapat dibuat.');
+        try {
+            $this->writePsychologyWorksheet($stream, $rows);
+            rewind($stream);
+            return (string) stream_get_contents($stream);
+        } finally {
+            fclose($stream);
+        }
+    }
+
+ return ['ok' => true, 'status' => 200, 'data' => [
                 'schedule' => $schedule, 'pending_count' => 0, 'items' => [], 'finalized' => true,
             ]];
         }
