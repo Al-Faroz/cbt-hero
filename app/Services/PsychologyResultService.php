@@ -536,7 +536,6 @@ class PsychologyResultService
         if ($jadwalId < 1) return 0;
         $sql = "SELECT COUNT(*) AS missing_count
             FROM attempt a
-            INNER JOIN jadwal attempt_j ON attempt_j.id = a.jadwal_id
             WHERE a.root_jadwal_id = ?
               AND a.status = 'FINISHED'
               AND a.id = (
