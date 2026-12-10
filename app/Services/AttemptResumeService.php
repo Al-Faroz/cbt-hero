@@ -96,12 +96,16 @@ class AttemptResumeService
                     'Verifikasi Exam Browser belum tersedia. Attempt ini belum dapat dilanjutkan melalui mode wajib Exambro.');
             }
 
-            if ($generation !== (int) $attempt['client_generation']) {
-                $db->transRollback();
-                return $this->error(409, 'CLIENT_GENERATION_MISMATCH', 'Akses ujian sudah berubah. Muat ulang identitas client.');
-            }
-
-            $clientError = $ownership->validateClient($attempt, $clientUuid, $generation);
+            $openPause = !empty($attempt['pause_started_at'])
+                ? $db->table('attempt_pause_event')->where('attempt_id', $attemptId)
+                    ->where('ended_at', null)->orderBy('id', 'DESC')->get()->getRowArray()
+                : null;
+            $clientError = $ownership->validateClientForResume(
+                $attempt,
+                $clientUuid,
+                $generation,
+                $openPause['reason'] ?? null
+            );
             if ($clientError !== null) {
                 $db->transRollback();
                 return $this->error($clientError['status'], $clientError['code'], $clientError['message']);
@@ -123,8 +127,6 @@ class AttemptResumeService
 
             $now = $ownership->now();
             if (!empty($attempt['pause_started_at'])) {
-                $openPause = $db->table('attempt_pause_event')->where('attempt_id', $attemptId)
-                    ->where('ended_at', null)->orderBy('id', 'DESC')->get()->getRowArray();
                 $pauseReason = (string) ($openPause['reason'] ?? '');
                 if ($pauseReason === 'FULLSCREEN_EXIT') {
                     $db->transRollback();
