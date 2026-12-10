@@ -288,6 +288,7 @@ class PsychologyResultService
         // performs its two lazy passes.
         $db->query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
         $db->transBegin();
+        try {
         $schedule = $db->table('jadwal AS j')
             ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, j.results_finalized_at, pi.nama AS instrument_name, v.version_label')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
@@ -492,6 +493,12 @@ class PsychologyResultService
             $db->transRollback();
             return $this->error(413, 'EXPORT_TOO_LARGE',
                 'Jumlah baris dimensi melampaui batas operasional 100.000 baris per workbook. Kurangi jumlah peserta atau dimensi pada Jadwal ini.');
+        }
+
+        } catch (\\Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Persiapan snapshot export XLSX gagal: {message}', ['message' => $e->getMessage()]);
+            return $this->error(500, 'EXPORT_FAILED', 'Persiapan file Excel Psikologi belum dapat dilakukan.');
         }
 
         $summaryHeaders = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah',
