@@ -42,7 +42,11 @@ class QuestionMediaService
         if (!is_dir($folder) && !mkdir($folder, 0750, true) && !is_dir($folder))
             throw new RuntimeException('Penyimpanan media tidak tersedia.');
         $name = bin2hex(random_bytes(20)) . '.' . $extension;
-        if (file_put_contents($folder . $name, $bytes, LOCK_EX) === false) throw new RuntimeException('Gambar tidak dapat disimpan.');
+        $written = file_put_contents($folder . $name, $bytes, LOCK_EX);
+        if ($written !== strlen($bytes)) {
+            $this->removeStoredFile($folder . $name, 'penulisan gambar impor tidak lengkap');
+            throw new RuntimeException('Gambar tidak dapat disimpan secara utuh.');
+        }
         try {
             $db = Database::connect();
             $db->table('media_assets')->insert(['storage_type' => 'LOCAL', 'media_kind' => 'IMAGE',
@@ -50,7 +54,10 @@ class QuestionMediaService
                 'size_bytes' => strlen($bytes), 'sha256' => hash('sha256', $bytes),
                 'status' => 'ACTIVE', 'created_by' => $actor]);
             return (int) $db->insertID();
-        } catch (Throwable $e) { @unlink($folder . $name); throw $e; }
+        } catch (Throwable $e) {
+            $this->removeStoredFile($folder . $name, 'pembuatan record gambar impor gagal');
+            throw $e;
+        }
     }
 
     public function discardImport(int $id): void
@@ -92,7 +99,7 @@ class QuestionMediaService
                 $db->transRollback();
                 return;
             }
-            @unlink(WRITEPATH . 'uploads/' . $asset['file_path']);
+            $this->removeStoredFile(WRITEPATH . 'uploads/' . $asset['file_path'], 'record media impor telah dihapus');
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('warning', 'Pembersihan media impor dilewati: {message}', ['message' => $e->getMessage()]);
@@ -121,7 +128,7 @@ class QuestionMediaService
                 'status' => 'ACTIVE', 'created_by' => $actor]);
             return ['ok' => true, 'status' => 201, 'data' => ['id' => (int) $db->insertID(), 'kind' => 'IMAGE']];
         } catch (Throwable $e) {
-            @unlink($folder . $name);
+            $this->removeStoredFile($folder . $name, 'upload gambar gagal');
             return $this->error(503, 'STORAGE_ERROR', 'Gambar gagal disimpan.');
         }
     }
@@ -306,6 +313,16 @@ class QuestionMediaService
             if (is_string($candidate) && preg_match('/^[A-Za-z0-9_-]{10,200}$/D', $candidate)) $id = $candidate;
         }
         return $id;
+    }
+
+    private function removeStoredFile(string $path, string $context): void
+    {
+        if (is_file($path) && !@unlink($path)) {
+            log_message('warning', 'File media yatim tidak dapat dibersihkan ({context}): {path}', [
+                'context' => $context,
+                'path' => $path,
+            ]);
+        }
     }
 
     private function error(int $status, string $code, string $message): array
