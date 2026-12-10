@@ -84,6 +84,7 @@
             ['Status finalisasi snapshot–Jadwal', summary.finalization_mismatch_count],
             ['Pointer Attempt pengganti', summary.attempt_replacement_mismatch_count],
             ['Pointer versi snapshot', summary.snapshot_version_mismatch_count],
+            ['Attempt terbaru tanpa official pointer', summary.missing_official_pointer_count],
         ].filter(([, count]) => Number(count || 0) > 0);
         if (integrityIssues.length) {
             const warning = document.createElement('div');
@@ -108,6 +109,7 @@
             'version_mismatch_count', 'schedule_link_mismatch_count', 'attempt_status_mismatch_count',
             'membership_mismatch_count', 'pointer_relation_mismatch_count', 'finalization_mismatch_count',
             'attempt_replacement_mismatch_count', 'snapshot_version_mismatch_count',
+            'missing_official_pointer_count',
         ].some(key => Number(data.summary?.[key] || 0) > 0);
         renderSummary(data.summary);
         if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at) || hasIntegrityMismatch;
