@@ -171,3 +171,11 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 ## Proteksi finalisasi dan UX integrity mismatch
 - UI hasil kini menampilkan rincian semua jenis mismatch pointer/membership/Attempt/Jadwal/versi, serta menonaktifkan export CSV/XLSX, PDF Jadwal, detail terkait, dan finalisasi saat ditemukan mismatch.
 - `ResultFinalizationService` menambahkan pemeriksaan server-side untuk jadwal Psikologi sebelum membuat snapshot FINAL. Pointer yang tidak cocok dengan root Attempt, relasi jadwal, membership peserta/Kegiatan, snapshot pemilik, atau result_type ditolak; pemeriksaan tidak mengubah alur finalisasi Akademik.
+
+
+## Audit koreksi manual → snapshot → pointer → finalisasi
+- `ManualOverrideService` mengunci Jadwal utama sebelum koreksi, menolak koreksi setelah FINAL, hanya menerima Attempt FINISHED, dan membuat snapshot baru dalam transaksi yang sama dengan perubahan nilai serta audit log.
+- `ResultSnapshotService` memperbarui pointer hanya bila Attempt yang membuat snapshot bukan Attempt yang lebih lama dari target pointer. Koreksi/rescore Attempt lama tidak dapat menggantikan hasil Susulan yang lebih baru; snapshot historis tetap disimpan.
+- Finalisasi root mengunci Jadwal utama dan Jadwal Susulan, menolak Attempt aktif, menghitung ulang seluruh Attempt FINISHED, lalu menulis snapshot FINAL dan pointer dalam transaksi finalisasi. Snapshot FINAL hanya dapat dibuat dari scoring COMPLETE.
+- Guard pointer finalisasi diperketat: pointer harus menunjuk Attempt FINISHED, membership peserta/Kegiatan yang tepat, Jadwal root/Susulan dalam Kegiatan yang sama, dan snapshot Psikologi milik Attempt yang tepat.
+- Ditemukan duplikasi nama method unit test pada file laporan (yang pertama hanya assertion placeholder). Placeholder dihapus; hanya regression test yang benar-benar memanggil helper validasi yang dipertahankan. PHPUnit belum dijalankan.
