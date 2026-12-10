@@ -623,7 +623,11 @@ class PsychologyResultService
                 ['name' => 'Ringkasan', 'rows' => $buildRows(false)],
                 ['name' => 'Dimensi', 'rows' => $buildRows(true)],
             ]);
+            if (!$db->transCommit()) {
+                throw new RuntimeException('Transaksi snapshot export XLSX gagal di-commit.');
+            }
         } catch (\Throwable $e) {
+            $db->transRollback();
             if (is_string($path)) @unlink($path);
             log_message('error', 'Export XLSX Psikologi gagal: {message}', ['message' => $e->getMessage()]);
             $integrityFailure = str_starts_with($e->getMessage(), 'Export dibatalkan:');
