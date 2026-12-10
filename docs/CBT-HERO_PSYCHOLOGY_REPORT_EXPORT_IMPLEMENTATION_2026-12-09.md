@@ -429,3 +429,8 @@ Catatan: ini membatasi ukuran hasil yang dimuat ke memori, tetapi implementasi X
 - Perubahan mencakup limit index 10.000 baris, export 50.000 peserta, chunk query dimensi 500 snapshot ID, batas operasional XLSX 100.000 baris Dimensi, dan deteksi Attempt FINISHED terbaru tanpa official pointer.
 - Run #237 pada commit sebelum pengetatan query missing-pointer juga PASS 43 tests / 112 assertions; run #243 adalah quality gate untuk source akhir setelah query missing-pointer disederhanakan.
 - DB integration, EXPLAIN/query plan, pengukuran memori, validasi file Excel/LibreOffice, browser Print, dan concurrency tetap pending.
+
+### Batas antrean koreksi manual
+- Audit menemukan `pendingScoring()` juga mengambil seluruh respons NEEDS_REVIEW/PENDING_MANUAL tanpa limit.
+- Query kini mengambil maksimal 10.001 baris untuk mendeteksi overflow dan menolak antrean di atas 10.000 respons dengan HTTP 413; tidak mengembalikan antrean terpotong yang berisiko memberi kesan semua koreksi sudah tampil.
+- Audit history sudah memiliki batas tetap 200 record; detail individual dibatasi pada item dalam satu Attempt.
