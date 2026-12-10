@@ -19,7 +19,7 @@ Audit source-level terhadap kepemilikan Attempt, session peserta, client UUID/ge
 - Pause fullscreen tetap wajib melalui `AttemptFullscreenGuardService`; tidak bisa memakai jalur rebind Reset Akses.
 - RESUME tetap mensyaratkan session peserta yang valid, akses Jadwal BUKA, Attempt ACTIVE, root dan Susulan belum FINAL, token valid (jika token diaktifkan), serta pemeriksaan Exam Browser fail-closed.
 
-Regression unit tests ditambahkan pada `tests/unit/AttemptResetAccessResumeTest.php` untuk enam kondisi: rebind sesudah reset dengan session baru, session lama, tanpa pause, fullscreen, generation kedaluwarsa, dan takeover saat UUID lama masih terikat.
+Regression unit tests ditambahkan pada `tests/unit/AttemptResetAccessResumeTest.php` untuk tujuh kondisi: rebind sesudah reset dengan session baru, session lama, timestamp detik yang sama, tanpa pause, fullscreen, generation kedaluwarsa, dan takeover saat UUID lama masih terikat.
 
 ## Konfirmasi source-level lain
 
