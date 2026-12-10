@@ -82,3 +82,10 @@ Semua PR harus dipertahankan dalam urutan stack. Mergeability bukan bukti test P
 - Regression test ditambahkan untuk kunci kosong, format valid, dan format tidak valid.
 - CI commit `7296236` PASS: PHP lint + PHPUnit **39 tests / 85 assertions** pada PHP 8.2 dan 8.3; JavaScript syntax PASS pada Node 22.
 - Cakupan ini unit/static gate; penyimpanan norma ke MySQL dan alur UI browser tetap menunggu integration/acceptance test.
+
+
+## Gap Authoring Psikologi — pelestarian matriks saat rename opsi
+
+- Audit Manual Editor menemukan bahwa event perubahan Kode Opsi memanggil `syncScoreEditor()` setelah mengganti key, tetapi tidak memperbarui `option_key` pada baris matriks yang lama. Akibatnya nilai matriks opsi yang sedang diganti terbuang dan dibuat ulang sebagai nol.
+- Event kini memindahkan referensi baris matriks dari key lama ke key baru sebelum renderer disinkronkan. Nilai poin dan response role tetap ikut terbawa.
+- Perlu verifikasi browser untuk perubahan kode opsi dengan beberapa dimensi, serta kondisi kode duplikat; syntax check CI bukan pengganti acceptance UI.
