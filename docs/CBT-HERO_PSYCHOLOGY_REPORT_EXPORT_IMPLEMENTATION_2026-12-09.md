@@ -420,5 +420,5 @@ Catatan: ini membatasi ukuran hasil yang dimuat ke memori, tetapi implementasi X
 - Ditambahkan pemeriksaan terhadap Attempt FINISHED terbaru per root Jadwal + membership yang tidak memiliki baris `official_result_pointer` yang menunjuk Attempt tersebut.
 - Ringkasan UI menampilkan `missing_official_pointer_count`; mismatch memblokir ekspor/finalisasi melalui flag integritas.
 - CSV/XLSX dan PDF Jadwal ditolak HTTP 409 jika ada Attempt FINISHED terbaru yang belum memiliki official pointer, sehingga daftar hasil yang tampak lengkap tidak menyembunyikan Attempt yang hilang.
-- Pemeriksaan mencakup Jadwal MAIN dan Susulan langsung di bawah root yang sama.
+- Pemeriksaan mencakup seluruh Attempt FINISHED terbaru dalam kelompok root Jadwal + membership, termasuk jika relasi Jadwal Attempt ternyata malformed; kondisi malformed tidak boleh membuat Attempt hilang dari rekonsiliasi.
 - Query memakai index existing `attempt(root_jadwal_id, peserta_kegiatan_id)` dan unique `official_result_pointer(root_jadwal_id, peserta_kegiatan_id)`; execution plan belum diperiksa di DB aktual.
