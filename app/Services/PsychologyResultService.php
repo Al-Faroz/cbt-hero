@@ -687,6 +687,19 @@ class PsychologyResultService
         if (fwrite($handle, $suffix) === false) throw new RuntimeException('Footer worksheet gagal ditulis.');
     }
 
+    private function psychologyWorksheetXml(array $rows): string
+    {
+        $stream = fopen('php://temp', 'w+b');
+        if ($stream === false) throw new RuntimeException('Worksheet stream tidak dapat dibuat.');
+        try {
+            $this->writePsychologyWorksheet($stream, $rows);
+            rewind($stream);
+            return (string) stream_get_contents($stream);
+        } finally {
+            fclose($stream);
+        }
+    }
+
     private function excelColumnName(int $index): string
     {
         $name = '';
