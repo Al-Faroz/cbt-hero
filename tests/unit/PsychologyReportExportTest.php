@@ -194,6 +194,32 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertStringNotContainsString('r="B3"', $xml);
     }
 
+    public function testWorksheetWriterAcceptsLazyGeneratorRows(): void
+    {
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'writePsychologyWorksheet');
+        $path = tempnam(sys_get_temp_dir(), 'psych_xlsx_stream_test_');
+        $this->assertNotFalse($path);
+        $handle = fopen($path, 'wb');
+        $rows = (static function (): Generator {
+            yield ['Nama', 'Skor'];
+            yield ['Peserta A', 70];
+            yield ['Peserta B', 85];
+        })();
+
+        try {
+            $method->invoke($service, $handle, $rows);
+            fclose($handle);
+            $xml = file_get_contents($path);
+            $this->assertStringContainsString('Peserta A', (string) $xml);
+            $this->assertStringContainsString('<c r="B3"><v>85</v></c>', (string) $xml);
+            $this->assertStringContainsString('autoFilter ref="A1:B3"', (string) $xml);
+        } finally {
+            if (is_resource($handle)) fclose($handle);
+            @unlink($path);
+        }
+    }
+
     public function testWorkbookContainsSeparateSummaryAndDimensionSheets(): void
     {
         if (!class_exists(ZipArchive::class)) {
