@@ -1,0 +1,63 @@
+# CBT-HERO — Audit Query Plan & Indeks Laporan Psikologi
+
+Tanggal: 10 Desember 2026  
+Branch: `feat/psychology-report-exports-spec`  
+Target database: MariaDB 10.4.32 (sesuai dump lokal 10 Desember 2026)
+
+## Temuan berbasis source dan dump
+
+1. Query pemeriksaan Attempt FINISHED terbaru memfilter:
+   - outer: `root_jadwal_id + status`;
+   - correlated lookup: `root_jadwal_id + peserta_kegiatan_id + status`.
+2. Dump lokal dan schema baseline sebelumnya hanya memiliki:
+   - `idx_attempt_root_participant(root_jadwal_id, peserta_kegiatan_id)`;
+   - `uq_attempt_number(root_jadwal_id, peserta_kegiatan_id, attempt_no)`.
+   Kedua indeks tersebut tidak menempatkan `status` sebagai key part. Query masih dapat memakai prefix root/membership, tetapi filter status tidak seluruhnya terlayani indeks.
+3. Antrean koreksi memakai `attempt_response(attempt_id, scoring_state)`; indeks ini sudah cocok untuk lookup response setelah Attempt ditemukan.
+4. Official report lookup memakai `official_result_pointer(root_jadwal_id, peserta_kegiatan_id)`; unique index sudah sesuai.
+5. Snapshot latest-version memakai `result_snapshot(attempt_id, snapshot_version)`; unique index sudah sesuai.
+6. Dimension result memakai `psych_dimension_result(result_snapshot_id, psych_dimension_id)`; filter snapshot sudah terindeks. Sort `sort_order` masih berpotensi filesort, tetapi batch maksimum 500 snapshot dan belum ada bukti bahwa indeks tambahan akan memberi manfaat.
+
+## Perbaikan
+
+Ditambahkan indeks:
+
+```sql
+attempt(root_jadwal_id, status, peserta_kegiatan_id)
+```
+
+Indeks ini melayani filter root + FINISHED pada outer scan, sekaligus root + FINISHED + membership pada correlated lookup dan antrean Attempt untuk laporan. Primary key InnoDB tersedia sebagai suffix implisit pada secondary index untuk membantu lookup nilai MAX(id).
+
+Perubahan sinkron:
+- `docs/CBT-HERO_SCHEMA_v1.0.sql`
+- `docs/CBT-HERO_DATABASE_ERD_FINAL.md`
+- `docs/CBT-HERO_PHASE_5P_QUERY_PLAN_INDEX_UPGRADE_2026-12-10.sql`
+
+Upgrade SQL hanya menambah satu indeks dan menggunakan `ADD INDEX IF NOT EXISTS`; jalankan setelah backup. Tidak ada perubahan data.
+
+## Status EXPLAIN
+
+Belum dapat dinyatakan PASS. Dump lokal berisi 0 Attempt, 0 Attempt Response, 0 Result Snapshot, 0 Official Result Pointer, dan 0 Dimension Result. Karena tabel hasil kosong, EXPLAIN lokal tidak dapat menguji distribusi kardinalitas dan performa pada beban nyata. Source repository juga tidak menyediakan koneksi ke MariaDB lokal.
+
+Script read-only:
+- `docs/CBT-HERO_PSYCHOLOGY_REPORT_QUERY_PLAN_DIAGNOSTICS_READONLY_2026-12-10.sql`
+
+Script menjalankan SHOW INDEX dan EXPLAIN FORMAT=JSON untuk:
+- missing official pointer;
+- pending scoring queue;
+- official pointer report;
+- dimension result lookup.
+
+## Kriteria audit lanjutan
+
+Setelah indeks diterapkan pada DB lokal dan tersedia data uji yang representatif:
+- pastikan key yang dipilih untuk tabel `attempt` adalah `idx_attempt_root_status_membership` pada query missing pointer/pending queue;
+- pastikan `uq_official_result` atau prefix uniknya dipakai untuk pointer lookup;
+- pastikan `uq_result_snapshot_version` dipakai untuk latest snapshot per Attempt;
+- pastikan `idx_response_scoring` atau `uq_attempt_response` dipakai sesuai join order antrean;
+- catat `rows`, `filtered`, `Extra`, dan estimasi biaya sebelum menambah indeks lain;
+- jangan menambah indeks sort dimensi tanpa bukti EXPLAIN dan pengukuran.
+
+## Kesimpulan
+
+<text>Gap indeks Attempt untuk filter status telah diperbaiki pada schema baseline dan disediakan upgrade SQL. Kesesuaian rencana eksekusi aktual serta performa pada data representatif masih menunggu hasil EXPLAIN dari MariaDB lokal; belum diklaim PASS.</text>
