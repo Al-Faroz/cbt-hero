@@ -100,6 +100,26 @@ final class AttemptResetAccessResumeTest extends CIUnitTestCase
         $this->assertSame('REAUTH_REQUIRED', $error['code']);
     }
 
+    public function testSessionCreatedInSameSecondAsResetIsNotAccepted(): void
+    {
+        $service = new AttemptOwnershipService();
+        $attempt = [
+            'client_uuid' => null,
+            'client_generation' => 3,
+            'pause_started_at' => '2026-12-10 12:00:00',
+        ];
+
+        $error = $service->validateClientForResume(
+            $attempt,
+            'client-new-uuid-0001',
+            3,
+            'Reset Akses oleh Manager',
+            '2026-12-10T12:00:00+07:00'
+        );
+
+        $this->assertSame('REAUTH_REQUIRED', $error['code']);
+    }
+
     public function testExistingClientBindingCannotBeTakenOver(): void
     {
         $service = new AttemptOwnershipService();
