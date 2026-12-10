@@ -60,4 +60,4 @@ Setelah indeks diterapkan pada DB lokal dan tersedia data uji yang representatif
 
 ## Kesimpulan
 
-<text>Gap indeks Attempt untuk filter status telah diperbaiki pada schema baseline dan disediakan upgrade SQL. Kesesuaian rencana eksekusi aktual serta performa pada data representatif masih menunggu hasil EXPLAIN dari MariaDB lokal; belum diklaim PASS.</text>
+Gap indeks Attempt untuk filter status telah diperbaiki pada schema baseline dan disediakan upgrade SQL. Kesesuaian rencana eksekusi aktual serta performa pada data representatif masih menunggu hasil EXPLAIN dari MariaDB lokal; belum diklaim PASS.
