@@ -408,7 +408,7 @@ Perbaikan source:
 - Daftar hasil dan PDF Jadwal dibatasi maksimal 10.000 baris; query mengambil maksimal 10.001 untuk mendeteksi overflow dan mengembalikan HTTP 413 `REPORT_TOO_LARGE` secara fail-closed.
 - Export CSV/XLSX dibatasi maksimal 50.000 peserta dengan query limit 50.001 untuk mendeteksi overflow.
 - Pengambilan `psych_dimension_result` dipecah menjadi kelompok maksimal 500 snapshot ID per query, menghindari satu IN-list sangat besar.
-- XLSX menghitung kapasitas sheet Dimensi sebelum membentuk array worksheet; jumlah peserta × dimensi + header tidak boleh melebihi 1.048.576 baris.
+- XLSX menghitung kapasitas sheet Dimensi sebelum membentuk array worksheet; batas operasional ditetapkan 100.000 baris per workbook (lebih rendah dari batas teknis Excel 1.048.576) untuk menjaga penggunaan memori, selain tetap mematuhi batas teknis Excel.
 - `result_count` internal ditambahkan pada hasil export CSV agar XLSX dapat melakukan preflight tanpa menghitung baris CSV secara keliru saat isi teks mengandung newline.
 - Regression test ditambahkan untuk batas dataset dan batas kapasitas worksheet Excel.
 
