@@ -364,3 +364,10 @@ PHP lint, PHPUnit, dan uji DB/runtime belum dijalankan.
 - Karena runtime hanya menerapkan norma dengan exact match terhadap `psych_population_key_snapshot`, penyimpanan norma sekarang mewajibkan `norm_group` non-kosong dengan format kunci yang valid.
 - Preflight menandai norma legacy dengan kunci populasi kosong sebagai error agar norma yang tidak mungkin dipakai tidak ikut dipublikasikan seolah-olah aktif.
 - Tidak ada fallback antar-populasi dan tidak ada kategori norma default.
+
+## Audit lanjutan — konsistensi UI pada versi terkunci
+
+- Ditemukan gap pada fungsi toggleEditor: kontrol edit dan upload impor hanya memeriksa status DRAFT, sedangkan seluruh service authoring juga mensyaratkan locked_at kosong.
+- Akibatnya, versi berstatus DRAFT tetapi sudah memiliki locked_at (misalnya data transisi/legacy yang tidak konsisten) masih menampilkan form aktif; server menolak simpan sehingga operator mendapat UI yang seolah-olah dapat diedit.
+- UI kini memakai satu kondisi DRAFT dan locked_at kosong untuk form, upload, dan tombol publikasi. Preflight tetap dapat dijalankan sebagai pemeriksaan baca; pemilihan versi dan pembuatan versi baru tetap mengikuti ketersediaan instrumen.
+- Perubahan ini hanya menyelaraskan affordance UI dengan guard service; tidak mengubah lifecycle atau aturan lock.
