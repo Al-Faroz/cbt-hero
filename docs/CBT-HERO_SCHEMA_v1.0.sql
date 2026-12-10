@@ -646,6 +646,7 @@ CREATE TABLE attempt (
   KEY idx_attempt_participant_status (peserta_id, status),
   KEY idx_attempt_monitor (jadwal_id, status, last_sync_at),
   KEY idx_attempt_root_participant (root_jadwal_id, peserta_kegiatan_id),
+  KEY idx_attempt_root_status_membership (root_jadwal_id, status, peserta_kegiatan_id),
   KEY idx_attempt_activity (status, last_activity_at),
   CONSTRAINT fk_attempt_peserta FOREIGN KEY (peserta_id) REFERENCES peserta(id) ON DELETE RESTRICT,
   CONSTRAINT fk_attempt_pk FOREIGN KEY (peserta_kegiatan_id) REFERENCES peserta_kegiatan(id) ON DELETE RESTRICT,
