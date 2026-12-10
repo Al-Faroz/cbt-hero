@@ -33,7 +33,7 @@ class QuestionMediaService
             || $width > intdiv(self::MAX_IMPORTED_IMAGE_PIXELS, $height)) {
             throw new RuntimeException('Dimensi gambar dokumen melebihi batas aman (maksimal 25 megapiksel).');
         }
-        $mime = (new \\finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
         $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? null;
         if ($extension === null || $mime !== strtolower((string) $imageInfo['mime'])) {
             throw new RuntimeException('Gambar harus JPG, PNG, atau WebP dengan MIME yang konsisten.');
