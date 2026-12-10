@@ -39,7 +39,7 @@ class ResultFinalizationService
             }
             // Lock all current susulan schedules so no new Attempt can start while root results are finalized.
             $childSchedules = $db->query(
-                'SELECT id FROM jadwal WHERE parent_jadwal_id = ? FOR UPDATE',
+                'SELECT id FROM jadwal WHERE parent_jadwal_id = ? ORDER BY id ASC FOR UPDATE',
                 [$jadwalId]
             )->getResultArray();
             // Validate the operation key before the already-final short circuit.
