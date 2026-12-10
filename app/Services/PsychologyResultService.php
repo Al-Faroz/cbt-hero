@@ -609,9 +609,10 @@ class PsychologyResultService
         } catch (\Throwable $e) {
             if (is_string($path)) @unlink($path);
             log_message('error', 'Export XLSX Psikologi gagal: {message}', ['message' => $e->getMessage()]);
-            $message = str_starts_with($e->getMessage(), 'Export dibatalkan:')
-                ? $e->getMessage() : 'File Excel Psikologi belum dapat dibuat.';
-            return $this->error(409, 'EXPORT_FAILED', $message);
+            $integrityFailure = str_starts_with($e->getMessage(), 'Export dibatalkan:');
+            $message = $integrityFailure ? $e->getMessage() : 'File Excel Psikologi belum dapat dibuat.';
+            return $this->error($integrityFailure ? 409 : 500,
+                $integrityFailure ? 'PSYCHOLOGY_EXPORT_INTEGRITY_FAILED' : 'EXPORT_FAILED', $message);
         }
 
         (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
