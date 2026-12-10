@@ -579,10 +579,19 @@ class QuestionLiveEditService
 
     private function resetActiveAnswers($db, int $questionId, array $actor, array $serverRevisions): void
     {
-        $responses = $db->table('attempt_response AS ar')
-            ->select('ar.*, a.id AS attempt_id')
-            ->join('attempt AS a', 'a.id = ar.attempt_id')
-            ->join('prepared_assignment_item AS pai', 'pai.id = ar.prepared_assignment_item_id')
+        // Create a server-side reset marker even when the participant's latest
+        // answer is still only in the browser queue. The marker prevents that
+        // pre-REANSWER mutation from being accepted as a fresh answer afterward.
+        $responses = $db->table('attempt AS a')
+            ->select('a.id AS attempt_id, pai.id AS assignment_item_id, ar.id, ar.answer_payload, '
+                . 'ar.auto_score, ar.manual_score, ar.effective_score, ar.scoring_state')
+            ->join('prepared_assignment_item AS pai', 'pai.prepared_assignment_id = a.prepared_assignment_id')
+            ->join(
+                'attempt_response AS ar',
+                'ar.attempt_id = a.id AND ar.prepared_assignment_item_id = pai.id',
+                'left',
+                false
+            )
             ->where('pai.soal_id', $questionId)
             ->where('a.status', 'ACTIVE')
             ->orderBy('a.id', 'ASC')
@@ -591,6 +600,28 @@ class QuestionLiveEditService
         foreach ($responses as $row) {
             $attemptId = (int) $row['attempt_id'];
             $nextServer = (int) ($serverRevisions[$attemptId] ?? 0);
+            $resetValues = [
+                'answer_payload' => null,
+                'client_revision' => 0,
+                'server_revision' => $nextServer,
+                'client_elapsed_ms' => null,
+                'answered_at_client' => null,
+                'received_at' => date('Y-m-d H:i:s'),
+                'is_flagged' => 0,
+                'auto_score' => null,
+                'manual_score' => null,
+                'effective_score' => null,
+                'scoring_state' => 'PENDING',
+                'last_mutation_id' => null,
+            ];
+
+            if ($row['id'] === null) {
+                $db->table('attempt_response')->insert([
+                    'attempt_id' => $attemptId,
+                    'prepared_assignment_item_id' => (int) $row['assignment_item_id'],
+                ] + $resetValues);
+                continue;
+            }
 
             (new AuditService())->log(
                 'MANAGER',
@@ -612,20 +643,7 @@ class QuestionLiveEditService
                 ['answer_payload' => null, 'scoring_state' => 'PENDING']
             );
 
-            $db->table('attempt_response')->where('id', (int) $row['id'])->update([
-                'answer_payload' => null,
-                'client_revision' => 0,
-                'server_revision' => $nextServer,
-                'client_elapsed_ms' => null,
-                'answered_at_client' => null,
-                'received_at' => date('Y-m-d H:i:s'),
-                'is_flagged' => 0,
-                'auto_score' => null,
-                'manual_score' => null,
-                'effective_score' => null,
-                'scoring_state' => 'PENDING',
-                'last_mutation_id' => null,
-            ]);
+            $db->table('attempt_response')->where('id', (int) $row['id'])->update($resetValues);
         }
     }
 
