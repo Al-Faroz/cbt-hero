@@ -408,3 +408,16 @@ Perbaikan:
 - Sebelum membuat job staging, transaksi mengunci ulang baris versi dengan SELECT ... FOR UPDATE dan memeriksa status DRAFT serta locked_at. Jika versi sudah terkunci, transaksi dibatalkan, media hasil ekstraksi dibersihkan, dan respons menjadi VERSION_LOCKED.
 
 Verifikasi masih source-level. Belum dijalankan PHP lint, fixture ZIP/DOCX ber-entry duplikat/path traversal, maupun uji konkurensi penguncian versi.
+
+
+## Audit lanjutan — batas dimensi gambar DOCX
+
+Pemeriksaan media menemukan bahwa batas byte dan MIME saja belum membatasi dimensi gambar. File gambar terkompresi yang kecil dapat mendeklarasikan dimensi sangat besar dan membebani proses decode/tampilan.
+
+Perbaikan pada QuestionMediaService::importImage():
+- Validasi header gambar dilakukan sekali dan memastikan metadata dimensi serta MIME tersedia.
+- Lebar dan tinggi masing-masing dibatasi maksimal 10.000 piksel; total area dibatasi maksimal 25 megapiksel dengan perhitungan overflow-safe.
+- MIME dari finfo harus termasuk JPG/PNG/WebP dan harus cocok dengan MIME hasil identifikasi gambar.
+- Batas ukuran file 5 MB tetap berlaku untuk gambar tertanam DOCX.
+
+Belum dijalankan PHP lint, fixture gambar dengan dimensi ekstrem, maupun pengujian decode/render pada browser. Status perbaikan source-level.
