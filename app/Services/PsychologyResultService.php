@@ -243,11 +243,13 @@ class PsychologyResultService
                 . 'attempt_j.id AS attempt_schedule_id, attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
                 . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
                 . 'rs.final_score, rs.scoring_status, rs.is_final, rs.payload_json')
-            ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id')
+            // Keep broken pointers visible so integrity checks fail closed instead
+            // of silently exporting a partial participant list.
+            ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id', 'left')
             ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
-            ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
-            ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
-            ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
+            ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id', 'left')
+            ->join('result_snapshot AS rs', "rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id AND rs.result_type = 'PSYCHOLOGY'", 'left')
+            ->where('op.root_jadwal_id', $jadwalId)
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
             ->limit(50001)->get()->getResultArray();
 
