@@ -539,7 +539,6 @@ class PsychologyResultService
             INNER JOIN jadwal attempt_j ON attempt_j.id = a.jadwal_id
             WHERE a.root_jadwal_id = ?
               AND a.status = 'FINISHED'
-              AND (attempt_j.id = ? OR attempt_j.parent_jadwal_id = ?)
               AND a.id = (
                   SELECT MAX(a_latest.id)
                   FROM attempt a_latest
@@ -554,7 +553,7 @@ class PsychologyResultService
                     AND op.peserta_kegiatan_id = a.peserta_kegiatan_id
                     AND op.attempt_id = a.id
               )";
-        $row = Database::connect()->query($sql, [$jadwalId, $jadwalId, $jadwalId])->getRowArray();
+        $row = Database::connect()->query($sql, [$jadwalId])->getRowArray();
         return (int) ($row['missing_count'] ?? 0);
     }
 
