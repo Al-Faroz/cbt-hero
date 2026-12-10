@@ -924,6 +924,26 @@ class PsychologyResultService
         ]];
     }
 
+    private function isNormalizationApplied(array $payload): bool
+    {
+        return strtoupper(trim((string) ($payload['normalization_status'] ?? ''))) === 'APPLIED'
+            && strtoupper(trim((string) ($payload['normalization_formula'] ?? ''))) === 'PERCENT_OF_MAX';
+    }
+
+    private function normalizedScoreOrNull(mixed $value): ?float
+    {
+        if ($value === null || $value === '' || !is_numeric($value)) return null;
+        $score = (float) $value;
+        return is_finite($score) && $score >= 0 && $score <= 100 ? $score : null;
+    }
+
+    private function normalizedScoreOrBlank(mixed $value): int|float|string
+    {
+        $score = $this->normalizedScoreOrNull($value);
+        if ($score === null) return '';
+        return floor($score) === $score ? (int) $score : $score;
+    }
+
     private function isPointerAttemptLatest(array $row): bool
     {
         return (int) ($row['latest_finished_attempt_id'] ?? 0) > 0
