@@ -216,3 +216,28 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 - Jalur finalisasi manager mengisi psych_instrument_id dari Jadwal Attempt yang di-join sebelum memanggil snapshot service.
 - Dengan demikian, seluruh pemanggil yang ditemukan mengirimkan domain Psikologi sehingga guard terpusat tidak dilewati karena field domain hilang. Query guard kemudian membaca ulang status FINISHED dan relasi root/Jadwal/membership langsung dari database, bukan mempercayai status pada array pemanggil.
 - Pemeriksaan ini statis pada semua pemanggil source yang ditemukan; belum ada test runtime. Jika kelak menambah pemanggil baru, wajib memastikan psych_instrument_id diisi dari sumber Jadwal tepercaya.
+
+
+## Audit koreksi manual, rescore, dan replay operasi (10 Desember 2026)
+
+### Konsistensi koreksi terhadap FINAL
+- ManualOverrideService mengunci Jadwal utama terlebih dahulu; bila Attempt berada pada Susulan, service mengunci Jadwal Susulan setelah root. Ini konsisten dengan urutan lock finalisasi/rescore.
+- Koreksi ditolak jika root atau Jadwal Susulan sudah memiliki results_finalized_at, Attempt bukan FINISHED, soal VOID, atau domain/versi instrumen Susulan tidak sama dengan root.
+- Psikologi MATRIX tidak dapat dikoreksi manual; TEXT harus berisi jawaban, sedangkan model MANUAL harus memiliki respons yang terisi. Nilai dibatasi 0 sampai max_point dan alasan wajib.
+- Perubahan response, score_adjustment_log, snapshot baru, pointer update, dan audit log dilakukan dalam transaksi yang sama. Kegagalan transaksi membatalkan rangkaian perubahan.
+
+### Rescore dan finalisasi berulang
+- Rescore dan finalisasi menggunakan jadwal_operations dengan Idempotency-Key, action, root Jadwal, dan payload hash.
+- Replay operasi yang sudah COMPLETED tidak membuat snapshot tambahan. Replay finalisasi juga menyelaraskan cap FINAL pada Jadwal Susulan yang belum tercap.
+- Rescore menolak hasil yang sudah FINAL; finalisasi menolak Attempt ACTIVE dan scoring yang belum COMPLETE. Kedua operasi mengunci root dan child Jadwal sebelum memproses Attempt.
+- Finalisasi membuat snapshot FINAL untuk seluruh Attempt FINISHED. Pointer official tetap hanya menunjuk Attempt terbaru; Attempt FINISHED lama yang masih ada karena anomali historis tidak menjadi hasil resmi jika ID-nya lebih rendah.
+
+### Temuan: koreksi manual belum idempotent
+- Endpoint POST manual-score tidak membaca Idempotency-Key dan tabel score_adjustment_log tidak memiliki kolom/unique key operasi. Frontend manager-scoring.js juga mengirim koreksi tanpa key.
+- Jika request koreksi berhasil di server tetapi respons hilang lalu operator mengirim ulang, service dapat menulis baris audit koreksi dan snapshot baru lagi untuk nilai/alasan yang sama. Nilai akhir tetap sama, tetapi riwayat dan jumlah snapshot menjadi duplikat.
+- Ini tidak mengubah hasil peserta lain dan tidak dapat memundurkan pointer ke Attempt lama, tetapi belum memenuhi ketahanan replay yang sama dengan rescore/finalisasi.
+- Perbaikan yang disarankan: tambahkan idempotency key per submit koreksi, payload hash yang mencakup response ID/nilai/alasan, serta penyimpanan key unik dalam transaksi. Perlu upgrade SQL additive dan penyesuaian frontend/controller/service + regression tests. Belum diterapkan pada audit ini agar tidak menambahkan perubahan skema tanpa batch implementasi dan preflight yang sesuai.
+
+### Batas verifikasi
+- Pemeriksaan ini source-level. Belum dijalankan uji runtime untuk koreksi setelah FINAL, koreksi Attempt Susulan, replay POST koreksi, replay rescore/finalisasi, rollback transaksi, dan konkurensi koreksi vs finalisasi.
+- Status: SOURCE AUDIT / VERIFICATION PENDING.
