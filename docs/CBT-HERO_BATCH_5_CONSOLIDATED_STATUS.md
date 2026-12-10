@@ -98,3 +98,9 @@ Semua PR harus dipertahankan dalam urutan stack. Mergeability bukan bukti test P
 - Kontrol role matriks untuk MOST_LEAST kini hanya menampilkan SELECT/IGNORE; role REVERSE tidak ditawarkan. Perubahan jenis butir juga menyegarkan kontrol matriks. Listener ganda yang sebelumnya hanya memperbarui petunjuk jenis butir dirapikan.
 - Diperbaiki juga rename Kode Opsi agar semua nilai poin dan role pada matriks ikut dipindahkan ke kode baru, bukan hilang dan dibuat ulang nol.
 - Perlu browser acceptance untuk MATRIX, MANUAL, MOST_LEAST, dan rename kode opsi; CI syntax check saja tidak membuktikan perilaku interaksi.
+
+
+### Verifikasi CI perbaikan Manual Editor
+
+- Commit implementasi `9ff6d36` dan HEAD dokumentasi berikutnya `5e5fc90`: PHP lint PASS, PHPUnit **39 tests / 85 assertions** pada PHP 8.2 dan 8.3, JavaScript `node --check` PASS.
+- Belum ada browser acceptance; perubahan tampilan MATRIX/MANUAL, pemilihan role MOST_LEAST, dan pelestarian skor saat rename opsi tetap harus diuji pada browser dengan DB fixture.
