@@ -80,4 +80,5 @@ Semua PR harus dipertahankan dalam urutan stack. Mergeability bukan bukti test P
 - Ditemukan ketidaksesuaian: UI menyatakan Kunci Populasi kosong berarti norma umum, dan service memiliki jalur query/penyimpanan `NULL` untuk kondisi tersebut, tetapi validasi awal justru menolak string kosong.
 - Backend kini menerima kunci kosong sebagai norma umum; kunci nonkosong tetap wajib mengikuti format `A-Z / 0-9 / titik / garis bawah / tanda hubung`, maksimal 64 karakter.
 - Regression test ditambahkan untuk kunci kosong, format valid, dan format tidak valid.
-- Menunggu CI pada commit terbaru; belum menyatakan test runtime PASS.
+- CI commit `7296236` PASS: PHP lint + PHPUnit **39 tests / 85 assertions** pada PHP 8.2 dan 8.3; JavaScript syntax PASS pada Node 22.
+- Cakupan ini unit/static gate; penyimpanan norma ke MySQL dan alur UI browser tetap menunggu integration/acceptance test.
