@@ -38,6 +38,29 @@ class AttemptOwnershipService
         return null;
     }
 
+    public function validateClientForResume(array $attempt, string $clientUuid, int $generation, ?string $pauseReason): ?array
+    {
+        if (!$this->validClientUuid($clientUuid))
+            return ['code' => 'CLIENT_ID_INVALID', 'message' => 'Identitas client tidak valid.', 'status' => 422];
+        if ($generation < 1 || $generation !== (int) $attempt['client_generation'])
+            return ['code' => 'CLIENT_GENERATION_MISMATCH', 'message' => 'Akses ujian sudah berubah. Silakan masuk kembali.', 'status' => 409];
+
+        $storedClient = (string) ($attempt['client_uuid'] ?? '');
+        if ($storedClient !== '') {
+            return hash_equals($storedClient, $clientUuid)
+                ? null
+                : ['code' => 'CLIENT_MISMATCH', 'message' => 'Ujian aktif pada client lain. Hubungi pengawas bila perlu Reset Akses.', 'status' => 409];
+        }
+
+        // Reset Akses deliberately clears client_uuid and increments generation.
+        // Permit a new client to bind only while that manager-created pause is open.
+        // Fullscreen pauses must continue through the dedicated fullscreen guard.
+        if (!empty($attempt['pause_started_at']) && $pauseReason !== null && $pauseReason !== 'FULLSCREEN_EXIT')
+            return null;
+
+        return ['code' => 'CLIENT_MISMATCH', 'message' => 'Ujian aktif pada client lain. Hubungi pengawas bila perlu Reset Akses.', 'status' => 409];
+    }
+
     public function validClientUuid(string $value): bool
     {
         return (bool) preg_match('/^[A-Za-z0-9._:-]{16,128}$/D', $value);
