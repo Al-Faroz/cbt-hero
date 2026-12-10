@@ -425,7 +425,12 @@ class QuestionLiveEditService
             // Live edit still refreshes unused assignments and assignments with
             // an ACTIVE Attempt, but must not mutate a FINISHED Attempt's manifest.
             ->groupStart()
-                ->where('pa.used_at', null)
+                ->where(
+                    "(pa.used_at IS NULL AND NOT EXISTS (SELECT 1 FROM attempt historical_attempt "
+                    . "WHERE historical_attempt.prepared_assignment_id = pa.id))",
+                    null,
+                    false
+                )
                 ->orWhere(
                     "EXISTS (SELECT 1 FROM attempt active_attempt "
                     . "WHERE active_attempt.prepared_assignment_id = pa.id "
