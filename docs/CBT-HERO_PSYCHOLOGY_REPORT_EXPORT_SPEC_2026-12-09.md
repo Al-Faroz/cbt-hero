@@ -100,7 +100,9 @@ Akses PDF individual memerlukan izin export Psikologi dan izin melihat detail re
 
 ## 7. Permission dan privacy
 
-- Ekspor agregat tingkat Jadwal: `PSYCHOLOGY_EXPORT`.
+- Statistik/agregat tingkat Jadwal tanpa baris identitas individu: `PSYCHOLOGY_EXPORT`.
+- CSV/XLSX Jadwal yang memuat identitas dan skor per peserta memerlukan `PSYCHOLOGY_EXPORT` + `PSYCHOLOGY_RESPONSES_VIEW`.
+- PDF Jadwal mengikuti mode yang sama: export-only hanya agregat; baris individu memerlukan kedua permission.
 - Detail individual/PDF individual: `PSYCHOLOGY_EXPORT` dan `PSYCHOLOGY_RESPONSES_VIEW`.
 - Koreksi manual tetap memakai `PSYCHOLOGY_SCORING`.
 - Riwayat audit tetap memakai `PSYCHOLOGY_AUDIT_VIEW`.
