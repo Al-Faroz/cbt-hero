@@ -21,9 +21,10 @@ class AcademicScoringService
                 . 'ar.id AS response_id, ar.answer_payload, ar.auto_score, ar.manual_score, ar.effective_score, ar.scoring_state'
             )
             ->join('soal AS s', 's.id = pai.soal_id')
-            // Final scoring must use the same current revision rendered and
-            // validated during Live Edit, not the preparation baseline.
-            ->join('soal_revision AS sr', 'sr.soal_id = s.id AND sr.revision_no = s.current_revision_no', 'left', false)
+            // Use the revision pinned to this assignment. Live Edit advances
+            // this pin only for unused/ACTIVE assignments; FINISHED attempts keep
+            // the exact revision they completed with.
+            ->join('soal_revision AS sr', 'sr.id = pai.soal_revision_id', 'left', false)
             ->join(
                 'attempt_response AS ar',
                 'ar.prepared_assignment_item_id = pai.id AND ar.attempt_id = ' . $attemptId,
