@@ -421,3 +421,12 @@ Perbaikan pada QuestionMediaService::importImage():
 - Batas ukuran file 5 MB tetap berlaku untuk gambar tertanam DOCX.
 
 Belum dijalankan PHP lint, fixture gambar dengan dimensi ekstrem, maupun pengujian decode/render pada browser. Status perbaikan source-level.
+
+
+## Audit lanjutan — konsistensi tulis dan pembersihan file media
+
+- Penulisan gambar hasil ekstraksi DOCX sebelumnya hanya memeriksa `file_put_contents() !== false`; penulisan parsial masih dapat dianggap berhasil dan dibuatkan record `media_assets` dengan ukuran/hash yang menggambarkan byte sumber, bukan file yang benar-benar tersimpan.
+- Penyimpanan impor kini mensyaratkan jumlah byte tertulis sama persis dengan panjang data. Jika tidak, file parsial dibersihkan dan proses dihentikan sebelum record database dibuat.
+- Pembersihan file setelah kegagalan insert, kegagalan upload, atau penghapusan record media kini mencatat warning jika file fisik gagal dihapus, sehingga kegagalan cleanup tidak lagi senyap.
+- `discardImport()` tetap memeriksa referensi revisi Akademik/Psikologi dan payload staging, lalu mengunci record media serta mengulang pemeriksaan sebelum menghapus record. File fisik baru dibersihkan setelah transaksi penghapusan record berhasil.
+- Verifikasi masih source-level; PHP lint, simulasi disk penuh/short write, kegagalan unlink, serta uji konkurensi referensi media belum dijalankan.
