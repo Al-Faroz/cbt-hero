@@ -415,3 +415,10 @@ Perbaikan source:
 Indeks schema yang mendukung jalur ini sudah ditemukan: unique `(attempt_id, snapshot_version)` pada `result_snapshot`, index `(root_jadwal_id, peserta_kegiatan_id)` pada `attempt`, unique `(root_jadwal_id, peserta_kegiatan_id)` pada `official_result_pointer`, dan unique `(result_snapshot_id, psych_dimension_id)` pada `psych_dimension_result`. Query plan aktual tetap perlu diperiksa pada DB lokal.
 
 Catatan: ini membatasi ukuran hasil yang dimuat ke memori, tetapi implementasi XLSX masih membangun CSV, array worksheet, XML, dan bytes workbook di memori/temp secara berurutan. Untuk export skala besar, streaming XLSX ke file/temp storage masih menjadi optimasi lanjutan. Query plan, penggunaan memori, dan pengujian DB belum dijalankan.
+
+### Pemeriksaan Attempt FINISHED tanpa official pointer
+- Ditambahkan pemeriksaan terhadap Attempt FINISHED terbaru per root Jadwal + membership yang tidak memiliki baris `official_result_pointer` yang menunjuk Attempt tersebut.
+- Ringkasan UI menampilkan `missing_official_pointer_count`; mismatch memblokir ekspor/finalisasi melalui flag integritas.
+- CSV/XLSX dan PDF Jadwal ditolak HTTP 409 jika ada Attempt FINISHED terbaru yang belum memiliki official pointer, sehingga daftar hasil yang tampak lengkap tidak menyembunyikan Attempt yang hilang.
+- Pemeriksaan mencakup Jadwal MAIN dan Susulan langsung di bawah root yang sama.
+- Query memakai index existing `attempt(root_jadwal_id, peserta_kegiatan_id)` dan unique `official_result_pointer(root_jadwal_id, peserta_kegiatan_id)`; execution plan belum diperiksa di DB aktual.
