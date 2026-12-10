@@ -20,6 +20,8 @@
 <div class="metric"><span class="muted">Hasil PROVISIONAL</span><strong><?= (int) ($report['summary']['provisional_count'] ?? 0) ?></strong></div>
 <div class="metric"><span class="muted">Mismatch versi</span><strong><?= (int) ($report['summary']['version_mismatch_count'] ?? 0) ?></strong></div>
 <div class="metric"><span class="muted">Mismatch finalisasi</span><strong><?= (int) ($report['summary']['finalization_mismatch_count'] ?? 0) ?></strong></div>
+<div class="metric"><span class="muted">Pointer Attempt pengganti</span><strong><?= (int) ($report['summary']['attempt_replacement_mismatch_count'] ?? 0) ?></strong></div>
+<div class="metric"><span class="muted">Pointer versi snapshot</span><strong><?= (int) ($report['summary']['snapshot_version_mismatch_count'] ?? 0) ?></strong></div>
 </div>
 <h2>Statistik skor total</h2>
 <table><thead><tr><th>Jenis Skor</th><th>Jumlah (n)</th><th>Rata-rata</th><th>Median</th><th>Minimum</th><th>Maksimum</th><th>Standar Deviasi</th></tr></thead><tbody>
