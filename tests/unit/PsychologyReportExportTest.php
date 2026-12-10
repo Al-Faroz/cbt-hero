@@ -88,6 +88,24 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertSame('FINAL', $method->invoke($service, 'COMPLETE', true));
     }
 
+    public function testOfficialPointerMustTargetLatestFinishedAttemptAndSnapshotVersion(): void
+    {
+        $service = new PsychologyResultService();
+        $attemptMethod = new ReflectionMethod($service, 'isPointerAttemptLatest');
+        $snapshotMethod = new ReflectionMethod($service, 'isPointerSnapshotLatest');
+
+        $valid = [
+            'attempt_id' => 91, 'latest_finished_attempt_id' => 91,
+            'snapshot_version' => 4, 'latest_snapshot_version' => 4,
+        ];
+        $this->assertTrue($attemptMethod->invoke($service, $valid));
+        $this->assertTrue($snapshotMethod->invoke($service, $valid));
+        $this->assertFalse($attemptMethod->invoke($service, array_replace($valid, ['latest_finished_attempt_id' => 92])));
+        $this->assertFalse($snapshotMethod->invoke($service, array_replace($valid, ['latest_snapshot_version' => 5])));
+        $this->assertFalse($attemptMethod->invoke($service, array_replace($valid, ['latest_finished_attempt_id' => null])));
+        $this->assertFalse($snapshotMethod->invoke($service, array_replace($valid, ['latest_snapshot_version' => null])));
+    }
+
     public function testFinalizationStateMustMatchRootScheduleTimestamp(): void
     {
         $service = new PsychologyResultService();
