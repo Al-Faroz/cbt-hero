@@ -126,6 +126,15 @@ class PsychologyScoringService
                     $db, $row, $answer, $mode, $maxPoint, array_keys($dimensionScores)
                 );
                 $raw = $itemRaw;
+                if (strtoupper((string) ($row['item_type'] ?? '')) === 'MOST_LEAST'
+                    && is_array($answer)
+                    && (($answer['most'] ?? null) === null || ($answer['least'] ?? null) === null)
+                    && (($answer['most'] ?? null) !== null || ($answer['least'] ?? null) !== null)) {
+                    // A one-sided Most/Least pair is a draft, not a completed zero-score response.
+                    // Keep its current raw contribution at zero but block the official total.
+                    $complete = false;
+                    $state = 'INCOMPLETE_RESPONSE';
+                }
                 foreach ($itemDimensions as $dimensionId => $score) {
                     if (!isset($dimensionScores[$dimensionId])) {
                         throw new \RuntimeException('Scoring matrix references a dimension outside the immutable version.');
