@@ -69,9 +69,9 @@ class QuestionMediaService
             || !is_string($asset['file_path'] ?? null)
             || !preg_match('~^question-media/[a-f0-9]{40}\\.(?:jpg|png|webp)$~D', $asset['file_path'])) return;
 
-        // Imported assets may be shared by multiple staging rows or already attached
-        // to a committed question revision. Never delete an asset while either
-        // reference exists; the FK on soal_revision_media is an additional guard.
+        // Imported assets may be shared by staging rows, committed revisions, or
+        // historical prepared assignments/Attempts. Assignment mappings are kept
+        // for result history, so they are a deletion guard even after source changes.
         $token = '[[media:' . $id . ']]';
         $revisionRefs = $db->table('soal_revision_media')->where('media_asset_id', $id)->countAllResults();
         $psychRevisionRefs = $db->table('psych_item_revision_media')->where('media_asset_id', $id)->countAllResults();
