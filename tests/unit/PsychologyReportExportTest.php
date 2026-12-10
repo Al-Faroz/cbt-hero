@@ -146,28 +146,6 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertFalse($method->invoke($service, array_replace($final, ['scoring_status' => 'PENDING_MANUAL']), '2026-12-10 10:00:00'));
     }
 
-    public function testFinalizationStateMustMatchRootScheduleTimestamp(): void
-    {
-        $service = new PsychologyResultService();
-        $method = new ReflectionMethod($service, 'isFinalizationStateConsistent');
-
-        $final = [
-            'is_final' => 1, 'scoring_status' => 'COMPLETE', 'final_score' => 80,
-            'finalized_at' => '2026-12-10 10:00:00',
-        ];
-        $this->assertTrue($method->invoke($service, $final, '2026-12-10 10:00:00'));
-        $this->assertFalse($method->invoke($service, $final, '2026-12-10 10:01:00'));
-        $this->assertFalse($method->invoke($service, $final, null));
-
-        $provisional = [
-            'is_final' => 0, 'scoring_status' => 'COMPLETE', 'final_score' => 60,
-            'finalized_at' => null,
-        ];
-        $this->assertTrue($method->invoke($service, $provisional, null));
-        $this->assertFalse($method->invoke($service, $provisional, '2026-12-10 10:00:00'));
-        $this->assertFalse($method->invoke($service, array_replace($final, ['scoring_status' => 'PENDING_MANUAL']), '2026-12-10 10:00:00'));
-    }
-
     public function testDescriptiveStatisticsIgnoresMissingValuesInsteadOfCountingThemAsZero(): void
     {
         $service = new PsychologyResultService();
