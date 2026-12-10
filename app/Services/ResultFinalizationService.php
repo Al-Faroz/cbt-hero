@@ -214,7 +214,8 @@ class ResultFinalizationService
                 OR attempt_j.id IS NULL OR attempt_j.kegiatan_id <> root_j.kegiatan_id
                 OR (attempt_j.id <> root_j.id AND COALESCE(attempt_j.parent_jadwal_id, 0) <> root_j.id)
                 OR rs.id IS NULL OR rs.attempt_id <> a.id OR rs.jadwal_id <> a.jadwal_id
-                OR rs.is_final <> 1 OR rs.scoring_status <> 'COMPLETE' OR rs.finalized_at IS NULL
+                OR rs.is_final <> 1 OR rs.scoring_status <> 'COMPLETE' OR rs.final_score IS NULL
+                OR rs.finalized_at IS NULL OR rs.finalized_at <> root_j.results_finalized_at
                 OR rs.result_type <> CASE WHEN root_j.psych_instrument_id IS NULL THEN 'ACADEMIC' ELSE 'PSYCHOLOGY' END
                 OR EXISTS (
                     SELECT 1 FROM attempt newer
@@ -262,8 +263,8 @@ class ResultFinalizationService
              WHERE a.root_jadwal_id = ? AND a.status = 'FINISHED'
                AND (
                     rs.id IS NULL OR rs.jadwal_id <> a.jadwal_id
-                    OR rs.is_final <> 1 OR rs.scoring_status <> 'COMPLETE'
-                    OR rs.finalized_at IS NULL
+                    OR rs.is_final <> 1 OR rs.scoring_status <> 'COMPLETE' OR rs.final_score IS NULL
+                    OR rs.finalized_at IS NULL OR rs.finalized_at <> root_j.results_finalized_at
                     OR rs.result_type <> CASE WHEN root_j.psych_instrument_id IS NULL THEN 'ACADEMIC' ELSE 'PSYCHOLOGY' END
                )",
             [$rootJadwalId]
