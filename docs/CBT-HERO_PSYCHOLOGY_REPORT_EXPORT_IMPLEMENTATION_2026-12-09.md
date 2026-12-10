@@ -399,3 +399,19 @@ PHPUnit dan fixture DB belum dijalankan; status tetap source-level / verificatio
 - GitHub Actions run #215: PHP lint PASS pada PHP 8.2 dan 8.3; PHPUnit PASS 42 tests / 106 assertions pada kedua versi; JavaScript syntax PASS.
 - Run sebelumnya gagal karena satu regression test memanggil nama helper dan signature yang tidak sesuai pada ResultSnapshotService. Test diperbaiki agar menguji isAttemptContextConsistent dengan kedua argumen yang diwajibkan; run #215 kemudian PASS.
 - CI ini hanya quality gate static/unit. DB integration, fixture replacement/pointer, MySQL/MariaDB query execution, Excel/LibreOffice opening, browser Print, permission matrix, dan concurrency masih pending.
+
+## Audit batas dataset dan performa export (10 Desember 2026)
+
+Audit menemukan daftar hasil (`index`) dan PDF Jadwal menggunakan seluruh pointer tanpa batas baris. Export CSV/XLSX sudah memiliki batas peserta, tetapi query skor dimensi sebelumnya membentuk satu `WHERE IN` hingga 50.000 snapshot ID. XLSX juga baru memeriksa kapasitas sheet dimensi setelah membangun sebagian besar baris di memori.
+
+Perbaikan source:
+- Daftar hasil dan PDF Jadwal dibatasi maksimal 10.000 baris; query mengambil maksimal 10.001 untuk mendeteksi overflow dan mengembalikan HTTP 413 `REPORT_TOO_LARGE` secara fail-closed.
+- Export CSV/XLSX dibatasi maksimal 50.000 peserta dengan query limit 50.001 untuk mendeteksi overflow.
+- Pengambilan `psych_dimension_result` dipecah menjadi kelompok maksimal 500 snapshot ID per query, menghindari satu IN-list sangat besar.
+- XLSX menghitung kapasitas sheet Dimensi sebelum membentuk array worksheet; jumlah peserta × dimensi + header tidak boleh melebihi 1.048.576 baris.
+- `result_count` internal ditambahkan pada hasil export CSV agar XLSX dapat melakukan preflight tanpa menghitung baris CSV secara keliru saat isi teks mengandung newline.
+- Regression test ditambahkan untuk batas dataset dan batas kapasitas worksheet Excel.
+
+Indeks schema yang mendukung jalur ini sudah ditemukan: unique `(attempt_id, snapshot_version)` pada `result_snapshot`, index `(root_jadwal_id, peserta_kegiatan_id)` pada `attempt`, unique `(root_jadwal_id, peserta_kegiatan_id)` pada `official_result_pointer`, dan unique `(result_snapshot_id, psych_dimension_id)` pada `psych_dimension_result`. Query plan aktual tetap perlu diperiksa pada DB lokal.
+
+Catatan: ini membatasi ukuran hasil yang dimuat ke memori, tetapi implementasi XLSX masih membangun CSV, array worksheet, XML, dan bytes workbook di memori/temp secara berurutan. Untuk export skala besar, streaming XLSX ke file/temp storage masih menjadi optimasi lanjutan. Query plan, penggunaan memori, dan pengujian DB belum dijalankan.
