@@ -44,11 +44,19 @@ class PsychologyResultController extends BaseController
         $result = (new PsychologyResultService())->exportXlsx((int) $jadwalId, $this->actor());
         if (!($result['ok'] ?? false))
             return $this->apiError($result['code'], $result['message'], $result['status']);
-        return $this->response->setStatusCode(200)
-            ->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-            ->setHeader('Content-Disposition', 'attachment; filename="' . $result['data']['filename'] . '"')
-            ->setHeader('X-Content-Type-Options', 'nosniff')
-            ->setBody($result['data']['xlsx']);
+        $path = (string) ($result['data']['xlsx_path'] ?? '');
+        if ($path === '' || !is_file($path)) {
+            return $this->apiError('EXPORT_FAILED', 'File Excel sementara tidak ditemukan.', 500);
+        }
+        $filename = (string) $result['data']['filename'];
+        $response = $this->response->download($path, null)
+            ->setFileName($filename)
+            ->setHeader('Cache-Control', 'no-store, private')
+            ->setHeader('X-Content-Type-Options', 'nosniff');
+        register_shutdown_function(static function () use ($path): void {
+            if (is_file($path)) @unlink($path);
+        });
+        return $response;
     }
 
 
