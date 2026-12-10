@@ -15,6 +15,25 @@ class ResultSnapshotService
         }
 
         $attemptId = (int) $attempt['id'];
+        if (($attempt['psych_instrument_id'] ?? null) !== null) {
+            $context = $db->query(
+                'SELECT a.id AS attempt_id, a.status AS attempt_status, a.peserta_id AS attempt_participant_id, '
+                . 'a.peserta_kegiatan_id AS attempt_membership_id, a.root_jadwal_id, a.jadwal_id, '
+                . 'root_j.jenis_jadwal AS root_schedule_type, root_j.parent_jadwal_id AS root_parent_id, '
+                . 'root_j.kegiatan_id AS root_kegiatan_id, attempt_j.kegiatan_id AS attempt_kegiatan_id, '
+                . 'attempt_j.parent_jadwal_id AS attempt_parent_id, pk.peserta_id AS membership_participant_id, '
+                . 'pk.kegiatan_id AS membership_kegiatan_id '
+                . 'FROM attempt a '
+                . 'JOIN jadwal root_j ON root_j.id = a.root_jadwal_id '
+                . 'LEFT JOIN jadwal attempt_j ON attempt_j.id = a.jadwal_id '
+                . 'LEFT JOIN peserta_kegiatan pk ON pk.id = a.peserta_kegiatan_id '
+                . 'WHERE a.id = ? FOR UPDATE',
+                [$attemptId]
+            )->getRowArray();
+            if ($context === null || !$this->isPsychologyAttemptContextConsistent($context)) {
+                throw new \\RuntimeException('Psychology Attempt membership or root/susulan schedule relation is inconsistent.');
+            }
+        }
         $versionRow = $db->table('result_snapshot')
             ->selectMax('snapshot_version', 'max_version')
             ->where('attempt_id', $attemptId)
@@ -96,6 +115,24 @@ class ResultSnapshotService
         );
 
         return $resultId;
+    }
+
+    private function isPsychologyAttemptContextConsistent(array $row): bool
+    {
+        $attemptScheduleId = (int) ($row['jadwal_id'] ?? 0);
+        $rootScheduleId = (int) ($row['root_jadwal_id'] ?? 0);
+        return (int) ($row['attempt_id'] ?? 0) > 0
+            && (string) ($row['attempt_status'] ?? '') === 'FINISHED'
+            && $rootScheduleId > 0
+            && (string) ($row['root_schedule_type'] ?? '') === 'MAIN'
+            && ($row['root_parent_id'] ?? null) === null
+            && $attemptScheduleId > 0
+            && (($attemptScheduleId === $rootScheduleId)
+                || (int) ($row['attempt_parent_id'] ?? 0) === $rootScheduleId)
+            && (int) ($row['attempt_kegiatan_id'] ?? 0) === (int) ($row['root_kegiatan_id'] ?? 0)
+            && (int) ($row['attempt_membership_id'] ?? 0) > 0
+            && (int) ($row['membership_participant_id'] ?? 0) === (int) ($row['attempt_participant_id'] ?? 0)
+            && (int) ($row['membership_kegiatan_id'] ?? 0) === (int) ($row['root_kegiatan_id'] ?? 0);
     }
 
     public function latest($db, int $attemptId): ?array
