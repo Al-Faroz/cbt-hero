@@ -38,7 +38,7 @@ final class PsychologyReportExportTest extends CIUnitTestCase
 
     public function testPsychologySnapshotRequiresFinishedAttemptAndConsistentMembershipAndSchedule(): void
     {
-        $service = new \\App\\Services\\ResultSnapshotService();
+        $service = new \App\Services\ResultSnapshotService();
         $method = new ReflectionMethod($service, 'isPsychologyAttemptContextConsistent');
         $valid = [
             'attempt_id' => 81, 'attempt_status' => 'FINISHED', 'attempt_participant_id' => 12,
