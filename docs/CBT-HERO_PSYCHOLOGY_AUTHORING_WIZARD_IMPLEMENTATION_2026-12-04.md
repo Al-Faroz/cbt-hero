@@ -377,3 +377,11 @@ PHP lint, PHPUnit, dan uji DB/runtime belum dijalankan.
 - Ditemukan bug pada pola regex pembersihan media di discard(): pola sebelumnya mengharuskan backslash sebelum token [[media:ID]], padahal token yang disimpan parser Word tidak memakai backslash.
 - Akibatnya media hasil ekstraksi DOCX berpotensi tertinggal sebagai file impor yatim ketika operator membatalkan job staging.
 - Regex diperbaiki agar mengenali token [[media:ID]] pada konten butir maupun opsi. Tidak menghapus media yang bukan bagian dari job impor.
+
+
+## Audit lanjutan — kode opsi otomatis pada impor Word
+
+- Parser pilihan respons Word sebelumnya membentuk kode otomatis dengan `chr(65 + jumlah opsi)`. Setelah opsi ke-26, hasilnya menjadi tanda baca (misalnya `[`) yang tidak memenuhi kontrak kode opsi dan menyebabkan baris impor ditolak.
+- Kode otomatis kini memakai label gaya spreadsheet: A–Z, AA, AB, dan seterusnya. Kode eksplisit dari dokumen tetap dipertahankan; duplikasi tetap ditolak oleh validasi staging.
+- Perubahan ini memperbaiki batas jumlah opsi tanpa mengubah format input Word atau aturan scoring.
+- Verifikasi masih source-level; fixture DOCX dengan lebih dari 26 opsi dan runtime import belum dijalankan.
