@@ -454,8 +454,7 @@ class PsychologyResultService
 
         $dimensionCount = intdiv(count($headers) - 13, 4);
         $participantCount = (int) ($csvResult['data']['result_count'] ?? 0);
-        $dimensionSheetRows = ($participantCount * $dimensionCount) + 1;
-        if ($dimensionSheetRows > self::MAX_EXCEL_ROWS) {
+        if (!$this->excelDimensionRowCountFits($participantCount, $dimensionCount)) {
             fclose($stream);
             return $this->error(413, 'EXPORT_TOO_LARGE',
                 'Jumlah baris peserta × dimensi melampaui kapasitas satu sheet Excel. Kurangi jumlah peserta atau dimensi pada Jadwal ini.');
@@ -521,6 +520,12 @@ class PsychologyResultService
         return ['ok' => true, 'status' => 200, 'data' => [
             'xlsx' => $bytes, 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.xlsx',
         ]];
+    }
+
+    private function excelDimensionRowCountFits(int $participantCount, int $dimensionCount): bool
+    {
+        if ($participantCount < 0 || $dimensionCount < 0) return false;
+        return ($participantCount * $dimensionCount) + 1 <= self::MAX_EXCEL_ROWS;
     }
 
     private function numericOrBlank(mixed $value): int|float|string
