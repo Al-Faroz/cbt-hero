@@ -73,3 +73,11 @@ Semua PR harus dipertahankan dalam urutan stack. Mergeability bukan bukti test P
 - Tidak membuat perubahan source tanpa temuan bug yang dapat ditunjuk.
 - Tidak menyatakan PASS tanpa hasil test/fixture/browser yang benar-benar dijalankan.
 - PR tetap Draft dan tidak di-merge selama dependency stack dan acceptance belum selesai.
+
+
+## Gap Authoring Psikologi — norma umum (perbaikan)
+
+- Ditemukan ketidaksesuaian: UI menyatakan Kunci Populasi kosong berarti norma umum, dan service memiliki jalur query/penyimpanan `NULL` untuk kondisi tersebut, tetapi validasi awal justru menolak string kosong.
+- Backend kini menerima kunci kosong sebagai norma umum; kunci nonkosong tetap wajib mengikuti format `A-Z / 0-9 / titik / garis bawah / tanda hubung`, maksimal 64 karakter.
+- Regression test ditambahkan untuk kunci kosong, format valid, dan format tidak valid.
+- Menunggu CI pada commit terbaru; belum menyatakan test runtime PASS.
