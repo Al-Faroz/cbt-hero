@@ -236,7 +236,10 @@ class PsychologyResultService
             ->where('vd.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
             ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
         $results = $db->table('official_result_pointer AS op')
-            ->select('op.result_snapshot_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
+            ->select('op.result_snapshot_id, op.attempt_id, a.id AS matched_attempt_id, '
+                . 'a.root_jadwal_id AS attempt_root_jadwal_id, rs.id AS matched_snapshot_id, '
+                . 'rs.attempt_id AS snapshot_attempt_id, rs.result_type AS snapshot_result_type, '
+                . 'a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
                 . 'a.peserta_id AS attempt_participant_id, a.peserta_kegiatan_id AS attempt_membership_id, '
                 . 'op.peserta_kegiatan_id AS pointer_membership_id, pk.peserta_id AS membership_participant_id, '
                 . 'pk.kegiatan_id AS membership_kegiatan_id, a.status AS attempt_status, '
