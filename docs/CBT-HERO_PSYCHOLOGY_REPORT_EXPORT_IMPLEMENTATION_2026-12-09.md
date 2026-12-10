@@ -185,3 +185,25 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 - `ResultSnapshotService::create()` kini memvalidasi konteks Attempt Psikologi sebelum menyimpan snapshot/pointer: Attempt harus FINISHED, Jadwal root harus MAIN tanpa parent, Jadwal Attempt harus root atau Susulan langsung dari root, Kegiatan root dan Susulan harus sama, serta membership harus cocok dengan peserta dan Kegiatan root.
 - Guard ini mencakup jalur finalize peserta, Paksa Selesai, koreksi manual, rescore, dan finalisasi manager karena semuanya memakai `ResultSnapshotService`.
 - Regression unit test helper ditambahkan untuk status SUPERSEDED, peserta membership berbeda, Kegiatan berbeda, parent Susulan salah, dan Kegiatan Jadwal Attempt berbeda. Belum dijalankan.
+
+
+## Audit rantai Susulan berulang dan finalisasi (10 Desember 2026)
+
+### Konsistensi START dan riwayat Attempt
+- START mengambil lock Jadwal root lebih dahulu sebelum mengunci Jadwal yang dipilih. Ini menyelaraskan urutan lock dengan finalisasi root dan membuat START lintas Jadwal utama/Susulan dalam satu kelompok berjalan serial terhadap root yang sama.
+- Jadwal Susulan hanya menerima peserta yang tercatat sebagai target aktif (jadwal_peserta_target.status=TARGETED).
+- Satu membership peserta hanya dapat memiliki satu Attempt pada satu Jadwal tertentu; source menolak START kedua pada Jadwal yang sama jika riwayat Attempt sudah ada.
+- FIRST_ATTEMPT menolak peserta yang sudah mempunyai riwayat Attempt pada root tersebut. REPLACEMENT hanya menerima Attempt terbaru dalam riwayat (urutan attempt_no, lalu ID) jika statusnya masih FINISHED dan membership/root-nya sama dengan target penggantian.
+- START replacement membuat Attempt baru, menandai Attempt yang diganti SUPERSEDED, dan menghapus pointer lamanya dalam satu transaksi. Attempt pengganti baru menjadi resmi setelah selesai dan menghasilkan snapshot.
+- Rantai penggantian lintas beberapa Jadwal Susulan dimungkinkan selama setiap target replacement menunjuk Attempt FINISHED terbaru. Setiap Jadwal Susulan tetap hanya dapat dipakai sekali oleh membership yang sama.
+
+### Konsistensi pointer dan finalisasi
+- Skema attempt.id adalah AUTO_INCREMENT; attempt_no unik untuk pasangan root + membership. Pointer unik untuk pasangan root + membership.
+- ResultSnapshotService mempertahankan pointer pada Attempt ID terbesar. Snapshot baru untuk Attempt yang sama memperbarui pointer ke snapshot versi baru; rescore Attempt yang lebih lama tidak dapat memundurkan pointer dari Attempt yang lebih baru.
+- Finalisasi mengunci root dan seluruh Jadwal Susulan langsung, menolak jika masih ada Attempt ACTIVE, lalu mengambil Attempt FINISHED. Dalam alur START yang diperiksa, Attempt terdahulu pada rantai replacement sudah SUPERSEDED, sehingga tidak ikut diambil; Attempt replacement terakhir yang FINISHED menjadi target pointer resmi.
+- Bila data historis menyimpang dan terdapat lebih dari satu Attempt FINISHED untuk satu membership/root, finalisasi tetap membuat snapshot FINAL bagi setiap Attempt FINISHED. Pointer tetap mengarah ke Attempt dengan ID terbesar, dan laporan berbasis pointer hanya menyajikan Attempt yang ditunjuk. Skema tidak memiliki constraint unik bersyarat yang melarang dua Attempt FINISHED; jaminan satu Attempt FINISHED saat ini bergantung pada transaksi dan aturan service START/replacement.
+
+### Kesimpulan dan batas verifikasi
+- Source mendukung Susulan berulang melalui rantai replacement dan menjaga satu pointer resmi per membership/root. Tidak ditemukan kebutuhan perubahan source pada audit statis ini.
+- Ketahanan terhadap dua START replacement bersamaan didukung oleh lock root yang sama, tetapi belum dibuktikan melalui uji konkurensi database.
+- Fixture berantai (MAIN → SUSULAN 1 → SUSULAN 2), replacement berulang, rescore Attempt lama, replay finalisasi, serta anomali dua Attempt FINISHED belum dijalankan. Status tetap SOURCE AUDIT / VERIFICATION PENDING, bukan operational PASS.
