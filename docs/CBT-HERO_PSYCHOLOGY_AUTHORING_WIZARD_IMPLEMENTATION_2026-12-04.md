@@ -438,3 +438,12 @@ Belum dijalankan PHP lint, fixture gambar dengan dimensi ekstrem, maupun penguji
 - Respons file kini memvalidasi ekstensi dan MIME dengan allowlist JPG/PNG/WebP, memastikan MIME aktual melalui `finfo`, memeriksa `realpath` agar file berada tepat di direktori penyimpanan media, serta membatasi ukuran respons maksimal 10 MB.
 - `Content-Type` tidak lagi langsung mempercayai nilai database; `Content-Length` dan pemeriksaan jumlah byte hasil baca ditambahkan. Header `nosniff` dan cache privat tetap dipakai.
 - Verifikasi masih source-level; PHP lint, uji akses lintas peserta/assignment, file hilang, MIME mismatch, symlink, dan pengujian streaming belum dijalankan.
+
+
+## Audit lanjutan — manifest dan rendering media Akademik/Psikologi
+
+- Jalur integrasi peserta sudah memiliki rantai yang konsisten: Preparation Akademik mengumpulkan `soal_revision_media`, Preparation Psikologi mengumpulkan `psych_item_revision_media`, keduanya menyimpan ke `prepared_assignment_media`; Bootstrap membaca manifest assignment, lalu `exam-runtime-state.js` membangun `mediaMap` yang dipakai `question-renderer.js` untuk mengganti `[[media:ID]]` menjadi gambar/audio/video.
+- `exam-bootstrap.js` menyimpan manifest dan cache media per Attempt; `exam-media.js` hanya mem-prefetch gambar kritis ke IndexedDB. Renderer memakai `mediaMap` yang sama untuk konten butir dan opsi, sehingga directive gambar pada opsi juga didukung.
+- Gap yang ditemukan ada pada endpoint preview Manager: file lokal hanya diperiksa pola nama dan keberadaannya, sementara MIME dari database langsung dipakai dan path fisik belum dikonfirmasi. Endpoint kini memvalidasi ekstensi/MIME allowlist, MIME aktual, `realpath` direktori, ukuran maksimum 10 MB, dan jumlah byte hasil baca.
+- Upload gambar manual sebelumnya hanya membatasi ukuran byte dan MIME; sekarang juga memvalidasi header gambar serta batas dimensi 10.000 × 10.000 dan luas maksimum 25 megapiksel, sama seperti gambar hasil ekstraksi DOCX.
+- Pemeriksaan kode mengonfirmasi manifest Psikologi sudah tersedia; tidak dilakukan perubahan pada kontrak manifest. PHP lint, pemeriksaan syntax JavaScript, dan uji browser online/offline untuk gambar butir/opsi Akademik maupun Psikologi masih belum dijalankan.
