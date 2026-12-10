@@ -430,3 +430,11 @@ Belum dijalankan PHP lint, fixture gambar dengan dimensi ekstrem, maupun penguji
 - Pembersihan file setelah kegagalan insert, kegagalan upload, atau penghapusan record media kini mencatat warning jika file fisik gagal dihapus, sehingga kegagalan cleanup tidak lagi senyap.
 - `discardImport()` tetap memeriksa referensi revisi Akademik/Psikologi dan payload staging, lalu mengunci record media serta mengulang pemeriksaan sebelum menghapus record. File fisik baru dibersihkan setelah transaksi penghapusan record berhasil.
 - Verifikasi masih source-level; PHP lint, simulasi disk penuh/short write, kegagalan unlink, serta uji konkurensi referensi media belum dijalankan.
+
+
+## Audit lanjutan — keamanan penyajian file media peserta
+
+- Endpoint media peserta sudah membatasi akses melalui kepemilikan Attempt aktif dan keanggotaan media pada `prepared_assignment_media`; pemeriksaan otorisasi ini dipertahankan.
+- Respons file kini memvalidasi ekstensi dan MIME dengan allowlist JPG/PNG/WebP, memastikan MIME aktual melalui `finfo`, memeriksa `realpath` agar file berada tepat di direktori penyimpanan media, serta membatasi ukuran respons maksimal 10 MB.
+- `Content-Type` tidak lagi langsung mempercayai nilai database; `Content-Length` dan pemeriksaan jumlah byte hasil baca ditambahkan. Header `nosniff` dan cache privat tetap dipakai.
+- Verifikasi masih source-level; PHP lint, uji akses lintas peserta/assignment, file hilang, MIME mismatch, symlink, dan pengujian streaming belum dijalankan.
