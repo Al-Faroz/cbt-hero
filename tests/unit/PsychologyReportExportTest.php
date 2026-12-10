@@ -34,6 +34,9 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertFalse($method->invoke($service, array_replace($valid, ['matched_snapshot_id' => null]), 9));
         $this->assertFalse($method->invoke($service, array_replace($valid, ['snapshot_attempt_id' => 82]), 9));
         $this->assertFalse($method->invoke($service, array_replace($valid, ['snapshot_result_type' => 'ACADEMIC']), 9));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['matched_attempt_id' => null]), 9));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['matched_snapshot_id' => null]), 9));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['snapshot_attempt_id' => null]), 9));
     }
 
     public function testPsychologySnapshotRequiresFinishedAttemptAndConsistentMembershipAndSchedule(): void
