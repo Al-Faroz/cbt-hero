@@ -438,7 +438,7 @@
             pendingManualOperation = null;
             bootstrap.Modal.getOrCreateInstance($('manualScoreModal')).hide();
             feedback('scoringFeedback', 'Nilai manual berhasil disimpan dan snapshot penilaian diperbarui.');
-            if (state.selectedQuestion) await loadResponses(state.selectedQuestion.question_id);
+            if (state.selectedQuestion) await loadResponses(state.selectedQuestion.question_id, state.selectedQuestion.scoring_revision_id);
             await loadQuestions();
         } catch (error) {
             feedback('manualScoreFeedback', error.message, true);
