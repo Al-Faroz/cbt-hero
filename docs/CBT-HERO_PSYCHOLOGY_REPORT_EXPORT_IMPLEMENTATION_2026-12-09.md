@@ -296,3 +296,26 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 - Audit ini source-level; belum menjalankan acceptance dengan role export-only, response-view-only, gabungan, maupun tanpa kedua izin.
 - Belum menjalankan perbandingan dataset runtime antara ringkasan, CSV, XLSX, dan PDF pada fixture yang sama. Source menunjukkan CSV/XLSX berbagi jalur, sedangkan PDF menggunakan ringkasan service yang sama; kesetaraan hasil tetap perlu dibuktikan dengan DB fixture.
 - Status: SOURCE AUDIT + UI PERMISSION FIX / VERIFICATION PENDING.
+
+
+## Audit 2 dari 2 — batas data individual, agregat, dan detail peserta (10 Desember 2026)
+
+### Hasil pemeriksaan
+- Endpoint daftar hasil memakai izin `psychology.results.view`; service hanya mengembalikan baris peserta dan snapshot ID bila actor juga memiliki `PSYCHOLOGY_RESPONSES_VIEW`. Tanpa izin tersebut, actor menerima ringkasan agregat saja dan `items=[]`.
+- Endpoint detail memakai filter `psychology.responses.view`. Service mensyaratkan snapshot yang diminta tepat sama dengan official pointer, Attempt FINISHED, result_type PSYCHOLOGY, root MAIN, membership peserta/Kegiatan cocok, Jadwal Attempt adalah root atau Susulan langsung, dan versi instrumen sama.
+- PDF individual dilindungi filter export dan pemeriksaan controller yang mensyaratkan kedua izin: export + response-view. Tombol PDF Individual juga hanya ditampilkan saat kedua izin tersedia.
+- PDF Jadwal mempertahankan mode agregat bagi actor export-only. Saat response-view tidak ada, template menampilkan pemberitahuan dan tidak merender tabel identitas/skor individual.
+- Detail UI dan PDF menyembunyikan skor total, normalisasi, norma, interpretasi, serta skor item ketika scoring belum COMPLETE. COMPLETE tanpa final_score dinormalisasi menjadi SCORE_MISSING pada service detail.
+- Seluruh output dinamis pada template cetak menggunakan escaping; detail jawaban ditampilkan sebagai teks JSON, bukan HTML aktif. Cache laporan menggunakan no-store/private dan PDF menambahkan no-cache.
+- Route memisahkan izin results-view, response-view, export, scoring, dan audit. Pemeriksaan controller menambah lapisan kedua untuk export individual/PDF individual.
+
+### Kesimpulan
+- Tidak ditemukan jalur pada source yang membuat actor tanpa response-view menerima daftar skor individual melalui endpoint hasil, detail, CSV/XLSX, atau PDF.
+- Tidak ditemukan jalur PDF Jadwal yang menampilkan baris individual kepada actor export-only; mode agregat tetap tersedia sesuai pemisahan izin.
+- Guard detail menolak snapshot historis yang tidak lagi ditunjuk official pointer, termasuk Attempt yang sudah digantikan.
+
+### Batas verifikasi
+- Kesimpulan ini berdasarkan pembacaan source dan route, bukan uji role matrix runtime. Masih perlu uji actor: results-view saja; results-view + response-view; export saja; export + response-view; response-view saja; serta akses tanpa izin.
+- Belum ada fixture DB untuk membandingkan satu peserta yang sama pada index/detail/CSV/XLSX/PDF, termasuk status PENDING, SCORE_MISSING, PROVISIONAL, FINAL, dan Attempt replacement.
+- Belum dilakukan uji browser print, cache browser/proxy, atau inspeksi file hasil di Excel/LibreOffice.
+- Status: SOURCE AUDIT COMPLETE FOR THIS PASS / RUNTIME VERIFICATION PENDING.
