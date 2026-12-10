@@ -154,23 +154,41 @@ class QuestionRuntimeItemService
 
     private function media($db, int $attemptId, int $revisionId): array
     {
+        $attempt = $db->table('attempt')->select('prepared_assignment_id')
+            ->where('id', $attemptId)->get()->getRowArray();
+        if ($attempt === null) return [];
+
         $rows = $db->table('soal_revision_media AS srm')
-            ->select('ma.id, ma.storage_type, ma.media_kind, ma.provider, ma.external_url, ma.status, srm.sort_order AS prefetch_order')
+            ->select('ma.id, ma.storage_type, ma.media_kind, ma.provider, ma.external_id, ma.status, srm.sort_order AS prefetch_order')
             ->join('media_assets AS ma', 'ma.id = srm.media_asset_id')
+            ->join(
+                'prepared_assignment_media AS pam',
+                'pam.media_asset_id = ma.id AND pam.prepared_assignment_id = ' . (int) $attempt['prepared_assignment_id'],
+                'inner',
+                false
+            )
             ->where('srm.soal_revision_id', $revisionId)
+            ->where('ma.status', 'ACTIVE')
             ->orderBy('srm.sort_order', 'ASC')->orderBy('srm.id', 'ASC')
             ->get()->getResultArray();
         $result = [];
         foreach ($rows as $row) {
-            if ($row['status'] !== 'ACTIVE') continue;
             $id = (int) $row['id'];
+            $url = null;
+            if ($row['storage_type'] === 'LOCAL' && $row['media_kind'] === 'IMAGE') {
+                $url = base_url('api/attempt/' . $attemptId . '/media/' . $id);
+            } elseif ($row['storage_type'] === 'EXTERNAL'
+                && in_array($row['media_kind'], ['AUDIO', 'VIDEO'], true)
+                && $row['provider'] === 'GDRIVE'
+                && preg_match('/^[A-Za-z0-9_-]{10,200}$/D', (string) ($row['external_id'] ?? ''))) {
+                $url = 'https://drive.google.com/file/d/' . rawurlencode((string) $row['external_id']) . '/preview';
+            }
+            if ($url === null) continue;
             $result[] = [
                 'id' => $id,
                 'kind' => (string) $row['media_kind'],
                 'provider' => $row['provider'],
-                'url' => $row['storage_type'] === 'LOCAL'
-                    ? base_url('api/attempt/' . $attemptId . '/media/' . $id)
-                    : (string) $row['external_url'],
+                'url' => $url,
                 'critical' => (string) $row['media_kind'] === 'IMAGE',
                 'prefetch_order' => (int) $row['prefetch_order'],
             ];
