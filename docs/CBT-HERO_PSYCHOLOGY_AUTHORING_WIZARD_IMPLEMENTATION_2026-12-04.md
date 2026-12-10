@@ -447,3 +447,12 @@ Belum dijalankan PHP lint, fixture gambar dengan dimensi ekstrem, maupun penguji
 - Gap yang ditemukan ada pada endpoint preview Manager: file lokal hanya diperiksa pola nama dan keberadaannya, sementara MIME dari database langsung dipakai dan path fisik belum dikonfirmasi. Endpoint kini memvalidasi ekstensi/MIME allowlist, MIME aktual, `realpath` direktori, ukuran maksimum 10 MB, dan jumlah byte hasil baca.
 - Upload gambar manual sebelumnya hanya membatasi ukuran byte dan MIME; sekarang juga memvalidasi header gambar serta batas dimensi 10.000 × 10.000 dan luas maksimum 25 megapiksel, sama seperti gambar hasil ekstraksi DOCX.
 - Pemeriksaan kode mengonfirmasi manifest Psikologi sudah tersedia; tidak dilakukan perubahan pada kontrak manifest. PHP lint, pemeriksaan syntax JavaScript, dan uji browser online/offline untuk gambar butir/opsi Akademik maupun Psikologi masih belum dijalankan.
+
+
+## Audit lanjutan — cache media IndexedDB dan pemulihan offline
+
+- Bootstrap menyimpan manifest per Attempt dan mem-prefetch gambar kritis dengan batas concurrency 4; media cache memakai kunci gabungan `attempt_id` + `media_id`, sehingga cache tidak bercampur antar-Attempt.
+- Ditemukan dua gap pada jalur cache: Blob dari IndexedDB sebelumnya dipercaya tanpa pemeriksaan tipe/ukuran, dan object URL yang diganti saat pemuatan ulang tetap hidup sampai halaman ditutup.
+- `exam-media.js` kini hanya menerima Blob JPEG/PNG/WebP dengan ukuran 1 byte–10 MB, menghapus cache Blob yang tidak valid, memvalidasi hasil unduhan sebelum menyimpan, dan mencabut object URL lama ketika URL untuk media yang sama diganti.
+- `question-renderer.js` kini menampilkan pesan pemulihan yang jelas jika gambar gagal dimuat, bukan membiarkan ikon gambar rusak tanpa keterangan. Berlaku pada media yang dirender dari konten butir maupun opsi karena keduanya menggunakan renderer yang sama.
+- Jalur offline tetap menggunakan cache per Attempt; bila gambar belum pernah berhasil di-cache, renderer menampilkan pesan gagal muat dan tidak menganggap paket media lengkap. Uji browser online/offline, quota IndexedDB, dan pemulihan setelah reload masih menunggu tahap pengujian terkontrol.
