@@ -9,6 +9,7 @@ use ZipArchive;
 class PsychologyResultService
 {
     private const MAX_INDEX_ROWS = 10000;
+    private const MAX_PENDING_SCORING_ROWS = 10000;
     private const MAX_EXPORT_ROWS = 50000;
     private const MAX_EXCEL_ROWS = 1048576;
     private const MAX_XLSX_DIMENSION_ROWS = 100000;
@@ -704,7 +705,12 @@ class PsychologyResultService
             ->where('attempt_j.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
             ->whereIn('ar.scoring_state', ['PENDING_MANUAL', 'NEEDS_REVIEW'])
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
-            ->orderBy('pai.sequence_no', 'ASC')->get()->getResultArray();
+            ->orderBy('pai.sequence_no', 'ASC')->limit(self::MAX_PENDING_SCORING_ROWS + 1)->get()->getResultArray();
+
+        if (count($rows) > self::MAX_PENDING_SCORING_ROWS) {
+            return $this->error(413, 'PENDING_SCORING_TOO_LARGE',
+                'Antrean koreksi melebihi batas 10.000 respons untuk satu tampilan. Proses koreksi secara bertahap sebelum membuka antrean kembali.');
+        }
 
         // Older Answer Sync rows may still mark an unanswered TEXT item as
         // PENDING_MANUAL. Blank written responses are AUTO_ZERO by policy and
