@@ -8,7 +8,7 @@ use Throwable;
 
 class ManualOverrideService
 {
-    public function apply(int $responseId, mixed $scoreValue, mixed $reasonValue, array $actor): array
+    public function apply(int $responseId, mixed $scoreValue, mixed $reasonValue, string $idempotencyKey, array $actor): array
     {
         if (!is_scalar($scoreValue)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Nilai manual harus berupa angka.');
@@ -26,6 +26,15 @@ class ManualOverrideService
         if ($reason === '' || mb_strlen($reason) > 500) {
             return $this->error(422, 'VALIDATION_FAILED', 'Alasan koreksi wajib diisi, maksimal 500 karakter.');
         }
+
+        if (!preg_match('/^[A-Za-z0-9._:-]{8,128}$/', $idempotencyKey)) {
+            return $this->error(422, 'INVALID_IDEMPOTENCY_KEY', 'Idempotency-Key wajib valid (8–128 karakter).');
+        }
+        $payloadHash = hash('sha256', json_encode([
+            'response_id' => $responseId,
+            'score' => number_format($score, 4, '.', ''),
+            'reason' => $reason,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 
         $db = Database::connect();
         $db->transBegin();
@@ -49,6 +58,22 @@ class ManualOverrideService
             if ($rootSchedule === null) {
                 $db->transRollback();
                 return $this->error(409, 'STATE_CONFLICT', 'Jadwal utama Attempt tidak tersedia.');
+            }
+            $existing = $db->query(
+                'SELECT id, payload_hash, new_manual_score, result_snapshot_id FROM score_adjustment_log WHERE idempotency_key = ? LIMIT 1',
+                [$idempotencyKey]
+            )->getRowArray();
+            if ($existing !== null) {
+                $db->transRollback();
+                if (!hash_equals((string) $existing['payload_hash'], $payloadHash)) {
+                    return $this->error(409, 'IDEMPOTENCY_KEY_REUSED', 'Idempotency-Key sudah digunakan untuk payload koreksi yang berbeda.');
+                }
+                return ['ok' => true, 'status' => 200, 'data' => [
+                    'response_id' => $responseId,
+                    'result_snapshot_id' => $existing['result_snapshot_id'] === null ? null : (int) $existing['result_snapshot_id'],
+                    'manual_score' => (float) $existing['new_manual_score'],
+                    'replayed' => true,
+                ]];
             }
             if ($rootSchedule['results_finalized_at'] !== null) {
                 $db->transRollback();
@@ -165,6 +190,8 @@ class ManualOverrideService
                 'new_effective_score' => $score,
                 'reason' => $reason,
                 'created_by' => (int) ($actor['user_id'] ?? 0) ?: null,
+                'idempotency_key' => $idempotencyKey,
+                'payload_hash' => $payloadHash,
             ]);
 
             $attempt = $db->query('SELECT * FROM attempt WHERE id = ? FOR UPDATE', [(int) $row['attempt_id']])->getRowArray();
@@ -177,6 +204,9 @@ class ManualOverrideService
                 ? (new PsychologyScoringService())->snapshot($db, $attempt, true)
                 : (new AcademicScoringService())->snapshot($db, $attempt, true);
             $resultId = (new ResultSnapshotService())->create($db, $attempt, $snapshot, false);
+            $db->table('score_adjustment_log')
+                ->where('idempotency_key', $idempotencyKey)
+                ->update(['result_snapshot_id' => $resultId]);
 
             (new AuditService())->log(
                 'MANAGER',
@@ -208,6 +238,23 @@ class ManualOverrideService
             ]];
         } catch (Throwable $e) {
             $db->transRollback();
+            // A concurrent request may win the unique idempotency-key insert.
+            // Reload only after rollback so the winner's committed record is visible.
+            $existing = $db->query(
+                'SELECT payload_hash, new_manual_score, result_snapshot_id FROM score_adjustment_log WHERE idempotency_key = ? LIMIT 1',
+                [$idempotencyKey]
+            )->getRowArray();
+            if ($existing !== null) {
+                if (!hash_equals((string) $existing['payload_hash'], $payloadHash)) {
+                    return $this->error(409, 'IDEMPOTENCY_KEY_REUSED', 'Idempotency-Key sudah digunakan untuk payload koreksi yang berbeda.');
+                }
+                return ['ok' => true, 'status' => 200, 'data' => [
+                    'response_id' => $responseId,
+                    'result_snapshot_id' => $existing['result_snapshot_id'] === null ? null : (int) $existing['result_snapshot_id'],
+                    'manual_score' => (float) $existing['new_manual_score'],
+                    'replayed' => true,
+                ]];
+            }
             log_message('error', 'Manual score gagal: {message}', ['message' => $e->getMessage()]);
             return $this->error(409, 'STATE_CONFLICT', 'Nilai manual belum dapat disimpan.');
         }
