@@ -294,6 +294,7 @@
                                 mutation_id: String(ack.mutation_id),
                                 item_id: Number(ack.item_id || 0),
                                 client_revision: Number(ack.client_revision || 0),
+                                status: String(ack.reason || '') === 'TIME_EXPIRED' ? 'REJECTED_EXPIRED' : 'REJECTED',
                                 reason: String(ack.reason),
                                 rejected_at: Date.now()
                             });
