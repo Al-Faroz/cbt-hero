@@ -11,6 +11,7 @@ class PsychologyResultService
     private const MAX_INDEX_ROWS = 10000;
     private const MAX_EXPORT_ROWS = 50000;
     private const MAX_EXCEL_ROWS = 1048576;
+    private const MAX_XLSX_DIMENSION_ROWS = 100000;
 
     public function index(int $jadwalId, array $actor): array
     {
@@ -465,7 +466,7 @@ class PsychologyResultService
         if (!$this->excelDimensionRowCountFits($participantCount, $dimensionCount)) {
             fclose($stream);
             return $this->error(413, 'EXPORT_TOO_LARGE',
-                'Jumlah baris peserta × dimensi melampaui kapasitas satu sheet Excel. Kurangi jumlah peserta atau dimensi pada Jadwal ini.');
+                'Jumlah baris dimensi melampaui batas operasional 100.000 baris per workbook. Kurangi jumlah peserta atau dimensi pada Jadwal ini.');
         }
         $summaryHeaders = array_slice($headers, 0, 13);
         $dimensionHeaders = ['Nomor Peserta', 'Nama', 'Rombel', 'Kode Dimensi', 'Nama Dimensi',
@@ -560,7 +561,8 @@ class PsychologyResultService
     private function excelDimensionRowCountFits(int $participantCount, int $dimensionCount): bool
     {
         if ($participantCount < 0 || $dimensionCount < 0) return false;
-        return ($participantCount * $dimensionCount) + 1 <= self::MAX_EXCEL_ROWS;
+        return ($participantCount * $dimensionCount) + 1 <= self::MAX_XLSX_DIMENSION_ROWS
+            && ($participantCount * $dimensionCount) + 1 <= self::MAX_EXCEL_ROWS;
     }
 
     private function numericOrBlank(mixed $value): int|float|string
