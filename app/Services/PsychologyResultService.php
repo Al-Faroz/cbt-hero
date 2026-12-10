@@ -47,6 +47,7 @@ class PsychologyResultService
         $attemptStatusMismatchCount = 0;
         $membershipMismatchCount = 0;
         $pointerRelationMismatchCount = 0;
+        $finalizationMismatchCount = 0;
         foreach ($rows as &$row) {
             $row['attempt_id'] = (int) $row['attempt_id'];
             $row['result_snapshot_id'] = (int) $row['result_snapshot_id'];
@@ -77,6 +78,14 @@ class PsychologyResultService
                 $row['final_score'] = null;
                 $row['scoring_status'] = 'SCHEDULE_LINK_MISMATCH';
             }
+            $row['finalization_consistent'] = $this->isFinalizationStateConsistent(
+                $row, $schedule['results_finalized_at'] ?? null
+            );
+            if (!$row['finalization_consistent']) {
+                $finalizationMismatchCount++;
+                $row['final_score'] = null;
+                $row['scoring_status'] = 'FINALIZATION_MISMATCH';
+            }
             if ($row['version_consistent']
                 && (string) $row['scoring_status'] === 'COMPLETE'
                 && $row['final_score'] === null) {
@@ -103,6 +112,8 @@ class PsychologyResultService
                 $row['scoring_status'] = 'ATTEMPT_NOT_FINISHED';
             } elseif (!$row['schedule_link_consistent']) {
                 $row['scoring_status'] = 'SCHEDULE_LINK_MISMATCH';
+            } elseif (!$row['finalization_consistent']) {
+                $row['scoring_status'] = 'FINALIZATION_MISMATCH';
             } elseif (!$row['version_consistent']) {
                 $row['scoring_status'] = 'VERSION_MISMATCH';
             } elseif ((string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] === null) {
@@ -124,7 +135,7 @@ class PsychologyResultService
         // the exact same immutable instrument version. Never mix scores when
         // stale or manually-corrupted schedule data violates that contract.
         $completeRows = array_values(array_filter($rows, static fn(array $row): bool =>
-            $row['pointer_relation_consistent'] && $row['membership_consistent'] && $row['version_consistent'] && $row['schedule_link_consistent'] && $row['attempt_status_consistent']
+            $row['pointer_relation_consistent'] && $row['membership_consistent'] && $row['version_consistent'] && $row['schedule_link_consistent'] && $row['attempt_status_consistent'] && $row['finalization_consistent']
             && (string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] !== null
         ));
         $rawScores = array_map(static fn(array $row): float => (float) $row['final_score'], $completeRows);
@@ -171,11 +182,11 @@ class PsychologyResultService
             'result_count' => count($rows),
             'complete_count' => count($completeRows),
             'pending_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['pointer_relation_consistent']) && !empty($row['membership_consistent']) && !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent'])
+                !empty($row['pointer_relation_consistent']) && !empty($row['membership_consistent']) && !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent']) && !empty($row['finalization_consistent'])
                 && ((string) $row['scoring_status'] !== 'COMPLETE' || $row['final_score'] === null)
             )),
             'final_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['pointer_relation_consistent']) && !empty($row['membership_consistent']) && !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent'])
+                !empty($row['pointer_relation_consistent']) && !empty($row['membership_consistent']) && !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent']) && !empty($row['finalization_consistent'])
                 && (string) $row['scoring_status'] === 'COMPLETE'
                 && $row['final_score'] !== null && !empty($row['is_final'])
             )),
@@ -189,6 +200,7 @@ class PsychologyResultService
             'attempt_status_mismatch_count' => $attemptStatusMismatchCount,
             'membership_mismatch_count' => $membershipMismatchCount,
             'pointer_relation_mismatch_count' => $pointerRelationMismatchCount,
+            'finalization_mismatch_count' => $finalizationMismatchCount,
             'raw_score' => $this->descriptiveStatistics($rawScores),
             'normalized_score' => $this->descriptiveStatistics($normalizedScores),
             'normalization_status' => array_count_values($normalizationStatuses),
@@ -222,7 +234,7 @@ class PsychologyResultService
     {
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
-            ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, pi.nama AS instrument_name, v.version_label')
+            ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, j.results_finalized_at, pi.nama AS instrument_name, v.version_label')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
@@ -245,7 +257,7 @@ class PsychologyResultService
                 . 'pk.kegiatan_id AS membership_kegiatan_id, a.status AS attempt_status, '
                 . 'attempt_j.id AS attempt_schedule_id, attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
                 . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
-                . 'rs.final_score, rs.scoring_status, rs.is_final, rs.payload_json')
+                . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.payload_json')
             // Keep broken pointers visible so integrity checks fail closed instead
             // of silently exporting a partial participant list.
             ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id', 'left')
@@ -285,6 +297,10 @@ class PsychologyResultService
             if ((int) $result['attempt_version_id'] !== $expectedVersionId) {
                 return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
                     'Export dibatalkan: ditemukan Attempt Susulan dengan versi instrumen berbeda dari Jadwal utama.');
+            }
+            if (!$this->isFinalizationStateConsistent($result, $schedule['results_finalized_at'] ?? null)) {
+                return $this->error(409, 'PSYCHOLOGY_FINALIZATION_MISMATCH',
+                    'Export dibatalkan: status FINAL/provisional snapshot tidak konsisten dengan waktu finalisasi Jadwal utama.');
             }
         }
 
@@ -629,7 +645,8 @@ class PsychologyResultService
                 . 'j.id AS attempt_schedule_id, j.parent_jadwal_id AS attempt_parent_jadwal_id, '
                 . 'root_j.id AS root_schedule_id, root_j.kegiatan_id AS root_kegiatan_id, '
                 . 'j.psych_instrument_version_id AS attempt_version_id, '
-                . 'root_j.psych_instrument_version_id AS root_version_id')
+                . 'root_j.psych_instrument_version_id AS root_version_id, '
+                . 'root_j.results_finalized_at AS root_results_finalized_at')
             ->join('attempt AS a', 'a.id = rs.attempt_id')
             ->join('jadwal AS j', 'j.id = a.jadwal_id')
             ->join('jadwal AS root_j', 'root_j.id = a.root_jadwal_id')
@@ -657,10 +674,14 @@ class PsychologyResultService
             return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
                 'Detail hasil tidak dapat ditampilkan karena versi instrumen Attempt berbeda dari Jadwal utama.');
         }
+        if (!$this->isFinalizationStateConsistent($header, $header['root_results_finalized_at'] ?? null)) {
+            return $this->error(409, 'PSYCHOLOGY_FINALIZATION_MISMATCH',
+                'Detail hasil tidak dapat ditampilkan karena status FINAL/provisional snapshot tidak cocok dengan finalisasi Jadwal utama.');
+        }
         unset($header['attempt_schedule_id'], $header['attempt_parent_jadwal_id'],
             $header['root_schedule_id'], $header['root_kegiatan_id'], $header['attempt_version_id'], $header['root_version_id'],
             $header['attempt_participant_id'], $header['attempt_membership_id'], $header['pointer_membership_id'],
-            $header['membership_participant_id'], $header['membership_kegiatan_id']);
+            $header['membership_participant_id'], $header['membership_kegiatan_id'], $header['root_results_finalized_at']);
         if ((string) ($header['scoring_status'] ?? '') === 'COMPLETE'
             && $header['final_score'] === null) {
             $header['scoring_status'] = 'SCORE_MISSING';
@@ -724,6 +745,10 @@ class PsychologyResultService
         if ((int) ($data['summary']['version_mismatch_count'] ?? 0) > 0) {
             return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
                 'PDF dibatalkan karena ditemukan Attempt dengan versi instrumen berbeda dari Jadwal utama.');
+        }
+        if ((int) ($data['summary']['finalization_mismatch_count'] ?? 0) > 0) {
+            return $this->error(409, 'PSYCHOLOGY_FINALIZATION_MISMATCH',
+                'PDF dibatalkan karena status FINAL/provisional snapshot tidak konsisten dengan finalisasi Jadwal utama.');
         }
 
         $rows = [];
@@ -823,6 +848,23 @@ class PsychologyResultService
             'limit' => 200,
             'items' => $rows,
         ]];
+    }
+
+    private function isFinalizationStateConsistent(array $row, mixed $rootFinalizedAt): bool
+    {
+        $rootTimestamp = $rootFinalizedAt === null ? '' : trim((string) $rootFinalizedAt);
+        $snapshotTimestamp = ($row['finalized_at'] ?? null) === null
+            ? '' : trim((string) $row['finalized_at']);
+        $isFinal = (bool) ($row['is_final'] ?? false);
+        $isComplete = (string) ($row['scoring_status'] ?? '') === 'COMPLETE'
+            && ($row['final_score'] ?? null) !== null;
+
+        if ($isFinal) {
+            return $isComplete && $rootTimestamp !== ''
+                && $snapshotTimestamp !== '' && $snapshotTimestamp === $rootTimestamp;
+        }
+
+        return $rootTimestamp === '' && $snapshotTimestamp === '';
     }
 
     private function isPointerRelationConsistent(array $row, int $expectedRootJadwalId): bool
