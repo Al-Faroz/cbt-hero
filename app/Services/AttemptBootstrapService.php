@@ -58,10 +58,19 @@ class AttemptBootstrapService
             ->orderBy('pam.is_critical', 'DESC')->orderBy('pam.prefetch_order', 'ASC')
             ->get()->getResultArray();
 
+        $mappedMediaIds = [];
+        foreach ($media as $row) $mappedMediaIds[(int) $row['media_asset_id']] = true;
+        if (array_diff_key($referencedMediaIds, $mappedMediaIds)) {
+            return $this->error(409, 'MEDIA_MANIFEST_INCOMPLETE', 'Manifest media assignment tidak lengkap.');
+        }
+
         $mediaManifest = [];
         foreach ($media as $row) {
             $id = (int) $row['media_asset_id'];
-            if ($row['status'] !== 'ACTIVE' || !isset($referencedMediaIds[$id])) continue;
+            if (!isset($referencedMediaIds[$id])) continue;
+            if ($row['status'] !== 'ACTIVE') {
+                return $this->error(409, 'MEDIA_UNAVAILABLE', 'Media pada assignment tidak aktif.');
+            }
 
             $url = null;
             if ($row['storage_type'] === 'LOCAL' && $row['media_kind'] === 'IMAGE') {
@@ -72,7 +81,9 @@ class AttemptBootstrapService
                 && preg_match('/^[A-Za-z0-9_-]{10,200}$/D', (string) ($row['external_id'] ?? ''))) {
                 $url = 'https://drive.google.com/file/d/' . rawurlencode((string) $row['external_id']) . '/preview';
             }
-            if ($url === null) continue;
+            if ($url === null) {
+                return $this->error(409, 'MEDIA_CONFIGURATION_INVALID', 'Konfigurasi media assignment tidak valid.');
+            }
 
             $mediaManifest[] = [
                 'id' => $id,
