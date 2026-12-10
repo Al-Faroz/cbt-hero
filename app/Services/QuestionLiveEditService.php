@@ -96,11 +96,13 @@ class QuestionLiveEditService
                 return $this->error(409, 'STATE_CONFLICT', 'Soal sudah mempunyai revisi lebih baru. Muat ulang.');
             }
 
-            // Serialize Live Edit with Answer Sync and Finalisasi. Both participant
-            // operations lock the Attempt row first; Live Edit must acquire the same
-            // ACTIVE Attempt locks before changing the current revision or responses.
-            // After waiting, this locking read sees the committed status (ACTIVE or
-            // FINISHED), so a just-finished Attempt is never refreshed/reset.
+            // Result finalization locks root and susulan Jadwal rows. Live Edit
+            // takes the same schedule locks first so a result snapshot cannot race
+            // with assignment revision pinning.
+            $this->lockRelatedResultSchedules($db, $questionId);
+
+            // Serialize Live Edit with Answer Sync and Finalisasi Attempt. The same
+            // ACTIVE Attempt row locks are acquired before changing revision state.
             $lockedActiveAttemptIds = $this->lockActiveAttempts($db, $questionId);
 
             $current = $db->table('soal_revision')
@@ -473,6 +475,15 @@ class QuestionLiveEditService
             }
         }
 
+        // Pin the revision used by each unused or ACTIVE assignment. FINISHED
+        // assignments are excluded by the query above and retain their historical
+        // revision for manager finalization and result snapshots.
+        foreach ($items as $item) {
+            $db->table('prepared_assignment_item')->where('id', (int) $item['id'])->update([
+                'soal_revision_id' => $revisionId,
+            ]);
+        }
+
         $mediaRows = $db->table('soal_revision_media AS srm')
             ->select('srm.media_asset_id, ma.media_kind')
             ->join('media_assets AS ma', 'ma.id = srm.media_asset_id')
@@ -557,6 +568,42 @@ class QuestionLiveEditService
                 'scoring_state' => $state,
             ]);
         }
+    }
+
+    /**
+     * Serialize this Live Edit against manager result finalization.
+     * Lock root schedules first, then their susulan schedules, matching
+     * ResultFinalizationService's lock order.
+     */
+    private function lockRelatedResultSchedules($db, int $questionId): void
+    {
+        $roots = $db->query(
+            'SELECT DISTINCT COALESCE(j.parent_jadwal_id, j.id) AS root_id
+             FROM prepared_assignment_item AS pai
+             INNER JOIN prepared_assignment AS pa ON pa.id = pai.prepared_assignment_id
+             INNER JOIN jadwal AS j ON j.id = pa.generated_for_jadwal_id
+             WHERE pai.soal_id = ?
+             ORDER BY root_id ASC',
+            [$questionId]
+        )->getResultArray();
+
+        $rootIds = array_values(array_unique(array_map(
+            static fn(array $row): int => (int) $row['root_id'],
+            $roots
+        )));
+        if (!$rootIds) {
+            return;
+        }
+
+        $placeholders = implode(',', array_fill(0, count($rootIds), '?'));
+        $db->query(
+            'SELECT id FROM jadwal WHERE id IN (' . $placeholders . ') ORDER BY id ASC FOR UPDATE',
+            $rootIds
+        )->getResultArray();
+        $db->query(
+            'SELECT id FROM jadwal WHERE parent_jadwal_id IN (' . $placeholders . ') ORDER BY id ASC FOR UPDATE',
+            $rootIds
+        )->getResultArray();
     }
 
     /**
