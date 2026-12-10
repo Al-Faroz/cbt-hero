@@ -799,14 +799,6 @@ class PsychologyResultService
             return $this->error(409, 'PSYCHOLOGY_STALE_SNAPSHOT_POINTER',
                 'PDF dibatalkan karena pointer tidak menunjuk snapshot terbaru Attempt.');
         }
-        if ((int) ($data['summary']['attempt_replacement_mismatch_count'] ?? 0) > 0) {
-            return $this->error(409, 'PSYCHOLOGY_STALE_ATTEMPT_POINTER',
-                'PDF dibatalkan karena pointer tidak menunjuk Attempt FINISHED terbaru peserta.');
-        }
-        if ((int) ($data['summary']['snapshot_version_mismatch_count'] ?? 0) > 0) {
-            return $this->error(409, 'PSYCHOLOGY_STALE_SNAPSHOT_POINTER',
-                'PDF dibatalkan karena pointer tidak menunjuk snapshot terbaru Attempt.');
-        }
         if ((int) ($data['summary']['finalization_mismatch_count'] ?? 0) > 0) {
             return $this->error(409, 'PSYCHOLOGY_FINALIZATION_MISMATCH',
                 'PDF dibatalkan karena status FINAL/provisional snapshot tidak konsisten dengan finalisasi Jadwal utama.');
