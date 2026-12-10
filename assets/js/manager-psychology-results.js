@@ -81,6 +81,7 @@
             ['Status Attempt', summary.attempt_status_mismatch_count],
             ['Membership peserta', summary.membership_mismatch_count],
             ['Relasi pointer–Attempt–snapshot', summary.pointer_relation_mismatch_count],
+            ['Status finalisasi snapshot–Jadwal', summary.finalization_mismatch_count],
         ].filter(([, count]) => Number(count || 0) > 0);
         if (integrityIssues.length) {
             const warning = document.createElement('div');
