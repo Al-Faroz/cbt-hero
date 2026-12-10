@@ -74,9 +74,17 @@ class AttemptFinalizeService
                 $db->transRollback();
                 return $this->error(423, 'ATTEMPT_PAUSED', 'Attempt sedang dalam Reset Akses.');
             }
-            if ($lastServerRevision > (int) $attempt['server_sync_revision']) {
+            if ($lastServerRevision !== (int) $attempt['server_sync_revision']) {
                 $db->transRollback();
-                return $this->error(409, 'SYNC_REVISION_AHEAD', 'Revisi sync client lebih baru daripada server.');
+                return $this->error(
+                    409,
+                    $lastServerRevision > (int) $attempt['server_sync_revision']
+                        ? 'SYNC_REVISION_AHEAD'
+                        : 'SYNC_REVISION_STALE',
+                    $lastServerRevision > (int) $attempt['server_sync_revision']
+                        ? 'Revisi sync client lebih baru daripada server.'
+                        : 'Status ujian atau revisi soal berubah. Sinkronkan pembaruan terbaru sebelum menyelesaikan ujian.'
+                );
             }
 
             $now = $ownership->now();
