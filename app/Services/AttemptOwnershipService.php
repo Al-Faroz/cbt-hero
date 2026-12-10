@@ -63,7 +63,7 @@ class AttemptOwnershipService
                 $loginAt = null;
                 $pauseAt = null;
             }
-            if ($loginAt !== null && $pauseAt !== null && $loginAt->getTimestamp() >= $pauseAt->getTimestamp())
+            if ($loginAt !== null && $pauseAt !== null && $loginAt->getTimestamp() > $pauseAt->getTimestamp())
                 return null;
 
             return ['code' => 'REAUTH_REQUIRED', 'message' => 'Reset Akses mengharuskan peserta login ulang sebelum melanjutkan ujian.', 'status' => 401];
