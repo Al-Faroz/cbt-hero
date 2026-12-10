@@ -96,6 +96,13 @@ class QuestionLiveEditService
                 return $this->error(409, 'STATE_CONFLICT', 'Soal sudah mempunyai revisi lebih baru. Muat ulang.');
             }
 
+            // Serialize Live Edit with Answer Sync and Finalisasi. Both participant
+            // operations lock the Attempt row first; Live Edit must acquire the same
+            // ACTIVE Attempt locks before changing the current revision or responses.
+            // After waiting, this locking read sees the committed status (ACTIVE or
+            // FINISHED), so a just-finished Attempt is never refreshed/reset.
+            $lockedActiveAttemptIds = $this->lockActiveAttempts($db, $questionId);
+
             $current = $db->table('soal_revision')
                 ->where('soal_id', $questionId)
                 ->where('revision_no', $expected)
@@ -135,11 +142,7 @@ class QuestionLiveEditService
                 return $this->error(422, 'CHANGE_KIND_MISMATCH', 'KEY_WEIGHT tidak boleh mengubah struktur jawaban.');
             }
 
-            $activeCount = (int) $db->table('attempt AS a')
-                ->join('prepared_assignment_item AS pai', 'pai.prepared_assignment_id = a.prepared_assignment_id')
-                ->where('pai.soal_id', $questionId)
-                ->where('a.status', 'ACTIVE')
-                ->countAllResults();
+            $activeCount = count($lockedActiveAttemptIds);
             if ($kind === 'STRUCTURAL' && $activeCount > 0 && !in_array($policy, self::POLICIES, true)) {
                 $db->transRollback();
                 return $this->error(422, 'ACTIVE_ANSWER_POLICY_REQUIRED', 'Pilih PRESERVE atau REANSWER untuk perubahan struktur saat ada Attempt aktif.');
@@ -554,6 +557,30 @@ class QuestionLiveEditService
                 'scoring_state' => $state,
             ]);
         }
+    }
+
+    /**
+     * Lock every currently ACTIVE Attempt that contains this question.
+     * The stable ascending order reduces deadlocks when multiple Live Edits
+     * touch overlapping participant Attempts.
+     */
+    private function lockActiveAttempts($db, int $questionId): array
+    {
+        $rows = $db->query(
+            'SELECT DISTINCT a.id
+             FROM attempt AS a
+             INNER JOIN prepared_assignment_item AS pai
+                ON pai.prepared_assignment_id = a.prepared_assignment_id
+             WHERE pai.soal_id = ? AND a.status = ?
+             ORDER BY a.id ASC
+             FOR UPDATE',
+            [$questionId, 'ACTIVE']
+        )->getResultArray();
+
+        return array_values(array_map(
+            static fn(array $row): int => (int) $row['id'],
+            $rows
+        ));
     }
 
     private function touchActiveAttempts($db, int $questionId): array
