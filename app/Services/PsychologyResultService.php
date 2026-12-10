@@ -182,7 +182,7 @@ class PsychologyResultService
         )));
         if ($completeSnapshotIds !== []) {
             $dimensionRows = $db->table('psych_dimension_result AS dr')
-                ->select('dr.psych_dimension_id, dr.dimension_code_snapshot AS code, '
+                ->select('dr.result_snapshot_id, dr.psych_dimension_id, dr.dimension_code_snapshot AS code, '
                     . 'dr.dimension_name_snapshot AS name, dr.raw_score, dr.normalized_score')
                 ->whereIn('dr.result_snapshot_id', $completeSnapshotIds)
                 ->orderBy('dr.sort_order', 'ASC')->get()->getResultArray();
