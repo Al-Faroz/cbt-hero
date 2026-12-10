@@ -9,7 +9,27 @@ Branch: `feat/psychology-report-exports-spec`
 2. `official_result_pointer` memiliki unique key `(root_jadwal_id, peserta_kegiatan_id)` serta foreign key ke root Jadwal, membership, Attempt, dan snapshot. Foreign key menjaga keberadaan referensi, tetapi tidak menjamin snapshot yang ditunjuk cocok dengan Attempt, merupakan versi terbaru, atau berstatus FINAL.
 3. Riwayat versi lama bersifat append-only pada jalur service, tetapi skema tidak mencegah perubahan langsung oleh SQL/manual operator. Karena itu integritas isi historis tidak dapat disimpulkan hanya dari foreign key.
 4. Finalisasi sekarang memvalidasi integritas grup sebelum commit. Validasi tersebut mencegah data bermasalah baru disahkan melalui jalur finalisasi aplikasi, tetapi tidak memperbaiki data FINAL yang sudah ada sebelum patch.
-5. Data aktual database lokal/produksi tidak tersedia pada sesi audit ini. Tidak boleh menyimpulkan bahwa ada atau tidak ada baris historis yang rusak tanpa menjalankan diagnostic SQL pada database target.
+
+## Pemeriksaan dump database lokal terbaru
+
+File yang diperiksa: `cbt_hero (3).sql`  
+Header dump: phpMyAdmin 5.2.1, MariaDB 10.4.32, dibuat 10 Desember 2026 pukul 07.58.
+
+Tabel yang diperlukan tersedia pada schema dump, termasuk `attempt`, `result_snapshot`, `result_item_snapshot`, dan `official_result_pointer`. Namun dump ini **tidak memuat baris data** untuk tabel:
+- `attempt`
+- `attempt_response`
+- `attempt_answer_mutations`
+- `result_snapshot`
+- `result_item_snapshot`
+- `official_result_pointer`
+
+Konteks data yang tersedia:
+- 2 baris Jadwal; keduanya bertipe MAIN dan terhubung ke Kegiatan ID 1.
+- 62 baris membership peserta-kegiatan.
+- 31 prepared assignment dan 232 prepared assignment item.
+- 1 instrumen Psikologi dan 1 versi instrumen; keduanya masih DRAFT. Kegiatan Psikologi belum memiliki Jadwal pada dump ini.
+
+**Kesimpulan data historis:** belum ada Attempt, snapshot, maupun official pointer yang dapat direkonsiliasi dari dump ini. Ini bukan bukti bahwa mekanisme snapshot/pointer lulus; cakupan data historisnya memang kosong. Karena itu lima diagnostic menghasilkan tidak ada objek target untuk diuji, dan tidak ada perbaikan data historis yang dapat/ perlu dilakukan dari dump ini.
 
 ## Gap yang ditutup
 
@@ -45,6 +65,7 @@ Jika diagnostic menemukan masalah:
 
 - Source dan skema ditinjau: selesai.
 - Diagnostic SQL read-only ditambahkan: selesai.
-- Audit data aktual: **belum dapat dilakukan karena dump/database target belum tersedia pada sesi ini**.
-- SQL belum dieksekusi terhadap MySQL/MariaDB; belum ada klaim hasil PASS.
+- Dump lokal terbaru diperiksa: selesai; data Attempt/snapshot/pointer kosong.
+- Audit integritas hasil historis aktual: **belum dapat disimpulkan karena dump tidak berisi data Attempt/snapshot/pointer**.
+- SQL diagnostic belum dieksekusi pada server MariaDB; tidak ada klaim PASS.
 - Tidak ada data historis yang diubah.
