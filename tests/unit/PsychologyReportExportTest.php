@@ -42,7 +42,7 @@ final class PsychologyReportExportTest extends CIUnitTestCase
     public function testPsychologySnapshotRequiresFinishedAttemptAndConsistentMembershipAndSchedule(): void
     {
         $service = new \App\Services\ResultSnapshotService();
-        $method = new ReflectionMethod($service, 'isPsychologyAttemptContextConsistent');
+        $method = new ReflectionMethod($service, 'isAttemptContextConsistent');
         $valid = [
             'attempt_id' => 81, 'attempt_status' => 'FINISHED', 'attempt_participant_id' => 12,
             'attempt_membership_id' => 71, 'root_jadwal_id' => 9, 'jadwal_id' => 10,
@@ -50,12 +50,13 @@ final class PsychologyReportExportTest extends CIUnitTestCase
             'attempt_kegiatan_id' => 4, 'attempt_parent_id' => 9,
             'membership_participant_id' => 12, 'membership_kegiatan_id' => 4,
         ];
-        $this->assertTrue($method->invoke($service, $valid));
-        $this->assertFalse($method->invoke($service, array_replace($valid, ['attempt_status' => 'SUPERSEDED'])));
-        $this->assertFalse($method->invoke($service, array_replace($valid, ['membership_participant_id' => 13])));
-        $this->assertFalse($method->invoke($service, array_replace($valid, ['membership_kegiatan_id' => 5])));
-        $this->assertFalse($method->invoke($service, array_replace($valid, ['attempt_parent_id' => 8])));
-        $this->assertFalse($method->invoke($service, array_replace($valid, ['attempt_kegiatan_id' => 5])));
+        $attempt = ['jadwal_id' => 10, 'root_jadwal_id' => 9, 'peserta_kegiatan_id' => 71, 'psych_instrument_id' => null];
+        $this->assertTrue($method->invoke($service, $valid, $attempt));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['attempt_status' => 'SUPERSEDED']), $attempt));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['membership_participant_id' => 13]), $attempt));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['membership_kegiatan_id' => 5]), $attempt));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['attempt_parent_id' => 8]), $attempt));
+        $this->assertFalse($method->invoke($service, array_replace($valid, ['attempt_kegiatan_id' => 5]), $attempt));
     }
 
     public function testOfficialPointerMustMatchAttemptParticipantAndRootActivityMembership(): void
