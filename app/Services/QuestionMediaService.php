@@ -112,8 +112,19 @@ class QuestionMediaService
             || $file->getSize() < 1) return $this->error(422, 'VALIDATION_FAILED', 'Gambar maksimal 10 MB.');
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($file->getTempName());
         $allowed = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
-        if (!isset($allowed[$mime]))
-            return $this->error(422, 'VALIDATION_FAILED', 'Hanya gambar JPG, PNG, atau WebP yang dapat diunggah. Audio/video menggunakan link Google Drive.');
+        $imageInfo = @getimagesize($file->getTempName());
+        if (!isset($allowed[$mime]) || !is_array($imageInfo)
+            || strtolower((string) ($imageInfo['mime'] ?? '')) !== $mime) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Hanya gambar JPG, PNG, atau WebP valid yang dapat diunggah. Audio/video menggunakan link Google Drive.');
+        }
+        $width = (int) ($imageInfo[0] ?? 0);
+        $height = (int) ($imageInfo[1] ?? 0);
+        if ($width < 1 || $height < 1
+            || $width > self::MAX_IMPORTED_IMAGE_WIDTH
+            || $height > self::MAX_IMPORTED_IMAGE_HEIGHT
+            || $width > intdiv(self::MAX_IMPORTED_IMAGE_PIXELS, $height)) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Dimensi gambar melebihi batas aman (maksimal 25 megapiksel).');
+        }
         $folder = WRITEPATH . 'uploads/question-media/';
         if (!is_dir($folder) && !mkdir($folder, 0750, true) && !is_dir($folder))
             return $this->error(503, 'STORAGE_ERROR', 'Penyimpanan media tidak tersedia.');
