@@ -371,3 +371,9 @@ PHP lint, PHPUnit, dan uji DB/runtime belum dijalankan.
 - Akibatnya, versi berstatus DRAFT tetapi sudah memiliki locked_at (misalnya data transisi/legacy yang tidak konsisten) masih menampilkan form aktif; server menolak simpan sehingga operator mendapat UI yang seolah-olah dapat diedit.
 - UI kini memakai satu kondisi DRAFT dan locked_at kosong untuk form, upload, dan tombol publikasi. Preflight tetap dapat dijalankan sebagai pemeriksaan baca; pemilihan versi dan pembuatan versi baru tetap mengikuti ketersediaan instrumen.
 - Perubahan ini hanya menyelaraskan affordance UI dengan guard service; tidak mengubah lifecycle atau aturan lock.
+
+## Audit lanjutan — pembersihan media pada pembatalan impor
+
+- Ditemukan bug pada pola regex pembersihan media di discard(): pola sebelumnya mengharuskan backslash sebelum token [[media:ID]], padahal token yang disimpan parser Word tidak memakai backslash.
+- Akibatnya media hasil ekstraksi DOCX berpotensi tertinggal sebagai file impor yatim ketika operator membatalkan job staging.
+- Regex diperbaiki agar mengenali token [[media:ID]] pada konten butir maupun opsi. Tidak menghapus media yang bukan bagian dari job impor.
