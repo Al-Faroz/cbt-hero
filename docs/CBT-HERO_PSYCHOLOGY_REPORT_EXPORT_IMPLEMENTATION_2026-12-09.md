@@ -179,3 +179,9 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 - Finalisasi root mengunci Jadwal utama dan Jadwal Susulan, menolak Attempt aktif, menghitung ulang seluruh Attempt FINISHED, lalu menulis snapshot FINAL dan pointer dalam transaksi finalisasi. Snapshot FINAL hanya dapat dibuat dari scoring COMPLETE.
 - Guard pointer finalisasi diperketat: pointer harus menunjuk Attempt FINISHED, membership peserta/Kegiatan yang tepat, Jadwal root/Susulan dalam Kegiatan yang sama, dan snapshot Psikologi milik Attempt yang tepat.
 - Ditemukan duplikasi nama method unit test pada file laporan (yang pertama hanya assertion placeholder). Placeholder dihapus; hanya regression test yang benar-benar memanggil helper validasi yang dipertahankan. PHPUnit belum dijalankan.
+
+
+## Guard terpusat sebelum snapshot Psikologi
+- `ResultSnapshotService::create()` kini memvalidasi konteks Attempt Psikologi sebelum menyimpan snapshot/pointer: Attempt harus FINISHED, Jadwal root harus MAIN tanpa parent, Jadwal Attempt harus root atau Susulan langsung dari root, Kegiatan root dan Susulan harus sama, serta membership harus cocok dengan peserta dan Kegiatan root.
+- Guard ini mencakup jalur finalize peserta, Paksa Selesai, koreksi manual, rescore, dan finalisasi manager karena semuanya memakai `ResultSnapshotService`.
+- Regression unit test helper ditambahkan untuk status SUPERSEDED, peserta membership berbeda, Kegiatan berbeda, parent Susulan salah, dan Kegiatan Jadwal Attempt berbeda. Belum dijalankan.
