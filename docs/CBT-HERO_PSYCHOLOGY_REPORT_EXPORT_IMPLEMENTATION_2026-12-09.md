@@ -241,3 +241,16 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 ### Batas verifikasi
 - Pemeriksaan ini source-level. Belum dijalankan uji runtime untuk koreksi setelah FINAL, koreksi Attempt Susulan, replay POST koreksi, replay rescore/finalisasi, rollback transaksi, dan konkurensi koreksi vs finalisasi.
 - Status: SOURCE AUDIT / VERIFICATION PENDING.
+
+
+## Perbaikan idempotensi koreksi manual (10 Desember 2026)
+
+- Endpoint manual-score sekarang menerima header `Idempotency-Key`; format dibatasi 8–128 karakter.
+- Frontend membuat satu key untuk kombinasi response ID, nilai, dan alasan. Jika request gagal/timeout lalu isi form tidak berubah, retry memakai key yang sama. Perubahan payload menghasilkan key baru; keberhasilan menghapus key tertunda.
+- Service membentuk SHA-256 dari response ID, nilai ternormalisasi empat desimal, dan alasan. Key + hash disimpan pada baris `score_adjustment_log` yang sama dengan adjustment.
+- Unique index global mencegah dua request bersamaan dengan key yang sama menulis adjustment ganda. Jika terjadi collision, request yang kalah memuat hasil yang sudah committed; payload berbeda dengan key sama ditolak sebagai `IDEMPOTENCY_KEY_REUSED`.
+- Baris log menyimpan `result_snapshot_id` sehingga replay mengembalikan referensi snapshot hasil pertama tanpa membuat adjustment, snapshot, pointer, atau audit log baru.
+- Pemeriksaan izin Psikologi tetap dilakukan sebelum replay mengembalikan metadata hasil.
+- Upgrade additive: `docs/CBT-HERO_PHASE_9_MANUAL_SCORE_IDEMPOTENCY_UPGRADE.sql`. Kolom baru nullable agar histori lama tetap utuh; unique index mengizinkan banyak NULL.
+- **Penting:** jalankan SQL upgrade sebelum deploy source ini. SQL belum dijalankan pada database lokal/hosting.
+- Verifikasi PHP lint, JS syntax, PHPUnit, replay request, key reuse dengan payload berbeda, concurrent duplicate, rollback, dan runtime DB masih pending. Status: IMPLEMENTED SOURCE / VERIFICATION PENDING.
