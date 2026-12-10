@@ -454,7 +454,7 @@ class PsychologyResultService
         return ['ok' => true, 'status' => 200, 'data' => [
             'csv' => $csv, 'result_count' => count($results), 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.csv',
         ]];
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             log_message('error', 'Export CSV Psikologi gagal: {message}', ['message' => $e->getMessage()]);
             return $this->error(500, 'EXPORT_FAILED', 'File CSV Psikologi belum dapat dibuat.');
         } finally {
