@@ -11,13 +11,33 @@ class QuestionMediaService
 {
     private const DRIVE_PROVIDER = 'GDRIVE';
 
+    private const MAX_IMPORTED_IMAGE_BYTES = 5 * 1024 * 1024;
+    private const MAX_IMPORTED_IMAGE_WIDTH = 10000;
+    private const MAX_IMPORTED_IMAGE_HEIGHT = 10000;
+    private const MAX_IMPORTED_IMAGE_PIXELS = 25000000;
+
     public function importImage(string $bytes, int $actor): int
     {
-        if (strlen($bytes) > 5 * 1024 * 1024 || strlen($bytes) < 1 || @getimagesizefromstring($bytes) === false)
+        if (strlen($bytes) > self::MAX_IMPORTED_IMAGE_BYTES || strlen($bytes) < 1) {
             throw new RuntimeException('Gambar dokumen tidak valid atau lebih dari 5 MB.');
-        $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+        }
+        $imageInfo = @getimagesizefromstring($bytes);
+        if (!is_array($imageInfo) || !isset($imageInfo[0], $imageInfo[1], $imageInfo['mime'])) {
+            throw new RuntimeException('Isi gambar dokumen tidak valid.');
+        }
+        $width = (int) $imageInfo[0];
+        $height = (int) $imageInfo[1];
+        if ($width < 1 || $height < 1
+            || $width > self::MAX_IMPORTED_IMAGE_WIDTH
+            || $height > self::MAX_IMPORTED_IMAGE_HEIGHT
+            || $width > intdiv(self::MAX_IMPORTED_IMAGE_PIXELS, $height)) {
+            throw new RuntimeException('Dimensi gambar dokumen melebihi batas aman (maksimal 25 megapiksel).');
+        }
+        $mime = (new \\finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
         $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? null;
-        if ($extension === null) throw new RuntimeException('Gambar harus JPG, PNG, atau WebP.');
+        if ($extension === null || $mime !== strtolower((string) $imageInfo['mime'])) {
+            throw new RuntimeException('Gambar harus JPG, PNG, atau WebP dengan MIME yang konsisten.');
+        }
         $folder = WRITEPATH . 'uploads/question-media/';
         if (!is_dir($folder) && !mkdir($folder, 0750, true) && !is_dir($folder))
             throw new RuntimeException('Penyimpanan media tidak tersedia.');
