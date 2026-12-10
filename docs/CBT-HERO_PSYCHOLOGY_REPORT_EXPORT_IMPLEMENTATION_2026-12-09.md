@@ -352,3 +352,17 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 - Upgrade SQL Phase 9 untuk kolom/index idempotency manual masih wajib dijalankan sebelum source terkait di-deploy; belum dieksekusi pada database pengguna.
 - Belum menjalankan PHPUnit, PHP lint, DB fixture, maupun end-to-end correction → rescore → finalization.
 - Source audit tidak membuktikan perilaku lock engine/database pada instalasi aktual. Status: SOURCE AUDIT COMPLETE / DATABASE AND CONCURRENCY VERIFICATION PENDING.
+
+## Audit integritas finalisasi snapshot terhadap Jadwal root
+
+Audit lanjutan menemukan bahwa jalur laporan sebelumnya memvalidasi pointer, Attempt, membership, relasi Jadwal, dan versi instrumen, tetapi belum memastikan status is_final dan finalized_at snapshot cocok dengan jadwal.results_finalized_at pada Jadwal utama. Akibatnya, data historis yang korup berpotensi diberi label FINAL/PROVISIONAL hanya dari flag snapshot.
+
+Perbaikan source:
+- PsychologyResultService::index() kini menghitung finalization_mismatch_count; snapshot FINAL wajib scoring_status=COMPLETE, final_score tersedia, dan finalized_at identik dengan results_finalized_at Jadwal root.
+- Snapshot PROVISIONAL hanya sah bila Jadwal root belum difinalisasi dan finalized_at snapshot kosong.
+- Mismatch dikeluarkan dari statistik COMPLETE/FINAL/PROVISIONAL dan tidak menampilkan skor sebagai hasil resmi.
+- CSV/XLSX, PDF Jadwal, detail hasil, dan PDF individual menolak mismatch finalisasi.
+- UI memblokir ekspor/finalisasi serta akses detail untuk baris yang memiliki mismatch finalisasi.
+- PDF Jadwal menampilkan indikator mismatch finalisasi.
+
+Unit test untuk FINAL cocok/tidak cocok, PROVISIONAL sebelum/sesudah finalisasi, dan snapshot FINAL yang belum COMPLETE telah ditambahkan. PHPUnit dan pengujian database belum dijalankan; status tetap source-level / verification pending.
