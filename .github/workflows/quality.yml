@@ -43,7 +43,7 @@ jobs:
           done
 
       - name: PHPUnit
-        run: vendor/bin/phpunit -c phpunit.dist.xml
+        run: php vendor/bin/phpunit -c phpunit.dist.xml
 
   javascript-quality:
     name: JavaScript syntax
