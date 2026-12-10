@@ -254,3 +254,6 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 - Upgrade additive: `docs/CBT-HERO_PHASE_9_MANUAL_SCORE_IDEMPOTENCY_UPGRADE.sql`. Kolom baru nullable agar histori lama tetap utuh; unique index mengizinkan banyak NULL.
 - **Penting:** jalankan SQL upgrade sebelum deploy source ini. SQL belum dijalankan pada database lokal/hosting.
 - Verifikasi PHP lint, JS syntax, PHPUnit, replay request, key reuse dengan payload berbeda, concurrent duplicate, rollback, dan runtime DB masih pending. Status: IMPLEMENTED SOURCE / VERIFICATION PENDING.
+
+- Regression unit test tambahan memeriksa hash stabil untuk skor ekuivalen empat desimal serta perubahan hash saat response ID, skor, atau alasan berubah.
+- Replay atas koreksi yang sudah committed tetap mengembalikan hasil yang sama walaupun Jadwal kemudian difinalisasi; pemeriksaan izin Psikologi tetap mendahului replay.
