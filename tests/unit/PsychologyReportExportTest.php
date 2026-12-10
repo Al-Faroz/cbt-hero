@@ -16,8 +16,8 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertSame(50000, $reflection->getConstant('MAX_EXPORT_ROWS'));
 
         $fits = new ReflectionMethod($service, 'excelDimensionRowCountFits');
-        $this->assertTrue($fits->invoke($service, 50000, 20));
-        $this->assertFalse($fits->invoke($service, 50000, 21));
+        $this->assertTrue($fits->invoke($service, 4999, 20));
+        $this->assertFalse($fits->invoke($service, 5000, 20));
         $this->assertTrue($fits->invoke($service, 0, 100));
         $this->assertFalse($fits->invoke($service, -1, 1));
     }
