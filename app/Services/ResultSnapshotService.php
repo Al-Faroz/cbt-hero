@@ -31,14 +31,14 @@ class ResultSnapshotService
             [$attemptId]
         )->getRowArray();
         if ($context === null || (string) ($context['attempt_status'] ?? '') !== 'FINISHED') {
-            throw new \\RuntimeException('Result snapshot requires an existing FINISHED Attempt.');
+            throw new \RuntimeException('Result snapshot requires an existing FINISHED Attempt.');
         }
         if (!$final && ($context['root_results_finalized_at'] ?? null) !== null) {
-            throw new \\RuntimeException('A provisional snapshot cannot replace results after root Jadwal FINAL.');
+            throw new \RuntimeException('A provisional snapshot cannot replace results after root Jadwal FINAL.');
         }
         if (($attempt['psych_instrument_id'] ?? null) !== null
             && !$this->isPsychologyAttemptContextConsistent($context)) {
-            throw new \\RuntimeException('Psychology Attempt membership or root/susulan schedule relation is inconsistent.');
+            throw new \RuntimeException('Psychology Attempt membership or root/susulan schedule relation is inconsistent.');
         }
         $versionRow = $db->table('result_snapshot')
             ->selectMax('snapshot_version', 'max_version')
