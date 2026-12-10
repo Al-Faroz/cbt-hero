@@ -8,7 +8,7 @@ use Throwable;
 
 class AttemptResumeService
 {
-    public function resume(int $participantId, int $attemptId, array $payload, string $idempotencyKey): array
+    public function resume(int $participantId, int $attemptId, array $payload, string $idempotencyKey, ?string $sessionLoginAt): array
     {
         $ops = new ParticipantOperationService();
         $ownership = new AttemptOwnershipService();
@@ -104,7 +104,8 @@ class AttemptResumeService
                 $attempt,
                 $clientUuid,
                 $generation,
-                $openPause['reason'] ?? null
+                $openPause['reason'] ?? null,
+                $sessionLoginAt
             );
             if ($clientError !== null) {
                 $db->transRollback();
