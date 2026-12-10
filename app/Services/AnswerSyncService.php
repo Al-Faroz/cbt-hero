@@ -132,14 +132,19 @@ class AnswerSyncService
             'server_revision' => $serverRevision,
             'reason' => null,
         ];
-        if (!is_array($mutation)) return $baseAck + ['reason' => 'INVALID_MUTATION', 'server_revision_after' => $serverRevision];
+        if (!is_array($mutation)) {
+            $baseAck['reason'] = 'INVALID_MUTATION';
+            return $baseAck + ['server_revision_after' => $serverRevision];
+        }
 
         $mutationId = trim((string) ($mutation['mutation_id'] ?? ''));
         $itemId = is_scalar($mutation['item_id'] ?? null) ? (int) $mutation['item_id'] : 0;
         $clientRevision = is_scalar($mutation['client_revision'] ?? null) ? (int) $mutation['client_revision'] : 0;
         $isFlagged = $mutation['is_flagged'] ?? false;
-        if (!preg_match('/^[A-Za-z0-9._:-]{8,100}$/D', $mutationId) || $itemId < 1 || $clientRevision < 1 || !is_bool($isFlagged))
-            return $baseAck + ['reason' => 'INVALID_MUTATION', 'server_revision_after' => $serverRevision];
+        if (!preg_match('/^[A-Za-z0-9._:-]{8,100}$/D', $mutationId) || $itemId < 1 || $clientRevision < 1 || !is_bool($isFlagged)) {
+            $baseAck['reason'] = 'INVALID_MUTATION';
+            return $baseAck + ['server_revision_after' => $serverRevision];
+        }
 
         // Durable mutation ledger is checked before current assignment lookup:
         // an ACKed mutation remains replayable even if runtime item metadata changes.
@@ -173,8 +178,10 @@ class AnswerSyncService
         }
 
         $item = $items[$itemId] ?? null;
-        if ($item === null)
-            return $baseAck + ['reason' => 'ITEM_NOT_ASSIGNED', 'server_revision_after' => $serverRevision];
+        if ($item === null) {
+            $baseAck['reason'] = 'ITEM_NOT_ASSIGNED';
+            return $baseAck + ['server_revision_after' => $serverRevision];
+        }
 
         $existing = $db->table('attempt_response')->where('attempt_id', (int) $attempt['id'])
             ->where('prepared_assignment_item_id', $itemId)->get()->getRowArray();
