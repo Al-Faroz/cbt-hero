@@ -38,7 +38,7 @@ class MediaController extends BaseController
         $size = filesize($realPath);
         if ($size === false || $size < 1 || $size > 10 * 1024 * 1024)
             return $this->apiError('NOT_FOUND', 'File media tidak tersedia.', 404);
-        $detectedMime = (new \\finfo(FILEINFO_MIME_TYPE))->file($realPath);
+        $detectedMime = (new \finfo(FILEINFO_MIME_TYPE))->file($realPath);
         if ($detectedMime !== $expectedMime)
             return $this->apiError('NOT_FOUND', 'File media tidak tersedia.', 404);
         $contents = file_get_contents($realPath);
