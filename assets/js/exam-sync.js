@@ -16,7 +16,7 @@
         if (!navigator.onLine) runtime.setSyncState('Offline · tersimpan lokal', 'offline');
     };
 
-    const permanentReject = new Set(['STALE_REVISION', 'ANSWER_INVALID', 'ITEM_NOT_ASSIGNED', 'INVALID_MUTATION', 'TIME_EXPIRED', 'IDEMPOTENCY_CONFLICT']);
+    const permanentReject = new Set(['STALE_REVISION', 'ANSWER_INVALID', 'ITEM_NOT_ASSIGNED', 'INVALID_MUTATION', 'TIME_EXPIRED', 'IDEMPOTENCY_CONFLICT', 'REANSWER_REQUIRED']);
     let statusChecking = false;
 
     const applyRevisionChanges = async changes => {
@@ -69,12 +69,9 @@
 
                 const policy = String(change.answer_policy || 'PRESERVE');
                 if (policy === 'REANSWER') {
+                    // Keep queued mutations: the server must explicitly reject and
+                    // archive pre-reset payloads instead of silently discarding them.
                     await db.answer_store.delete([runtime.attemptId, itemId]);
-                    await db.sync_queue.where('attempt_id').equals(runtime.attemptId)
-                        .filter(row => Number(row.item_id) === itemId).delete();
-                } else if (change.voided) {
-                    await db.sync_queue.where('attempt_id').equals(runtime.attemptId)
-                        .filter(row => Number(row.item_id) === itemId).delete();
                 }
 
                 if (index === Number(runtime.currentIndex || 0)) rerender = true;
@@ -296,6 +293,10 @@
                                 client_revision: Number(ack.client_revision || 0),
                                 status: String(ack.reason || '') === 'TIME_EXPIRED' ? 'REJECTED_EXPIRED' : 'REJECTED',
                                 reason: String(ack.reason),
+                                // Retain the original local payload for recovery/audit,
+                                // especially when Live Edit requires REANSWER.
+                                answer_payload: queued.answer_payload ?? null,
+                                is_flagged: Boolean(queued.is_flagged),
                                 rejected_at: Date.now()
                             });
                         }
