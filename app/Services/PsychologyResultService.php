@@ -283,12 +283,6 @@ class PsychologyResultService
     public function exportCsv(int $jadwalId, array $actor): array
     {
         $db = Database::connect();
-        // Both worksheets must observe one immutable database view. REPEATABLE READ
-        // keeps pointer, snapshot, and dimension rows aligned while ZIP generation
-        // performs its two lazy passes.
-        $db->query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-        $db->transBegin();
-        try {
         $schedule = $db->table('jadwal AS j')
             ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, j.results_finalized_at, pi.nama AS instrument_name, v.version_label')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
@@ -459,6 +453,11 @@ class PsychologyResultService
         }
 
         $db = Database::connect();
+        // Both worksheets must observe one immutable database view. REPEATABLE READ
+        // keeps pointer, snapshot, and dimension rows aligned during the two lazy passes.
+        $db->query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $db->transBegin();
+        try {
         $schedule = $db->table('jadwal AS j')
             ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, j.results_finalized_at, pi.nama AS instrument_name, v.version_label')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
@@ -624,11 +623,7 @@ class PsychologyResultService
                 ['name' => 'Ringkasan', 'rows' => $buildRows(false)],
                 ['name' => 'Dimensi', 'rows' => $buildRows(true)],
             ]);
-            if (!$db->transCommit()) {
-                throw new RuntimeException('Transaksi snapshot export XLSX gagal di-commit.');
-            }
         } catch (\Throwable $e) {
-            $db->transRollback();
             if (is_string($path)) @unlink($path);
             log_message('error', 'Export XLSX Psikologi gagal: {message}', ['message' => $e->getMessage()]);
             $integrityFailure = str_starts_with($e->getMessage(), 'Export dibatalkan:');
