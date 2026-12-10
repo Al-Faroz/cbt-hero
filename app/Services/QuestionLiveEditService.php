@@ -416,6 +416,19 @@ class QuestionLiveEditService
             ->join('jadwal AS j', 'j.id = pa.generated_for_jadwal_id')
             ->where('pai.soal_id', $questionId)
             ->where('j.results_finalized_at', null)
+            // Preserve historical assignments after their Attempt has finished.
+            // Live edit still refreshes unused assignments and assignments with
+            // an ACTIVE Attempt, but must not mutate a FINISHED Attempt's manifest.
+            ->groupStart()
+                ->where('pa.used_at', null)
+                ->orWhere(
+                    "EXISTS (SELECT 1 FROM attempt active_attempt "
+                    . "WHERE active_attempt.prepared_assignment_id = pa.id "
+                    . "AND active_attempt.status = 'ACTIVE')",
+                    null,
+                    false
+                )
+            ->groupEnd()
             ->get()->getResultArray();
 
         if ($kind === 'STRUCTURAL') {
