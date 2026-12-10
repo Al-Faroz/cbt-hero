@@ -49,8 +49,8 @@ Semua PR harus dipertahankan dalam urutan stack. Mergeability bukan bukti test P
 |---|---|
 | Requirement vs Master | Source/docs review; koreksi mismatch dokumentasi diterapkan |
 | Source implementation | Implemented pada PR stack, belum berarti operational |
-| PHP lint / JS syntax | Belum dibuktikan untuk HEAD gabungan stack |
-| PHPUnit | Belum dijalankan |
+| PHP lint / JS syntax | Workflow CI baru ditambahkan; menunggu run GitHub Actions pada PR/push berikutnya |
+| PHPUnit | Otomatis dijalankan oleh workflow CI; hasil run pertama masih pending |
 | MySQL schema/upgrade | Belum dijalankan pada DB target; SQL idempotency manual wajib |
 | Browser/UI/print/XLSX | Belum acceptance |
 | Concurrency/offline/load | Belum diuji |
@@ -58,7 +58,7 @@ Semua PR harus dipertahankan dalam urutan stack. Mergeability bukan bukti test P
 
 ## 6. Gap pekerjaan berikutnya
 
-1. Jalankan validasi statis seluruh stack pada checkout gabungan yang benar: PHP lint, JS syntax, PHPUnit; perbaiki setiap kegagalan.
+1. Ambil hasil workflow CI PHP 8.2/8.3 + JavaScript syntax + PHPUnit; perbaiki setiap kegagalan yang terdeteksi.
 2. Jalankan fixture DB/integration untuk Answer Sync, Reset Akses vs RESUME, replacement/Susulan, official pointer, koreksi manual idempotent, dan finalisasi; perbaiki bug yang terbukti.
 3. Lakukan acceptance browser untuk authoring Word, renderer, runtime, hasil, XLSX, dan printable PDF; perbaiki temuan.
 4. Selesaikan Phase 10 Psikologi sampai acceptance source + runtime.
