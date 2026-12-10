@@ -170,6 +170,13 @@ class PsychologyResultService
             }
         }
         $summaryDimensions = [];
+        $normalizationAppliedSnapshotIds = [];
+        foreach ($completeRows as $completeRow) {
+            $snapshotPayload = json_decode((string) ($completeRow['payload_json'] ?? ''), true);
+            if (is_array($snapshotPayload) && $this->isNormalizationApplied($snapshotPayload)) {
+                $normalizationAppliedSnapshotIds[(int) $completeRow['result_snapshot_id']] = true;
+            }
+        }
         $completeSnapshotIds = array_values(array_unique(array_map(
             static fn(array $row): int => (int) $row['result_snapshot_id'], $completeRows
         )));
@@ -185,8 +192,10 @@ class PsychologyResultService
                 $byDimension[$dimensionId]['code'] = (string) $dimensionRow['code'];
                 $byDimension[$dimensionId]['name'] = (string) $dimensionRow['name'];
                 $byDimension[$dimensionId]['scores'][] = $dimensionRow['raw_score'];
-                if ($dimensionRow['normalized_score'] !== null) {
-                    $byDimension[$dimensionId]['normalized_scores'][] = (float) $dimensionRow['normalized_score'];
+                $normalizedDimension = isset($normalizationAppliedSnapshotIds[(int) $dimensionRow['result_snapshot_id']])
+                    ? $this->normalizedScoreOrNull($dimensionRow['normalized_score']) : null;
+                if ($normalizedDimension !== null) {
+                    $byDimension[$dimensionId]['normalized_scores'][] = $normalizedDimension;
                 }
             }
             foreach ($byDimension as $dimension) {
