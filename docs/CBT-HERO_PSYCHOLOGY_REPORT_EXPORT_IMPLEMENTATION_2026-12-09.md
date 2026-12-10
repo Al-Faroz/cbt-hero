@@ -257,3 +257,23 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 
 - Regression unit test tambahan memeriksa hash stabil untuk skor ekuivalen empat desimal serta perubahan hash saat response ID, skor, atau alasan berubah.
 - Replay atas koreksi yang sudah committed tetap mengembalikan hasil yang sama walaupun Jadwal kemudian difinalisasi; pemeriksaan izin Psikologi tetap mendahului replay.
+
+
+## Audit lanjutan snapshot historis, pointer resmi, PROVISIONAL/FINAL (10 Desember 2026)
+
+### Temuan dan perbaikan export pointer
+- Daftar hasil memakai official pointer dan LEFT JOIN sehingga pointer rusak tetap terlihat sebagai mismatch; detail individu hanya menerima snapshot yang persis ditunjuk pointer dan Attempt FINISHED.
+- Audit menemukan query CSV/XLSX memakai INNER JOIN untuk Attempt dan snapshot. Pointer yang Attempt/snapshot-nya hilang atau relasinya rusak berpotensi lenyap dari hasil query, sehingga export dapat tampak lengkap padahal baris pointer invalid tidak ikut diperiksa.
+- Query export diperbaiki menjadi LEFT JOIN untuk Attempt, Jadwal Attempt, dan snapshot. Filter result_type Psikologi dipindahkan ke kondisi JOIN agar snapshot hilang/salah tipe tetap muncul sebagai baris mismatch dan ditolak oleh guard integritas.
+- Ditemukan pula bahwa query export memanggil helper `isPointerRelationConsistent()` tetapi belum memilih alias `matched_attempt_id`, `attempt_root_jadwal_id`, `matched_snapshot_id`, `snapshot_attempt_id`, dan `snapshot_result_type`. Karena helper membaca field tersebut, field yang tidak dipilih menjadi nilai default dan dapat membuat export selalu ditolak. Alias yang dibutuhkan kini dipilih secara eksplisit.
+- Unit regression relation diperluas untuk memastikan target Attempt/snapshot yang hilang dinyatakan tidak konsisten.
+
+### Snapshot version dan status final
+- Snapshot baru menggunakan `MAX(snapshot_version) + 1` per Attempt. Untuk jalur Psikologi, `ResultSnapshotService` mengunci row Attempt melalui query konteks `FOR UPDATE` sebelum menghitung versi; pemanggil kemudian membuat snapshot dalam transaksi yang sama. Ini menyerialkan pembuatan snapshot pada Attempt yang sama di jalur tersebut.
+- Snapshot koreksi/rescore menghasilkan versi baru; snapshot historis tidak ditimpa. Official pointer menunjuk snapshot terbaru dari Attempt resmi, sedangkan guard Attempt ID mencegah snapshot Attempt lebih lama memundurkan pointer dari Attempt Susulan yang lebih baru.
+- Finalisasi membuat snapshot baru bertanda FINAL hanya setelah scoring COMPLETE dan final_score tersedia. Snapshot PROVISIONAL sebelumnya tetap menjadi histori, tidak diubah menjadi FINAL; pointer diarahkan ke snapshot FINAL Attempt resmi.
+- Daftar, export, dan detail membaca status FINAL dari snapshot yang ditunjuk pointer, bukan dari sekadar keberadaan snapshot FINAL historis lain pada Attempt. Detail juga mensyaratkan snapshot ID yang diminta sama dengan target official pointer.
+- Audit source tidak menemukan jalur normal yang mengubah snapshot historis menjadi hasil resmi setelah replacement; Attempt lama ditandai SUPERSEDED dan pointer lamanya dihapus saat replacement dimulai.
+
+### Batas verifikasi
+- Perbaikan query export dan regression test sudah masuk source, tetapi PHP lint, PHPUnit, query DB dengan pointer hilang/salah, ekspor CSV/XLSX, dan alur koreksi → rescore → finalisasi belum dijalankan. Status tetap SOURCE FIX / VERIFICATION PENDING.
