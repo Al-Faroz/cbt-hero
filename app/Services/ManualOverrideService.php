@@ -55,10 +55,6 @@ class ManualOverrideService
                 $db->transRollback();
                 return $this->error(409, 'STATE_CONFLICT', 'Jadwal utama Attempt tidak tersedia.');
             }
-            if ($rootSchedule['results_finalized_at'] !== null) {
-                $db->transRollback();
-                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal sudah FINAL dan tidak dapat dikoreksi.');
-            }
             if ($rootSchedule['psych_instrument_id'] !== null
                 && !(new PermissionService())->hasPermission(
                     (string) ($actor['role'] ?? ''),
@@ -82,6 +78,10 @@ class ManualOverrideService
                     'manual_score' => (float) $existing['new_manual_score'],
                     'replayed' => true,
                 ]];
+            }
+            if ($rootSchedule['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal sudah FINAL dan tidak dapat dikoreksi.');
             }
             if ((int) $link['jadwal_id'] !== (int) $link['root_jadwal_id']) {
                 $childSchedule = $db->query(
