@@ -283,6 +283,11 @@ class PsychologyResultService
     public function exportCsv(int $jadwalId, array $actor): array
     {
         $db = Database::connect();
+        // Both worksheets must observe one immutable database view. REPEATABLE READ
+        // keeps pointer, snapshot, and dimension rows aligned while ZIP generation
+        // performs its two lazy passes.
+        $db->query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $db->transBegin();
         $schedule = $db->table('jadwal AS j')
             ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, j.results_finalized_at, pi.nama AS instrument_name, v.version_label')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
@@ -460,9 +465,13 @@ class PsychologyResultService
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
             ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
             ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
-        if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+        if ($schedule === null) {
+            $db->transRollback();
+            return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+        }
 
         if ($this->countMissingLatestOfficialPointers($jadwalId) > 0) {
+            $db->transRollback();
             return $this->error(409, 'PSYCHOLOGY_MISSING_OFFICIAL_POINTER',
                 'Export dibatalkan: ada Attempt FINISHED terbaru yang belum memiliki official result pointer.');
         }
@@ -475,10 +484,12 @@ class PsychologyResultService
             ->where('root_jadwal_id', $jadwalId)->countAllResults();
         $dimensionCount = count($dimensions);
         if ($participantCount > self::MAX_EXPORT_ROWS) {
+            $db->transRollback();
             return $this->error(413, 'EXPORT_TOO_LARGE',
                 'Export melebihi batas 50.000 peserta. Gunakan filter Jadwal atau hubungi administrator.');
         }
         if (!$this->excelDimensionRowCountFits($participantCount, $dimensionCount)) {
+            $db->transRollback();
             return $this->error(413, 'EXPORT_TOO_LARGE',
                 'Jumlah baris dimensi melampaui batas operasional 100.000 baris per workbook. Kurangi jumlah peserta atau dimensi pada Jadwal ini.');
         }
@@ -606,7 +617,11 @@ class PsychologyResultService
                 ['name' => 'Ringkasan', 'rows' => $buildRows(false)],
                 ['name' => 'Dimensi', 'rows' => $buildRows(true)],
             ]);
+            if (!$db->transCommit()) {
+                throw new RuntimeException('Transaksi snapshot export XLSX gagal di-commit.');
+            }
         } catch (\Throwable $e) {
+            $db->transRollback();
             if (is_string($path)) @unlink($path);
             log_message('error', 'Export XLSX Psikologi gagal: {message}', ['message' => $e->getMessage()]);
             $integrityFailure = str_starts_with($e->getMessage(), 'Export dibatalkan:');
