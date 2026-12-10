@@ -452,89 +452,175 @@ class PsychologyResultService
             return $this->error(500, 'SERVER_MISCONFIGURED', 'Ekstensi PHP zip diperlukan untuk export Excel.');
         }
 
-        $internalActor = $actor;
-        $internalActor['_suppress_export_audit'] = true;
-        $csvResult = $this->exportCsv($jadwalId, $internalActor);
-        if (!($csvResult['ok'] ?? false)) return $csvResult;
+        $db = Database::connect();
+        $schedule = $db->table('jadwal AS j')
+            ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, j.results_finalized_at, pi.nama AS instrument_name, v.version_label')
+            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
+            ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
+            ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
+        if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
 
-        $stream = fopen('php://temp', 'r+');
-        if ($stream === false) return $this->error(500, 'EXPORT_FAILED', 'Data export tidak dapat diproses.');
-        fwrite($stream, (string) $csvResult['data']['csv']);
-        rewind($stream);
-        $headers = fgetcsv($stream);
-        if (is_array($headers) && isset($headers[0])) $headers[0] = preg_replace('/^\\xEF\\xBB\\xBF/', '', (string) $headers[0]);
-        if (!is_array($headers) || count($headers) < 13 || (count($headers) - 13) % 4 !== 0) {
-            fclose($stream);
-            return $this->error(500, 'EXPORT_FAILED', 'Struktur data hasil Psikologi tidak valid untuk Excel.');
+        if ($this->countMissingLatestOfficialPointers($jadwalId) > 0) {
+            return $this->error(409, 'PSYCHOLOGY_MISSING_OFFICIAL_POINTER',
+                'Export dibatalkan: ada Attempt FINISHED terbaru yang belum memiliki official result pointer.');
         }
 
-        $dimensionCount = intdiv(count($headers) - 13, 4);
-        $participantCount = (int) ($csvResult['data']['result_count'] ?? 0);
+        $dimensions = $db->table('psych_version_dimension AS vd')
+            ->select('vd.psych_dimension_id AS id, vd.dimension_code_snapshot AS code, vd.dimension_name_snapshot AS name')
+            ->where('vd.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
+            ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
+        $participantCount = (int) $db->table('official_result_pointer')
+            ->where('root_jadwal_id', $jadwalId)->countAllResults();
+        $dimensionCount = count($dimensions);
+        if ($participantCount > self::MAX_EXPORT_ROWS) {
+            return $this->error(413, 'EXPORT_TOO_LARGE',
+                'Export melebihi batas 50.000 peserta. Gunakan filter Jadwal atau hubungi administrator.');
+        }
         if (!$this->excelDimensionRowCountFits($participantCount, $dimensionCount)) {
-            fclose($stream);
             return $this->error(413, 'EXPORT_TOO_LARGE',
                 'Jumlah baris dimensi melampaui batas operasional 100.000 baris per workbook. Kurangi jumlah peserta atau dimensi pada Jadwal ini.');
         }
-        $summaryHeaders = array_slice($headers, 0, 13);
+
+        $summaryHeaders = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah',
+            'Skor Normalisasi Total', 'Status Normalisasi', 'Status Scoring', 'Final',
+            'Kunci Populasi', 'Kategori Norma Total', 'Interpretasi Norma Total'];
         $dimensionHeaders = ['Nomor Peserta', 'Nama', 'Rombel', 'Kode Dimensi', 'Nama Dimensi',
             'Skor Mentah', 'Skor Normalisasi', 'Kategori', 'Interpretasi'];
-        $summaryRows = [$summaryHeaders];
-        $dimensionRows = [$dimensionHeaders];
-        while (($row = fgetcsv($stream)) !== false) {
-            if (count($row) !== count($headers)) {
-                fclose($stream);
-                return $this->error(500, 'EXPORT_FAILED', 'Jumlah kolom hasil Psikologi tidak konsisten.');
-            }
-            $summary = array_slice($row, 0, 13);
-            foreach ([5, 6] as $numericIndex) {
-                $summary[$numericIndex] = $this->numericOrBlank($summary[$numericIndex] ?? '');
-            }
-            $summaryRows[] = $summary;
+        $buildRows = function (bool $dimensionSheet) use (
+            $db, $jadwalId, $schedule, $dimensions, $summaryHeaders, $dimensionHeaders
+        ): \\Generator {
+            yield $dimensionSheet ? $dimensionHeaders : $summaryHeaders;
+            $pageSize = 200;
+            $offset = 0;
+            while (true) {
+                $results = $db->table('official_result_pointer AS op')
+                    ->select('op.id AS pointer_id, op.result_snapshot_id, op.attempt_id, a.id AS matched_attempt_id, '
+                        . 'a.root_jadwal_id AS attempt_root_jadwal_id, rs.id AS matched_snapshot_id, '
+                        . 'rs.attempt_id AS snapshot_attempt_id, rs.result_type AS snapshot_result_type, '
+                        . 'a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
+                        . 'a.peserta_id AS attempt_participant_id, a.peserta_kegiatan_id AS attempt_membership_id, '
+                        . 'op.peserta_kegiatan_id AS pointer_membership_id, pk.peserta_id AS membership_participant_id, '
+                        . 'pk.kegiatan_id AS membership_kegiatan_id, a.status AS attempt_status, '
+                        . 'attempt_j.id AS attempt_schedule_id, attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
+                        . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
+                        . 'rs.snapshot_version, (SELECT MAX(rs_latest.snapshot_version) FROM result_snapshot rs_latest '
+                        . 'WHERE rs_latest.attempt_id = op.attempt_id) AS latest_snapshot_version, '
+                        . '(SELECT MAX(a_latest.id) FROM attempt a_latest WHERE a_latest.root_jadwal_id = op.root_jadwal_id '
+                        . 'AND a_latest.peserta_kegiatan_id = op.peserta_kegiatan_id AND a_latest.status = \'FINISHED\') AS latest_finished_attempt_id, '
+                        . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.payload_json', false)
+                    ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id', 'left')
+                    ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
+                    ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id', 'left')
+                    ->join('result_snapshot AS rs', "rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id AND rs.result_type = 'PSYCHOLOGY'", 'left')
+                    ->where('op.root_jadwal_id', $jadwalId)
+                    ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
+                    ->orderBy('op.id', 'ASC')->limit($pageSize, $offset)->get()->getResultArray();
+                if ($results === []) break;
 
-            for ($i = 0; $i < $dimensionCount; $i++) {
-                // Excel worksheets support at most 1,048,576 rows including the header.
-                if (count($dimensionRows) >= self::MAX_EXCEL_ROWS) {
-                    fclose($stream);
-                    return $this->error(413, 'EXPORT_TOO_LARGE',
-                        'Jumlah baris dimensi melampaui kapasitas satu sheet Excel. Gunakan Jadwal dengan jumlah peserta atau dimensi lebih kecil.');
+                $snapshotIds = [];
+                foreach ($results as $result) {
+                    if (!$this->isPointerRelationConsistent($result, $jadwalId)) {
+                        throw new RuntimeException('Export dibatalkan: pointer tidak cocok dengan Attempt dan snapshot Psikologi yang dirujuk.');
+                    }
+                    if (!$this->isPointerMembershipConsistent($result, (int) $schedule['kegiatan_id'])) {
+                        throw new RuntimeException('Export dibatalkan: official result pointer tidak cocok dengan membership dan identitas peserta pada Jadwal ini.');
+                    }
+                    if ((string) $result['attempt_status'] !== 'FINISHED') {
+                        throw new RuntimeException('Export dibatalkan: official result pointer menunjuk Attempt yang bukan FINISHED.');
+                    }
+                    if ((int) $result['attempt_schedule_id'] !== $jadwalId
+                        && (int) ($result['attempt_parent_jadwal_id'] ?? 0) !== $jadwalId) {
+                        throw new RuntimeException('Export dibatalkan: ditemukan Attempt yang Jadwalnya bukan Jadwal utama atau Susulan resminya.');
+                    }
+                    if ((int) $result['attempt_version_id'] !== (int) $schedule['psych_instrument_version_id']) {
+                        throw new RuntimeException('Export dibatalkan: ditemukan Attempt Susulan dengan versi instrumen berbeda.');
+                    }
+                    if (!$this->isPointerAttemptLatest($result)) {
+                        throw new RuntimeException('Export dibatalkan: official pointer tidak menunjuk Attempt FINISHED terbaru peserta.');
+                    }
+                    if (!$this->isPointerSnapshotLatest($result)) {
+                        throw new RuntimeException('Export dibatalkan: official pointer tidak menunjuk snapshot versi terbaru Attempt.');
+                    }
+                    if (!$this->isFinalizationStateConsistent($result, $schedule['results_finalized_at'] ?? null)) {
+                        throw new RuntimeException('Export dibatalkan: status FINAL/provisional snapshot tidak konsisten dengan waktu finalisasi Jadwal utama.');
+                    }
+                    $snapshotIds[] = (int) $result['result_snapshot_id'];
                 }
-                $rawHeader = (string) $headers[13 + $i];
-                $label = preg_replace('/ \\(Skor Mentah\\)$/u', '', $rawHeader);
-                $parts = explode(' — ', (string) $label, 2);
-                $raw = $this->numericOrBlank($row[13 + $i] ?? '');
-                $normalized = $this->numericOrBlank($row[13 + $dimensionCount + $i] ?? '');
-                $dimensionRows[] = [
-                    $row[0] ?? '', $row[1] ?? '', $row[2] ?? '',
-                    $parts[0] ?? '', $parts[1] ?? '',
-                    $raw, $normalized,
-                    $row[13 + ($dimensionCount * 2) + $i] ?? '',
-                    $row[13 + ($dimensionCount * 3) + $i] ?? '',
-                ];
+
+                $scoreMap = [];
+                foreach (array_chunk(array_values(array_unique($snapshotIds)), 500) as $snapshotChunk) {
+                    $dimensionRows = $db->table('psych_dimension_result')
+                        ->whereIn('result_snapshot_id', $snapshotChunk)->get()->getResultArray();
+                    foreach ($dimensionRows as $dimensionRow) {
+                        $scoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']] = $dimensionRow;
+                    }
+                    unset($dimensionRows);
+                }
+
+                foreach ($results as $result) {
+                    $payload = $result['payload_json'] ? json_decode((string) $result['payload_json'], true) : [];
+                    $payload = is_array($payload) ? $payload : [];
+                    $totalNorm = is_array($payload['total_norm'] ?? null) ? $payload['total_norm'] : [];
+                    $normalizationApplied = $this->isNormalizationApplied($payload);
+                    $complete = (string) ($result['scoring_status'] ?? '') === 'COMPLETE' && $result['final_score'] !== null;
+                    $status = (string) ($result['scoring_status'] ?? '');
+                    if ($status === 'COMPLETE' && !$complete) $status = 'SCORE_MISSING';
+                    $scores = $scoreMap[(int) $result['result_snapshot_id']] ?? [];
+                    if (!$dimensionSheet) {
+                        $row = [
+                            $this->csvSafe($result['nomor_peserta_snapshot']), $this->csvSafe($result['nama_snapshot']),
+                            $this->csvSafe($result['rombel_snapshot']), $this->csvSafe($schedule['instrument_name']),
+                            $this->csvSafe($schedule['version_label']), $complete ? $this->numericOrBlank($result['final_score']) : '',
+                            $complete && $normalizationApplied ? $this->normalizedScoreOrBlank($payload['total_normalized_score'] ?? null) : '',
+                            $this->csvSafe($payload['normalization_status'] ?? 'NOT_CONFIGURED'), $status,
+                            $this->resultStatusLabel($status, (bool) $result['is_final']),
+                            $this->csvSafe($payload['population_key_snapshot'] ?? ''),
+                            $complete ? $this->csvSafe($totalNorm['category'] ?? '') : '',
+                            $complete ? $this->csvSafe($totalNorm['interpretation'] ?? '') : '',
+                        ];
+                        yield $row;
+                    } else {
+                        foreach ($dimensions as $dimension) {
+                            $score = $scores[(int) $dimension['id']] ?? [];
+                            yield [
+                                $result['nomor_peserta_snapshot'], $result['nama_snapshot'], $result['rombel_snapshot'],
+                                $dimension['code'], $dimension['name'],
+                                $complete ? $this->numericOrBlank($score['raw_score'] ?? null) : '',
+                                $complete && $normalizationApplied ? $this->normalizedScoreOrBlank($score['normalized_score'] ?? null) : '',
+                                $complete ? $this->csvSafe($score['category'] ?? '') : '',
+                                $complete ? $this->csvSafe($score['interpretation'] ?? '') : '',
+                            ];
+                        }
+                    }
+                }
+                unset($scoreMap, $results);
+                $offset += $pageSize;
             }
-        }
-        fclose($stream);
+        };
 
-        if (count($summaryRows) - 1 > self::MAX_EXPORT_ROWS) {
-            return $this->error(413, 'EXPORT_TOO_LARGE', 'Export melebihi batas 50.000 peserta. Gunakan filter Jadwal atau hubungi administrator.');
-        }
-
+        $path = null;
         try {
-            $bytes = $this->buildPsychologyWorkbook([
-                ['name' => 'Ringkasan', 'rows' => $summaryRows],
-                ['name' => 'Dimensi', 'rows' => $dimensionRows],
+            $path = $this->buildPsychologyWorkbookFile([
+                ['name' => 'Ringkasan', 'rows' => $buildRows(false)],
+                ['name' => 'Dimensi', 'rows' => $buildRows(true)],
             ]);
-        } catch (\Throwable $e) {
+        } catch (\\Throwable $e) {
+            if (is_string($path)) @unlink($path);
             log_message('error', 'Export XLSX Psikologi gagal: {message}', ['message' => $e->getMessage()]);
-            return $this->error(500, 'EXPORT_FAILED', 'File Excel Psikologi belum dapat dibuat.');
+            $message = str_starts_with($e->getMessage(), 'Export dibatalkan:')
+                ? $e->getMessage() : 'File Excel Psikologi belum dapat dibuat.';
+            return $this->error(409, 'EXPORT_FAILED', $message);
         }
 
         (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
             'EXPORT_PSYCHOLOGY_RESULTS_XLSX', 'PSYCHOLOGY_RESULT', 'Export XLSX hasil psikologi Jadwal #' . $jadwalId,
             (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
-            'jadwal', $jadwalId, null, ['participant_count' => count($summaryRows) - 1,
-                'dimension_row_count' => count($dimensionRows) - 1]);
+            'jadwal', $jadwalId, null, ['participant_count' => $participantCount,
+                'dimension_row_count' => $participantCount * $dimensionCount]);
         return ['ok' => true, 'status' => 200, 'data' => [
-            'xlsx' => $bytes, 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.xlsx',
+            'xlsx_path' => $path, 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.xlsx',
         ]];
     }
 
@@ -579,6 +665,18 @@ class PsychologyResultService
     }
 
     private function buildPsychologyWorkbook(array $sheets): string
+    {
+        $path = $this->buildPsychologyWorkbookFile($sheets);
+        try {
+            $bytes = file_get_contents($path);
+            if ($bytes === false) throw new RuntimeException('File Excel tidak dapat dibaca.');
+            return $bytes;
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    private function buildPsychologyWorkbookFile(array $sheets): string
     {
         $tmp = tempnam(sys_get_temp_dir(), 'cbt_psych_');
         if ($tmp === false) throw new RuntimeException('File sementara tidak dapat dibuat.');
@@ -645,24 +743,23 @@ class PsychologyResultService
 
         $zip->close();
         foreach ($sheetPaths as $sheetPath) @unlink($sheetPath);
-        $bytes = file_get_contents($path);
-        @unlink($path);
-        if ($bytes === false || strlen($bytes) < 500) throw new RuntimeException('File Excel kosong.');
-        return $bytes;
+        if (!is_file($path) || filesize($path) < 500) { @unlink($path); throw new RuntimeException('File Excel kosong.'); }
+        return $path;
     }
 
     /** @param resource $handle */
-    private function writePsychologyWorksheet($handle, array $rows): void
+    private function writePsychologyWorksheet($handle, iterable $rows): void
     {
         $rowCount = 0;
-        $columnCount = max(1, count($rows[0] ?? []));
+        $columnCount = 1;
         $prefix = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
             . '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'
             . '<sheetData>';
         if (fwrite($handle, $prefix) === false) throw new RuntimeException('Header worksheet gagal ditulis.');
-        foreach (array_values($rows) as $row) {
+        foreach ($rows as $row) {
             $rowCount++;
+            if ($rowCount === 1) $columnCount = max(1, count($row));
             $cells = '';
             foreach (array_values($row) as $columnIndex => $value) {
                 if ($value === null || $value === '') continue;
