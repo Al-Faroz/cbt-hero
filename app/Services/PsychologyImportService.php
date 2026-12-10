@@ -993,17 +993,24 @@ class PsychologyImportService
     private function parseWordOptions(string $source): array
     {
         $options = [];
-        foreach (preg_split('/\R/u', trim($source)) ?: [] as $index => $line) {
+        $usedKeys = [];
+        $nextGeneratedIndex = 0;
+        foreach (preg_split('/\\R/u', trim($source)) ?: [] as $line) {
             $line = trim($line);
             if ($line === '') continue;
-            if (preg_match('/^([A-Za-z0-9_-]{1,64})\s*[.)|:-]\s*(.+)$/u', $line, $match)) {
+            if (preg_match('/^([A-Za-z0-9_-]{1,64})\\s*[.)|:-]\\s*(.+)$/u', $line, $match)) {
                 $key = strtoupper($match[1]);
                 $content = trim($match[2]);
             } else {
-                $key = $this->optionKeyFromIndex(count($options));
+                do {
+                    $key = $this->optionKeyFromIndex($nextGeneratedIndex++);
+                } while (isset($usedKeys[$key]));
                 $content = $line;
             }
-            if ($content !== '') $options[] = ['option_key' => $key, 'content_html' => $content];
+            if ($content !== '') {
+                $options[] = ['option_key' => $key, 'content_html' => $content];
+                $usedKeys[$key] = true;
+            }
         }
         return $options;
     }
