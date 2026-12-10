@@ -35,7 +35,7 @@ Setelah snapshot FINAL dibuat untuk seluruh Attempt FINISHED dan root/Susulan di
 - Setiap pointer harus merujuk Attempt FINISHED dalam root yang benar.
 - Membership, peserta, kegiatan, dan relasi Jadwal root/Susulan harus konsisten.
 - Snapshot yang ditunjuk harus milik Attempt dan Jadwal yang benar.
-- Snapshot yang ditunjuk harus `is_final=1`, `scoring_status=COMPLETE`, memiliki `finalized_at`, dan `result_type` sesuai domain.
+- Snapshot yang ditunjuk harus `is_final=1`, `scoring_status=COMPLETE`, memiliki `final_score` dan `finalized_at` yang sama dengan waktu finalisasi root, serta `result_type` sesuai domain.
 - Pointer harus menunjuk Attempt FINISHED terbaru untuk peserta tersebut.
 - Pointer harus menunjuk versi snapshot terbaru dari Attempt tersebut.
 - Setiap Attempt FINISHED harus memiliki snapshot versi terbaru yang FINAL/COMPLETE.
@@ -53,7 +53,7 @@ Jika salah satu pemeriksaan gagal, finalisasi melempar exception dan seluruh tra
 ## File dan commit
 
 - `app/Services/ResultSnapshotService.php` — validasi domain, membership, instrumen/versi, dan relasi root–Susulan untuk semua snapshot. Commit: `f726bc1`.
-- `app/Services/ResultFinalizationService.php` — rekonsiliasi snapshot FINAL dan official pointer untuk seluruh grup root–Susulan sebelum commit. Commit: `9d41502`.
+- `app/Services/ResultFinalizationService.php` — rekonsiliasi snapshot FINAL dan official pointer untuk seluruh grup root–Susulan sebelum commit. Commit: `9d41502`, diperketat pada `d47d1e3`.
 
 ## Status verifikasi
 
