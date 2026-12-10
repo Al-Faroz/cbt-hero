@@ -133,6 +133,7 @@ Akses PDF individual memerlukan izin export Psikologi dan izin melihat detail re
 - [x] Identitas dan versi berasal dari snapshot/Jadwal yang tervalidasi.
 - [x] Status FINAL/PROVISIONAL pada snapshot harus konsisten dengan timestamp finalisasi Jadwal utama; mismatch memblokir detail dan seluruh keluaran laporan.
 - [x] Official pointer harus menunjuk Attempt FINISHED terbaru peserta dan snapshot versi terbaru Attempt; pointer stale memblokir detail, statistik, CSV/XLSX, dan PDF.
+- [x] Skor normalisasi hanya boleh dilaporkan bila payload menyatakan normalization_status=APPLIED dan normalization_formula=PERCENT_OF_MAX; nilai di luar 0–100 atau null tidak diperlakukan sebagai skor.
 - [x] Tidak ada diagnosis, norma default, atau kategori hasil rekaan.
 
 ### Functional acceptance (belum dijalankan)
