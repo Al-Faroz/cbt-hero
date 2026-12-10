@@ -91,3 +91,9 @@ Gap indeks Attempt untuk filter status telah diperbaiki pada schema baseline dan
 
 ### Status
 Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Gate untuk commit terbaru sedang berjalan. Pengukuran peak memory, EXPLAIN aktual, dan uji export pada volume besar belum dilakukan.
+
+## Audit konsistensi snapshot lintas-sheet XLSX (10 Desember 2026)
+- Temuan: generator Ringkasan dan Dimensi sebelumnya menjalankan dua traversal query terpisah tanpa snapshot transaksi bersama. Perubahan official pointer, snapshot terbaru, atau hasil dimensi di antara traversal dapat membuat dua sheet menggambarkan keadaan berbeda.
+- Perbaikan source: export memulai transaksi dengan isolation level REPEATABLE READ sebelum membaca Jadwal, pointer, snapshot, dan skor dimensi. Kedua generator lazy memakai koneksi/transaksi yang sama; transaksi baru di-commit setelah workbook selesai ditulis. Jalur validasi awal dan exception melakukan rollback.
+- Dampak: kedua sheet menggunakan consistent read view yang sama pada tabel InnoDB, tanpa menampung seluruh dataset di RAM. Transaksi baca dapat bertahan selama pembuatan XLSX; ini trade-off untuk konsistensi dan perlu dipantau pada dataset produksi.
+- Batas verifikasi: belum ada DB fixture/concurrency test untuk membuktikan perilaku engine dan storage engine aktual. Jaminan REPEATABLE READ bergantung pada tabel sumber yang menggunakan InnoDB; tabel non-transactional tidak ikut snapshot. Belum ada pengukuran durasi transaksi/undo history pada dataset representatif.
