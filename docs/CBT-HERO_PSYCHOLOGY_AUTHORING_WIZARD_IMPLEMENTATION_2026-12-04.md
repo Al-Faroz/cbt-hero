@@ -385,3 +385,5 @@ PHP lint, PHPUnit, dan uji DB/runtime belum dijalankan.
 - Kode otomatis kini memakai label gaya spreadsheet: A–Z, AA, AB, dan seterusnya. Kode eksplisit dari dokumen tetap dipertahankan; duplikasi tetap ditolak oleh validasi staging.
 - Perubahan ini memperbaiki batas jumlah opsi tanpa mengubah format input Word atau aturan scoring.
 - Verifikasi masih source-level; fixture DOCX dengan lebih dari 26 opsi dan runtime import belum dijalankan.
+
+- Audit lanjutan pada parser yang sama menemukan campuran kode eksplisit dan otomatis dapat menghasilkan tabrakan (contoh: opsi pertama berkode B, opsi berikutnya tanpa kode juga otomatis B). Generator kini melacak kode yang sudah dipakai dan melewati kandidat yang bertabrakan; duplikasi eksplisit tetap ditolak validasi.
