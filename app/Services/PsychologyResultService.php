@@ -52,6 +52,14 @@ class PsychologyResultService
             $row['attempt_id'] = (int) $row['attempt_id'];
             $row['result_snapshot_id'] = (int) $row['result_snapshot_id'];
             $row['is_final'] = (bool) $row['is_final'];
+            $row['finalization_consistent'] = $this->isFinalizationStateConsistent(
+                $row, $schedule['results_finalized_at'] ?? null
+            );
+            if (!$row['finalization_consistent']) {
+                $finalizationMismatchCount++;
+                $row['final_score'] = null;
+                $row['scoring_status'] = 'FINALIZATION_MISMATCH';
+            }
             $row['pointer_relation_consistent'] = $this->isPointerRelationConsistent($row, $jadwalId);
             if (!$row['pointer_relation_consistent']) {
                 $pointerRelationMismatchCount++;
@@ -77,14 +85,6 @@ class PsychologyResultService
                 $scheduleLinkMismatchCount++;
                 $row['final_score'] = null;
                 $row['scoring_status'] = 'SCHEDULE_LINK_MISMATCH';
-            }
-            $row['finalization_consistent'] = $this->isFinalizationStateConsistent(
-                $row, $schedule['results_finalized_at'] ?? null
-            );
-            if (!$row['finalization_consistent']) {
-                $finalizationMismatchCount++;
-                $row['final_score'] = null;
-                $row['scoring_status'] = 'FINALIZATION_MISMATCH';
             }
             if ($row['version_consistent']
                 && (string) $row['scoring_status'] === 'COMPLETE'
@@ -191,7 +191,7 @@ class PsychologyResultService
                 && $row['final_score'] !== null && !empty($row['is_final'])
             )),
             'provisional_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['pointer_relation_consistent']) && !empty($row['membership_consistent']) && !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent'])
+                !empty($row['pointer_relation_consistent']) && !empty($row['membership_consistent']) && !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent']) && !empty($row['finalization_consistent'])
                 && (string) $row['scoring_status'] === 'COMPLETE'
                 && $row['final_score'] !== null && empty($row['is_final'])
             )),
