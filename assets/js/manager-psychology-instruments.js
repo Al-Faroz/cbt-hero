@@ -465,7 +465,20 @@
             const keyWrap = document.createElement('div'); keyWrap.className = 'col-sm-3';
             const keyLabel = document.createElement('label'); keyLabel.className = 'form-label small'; keyLabel.textContent = 'Kode opsi';
             const key = document.createElement('input'); key.className = 'form-control form-control-sm'; key.value = option.option_key || ''; key.maxLength = 64;
-            key.addEventListener('input', () => { options[index].option_key = key.value.trim().toUpperCase(); $('psychItemOptions').value = JSON.stringify(options); syncScoreEditor(); });
+            key.addEventListener('input', () => {
+                const previousKey = String(options[index].option_key || '').trim().toUpperCase();
+                const nextKey = key.value.trim().toUpperCase();
+                const scoreRows = readScoreMap();
+                for (const scoreRow of scoreRows) {
+                    if (String(scoreRow.option_key || '').trim().toUpperCase() === previousKey) {
+                        scoreRow.option_key = nextKey;
+                    }
+                }
+                options[index].option_key = nextKey;
+                $('psychItemOptions').value = JSON.stringify(options);
+                $('psychItemScoreMap').value = JSON.stringify(scoreRows);
+                syncScoreEditor();
+            });
             keyWrap.append(keyLabel,key);
             const contentWrap = document.createElement('div'); contentWrap.className = 'col-sm';
             const contentLabel = document.createElement('label'); contentLabel.className = 'form-label small'; contentLabel.textContent = 'Konten opsi (teks/HTML)';
