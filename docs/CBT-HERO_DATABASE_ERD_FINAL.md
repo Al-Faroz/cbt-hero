@@ -1408,6 +1408,7 @@ prepared_assignment_item(prepared_assignment_id, sequence_no) UNIQUE
 attempt(peserta_id, status)
 attempt(jadwal_id, status, last_sync_at)
 attempt(root_jadwal_id, peserta_kegiatan_id)
+attempt(root_jadwal_id, status, peserta_kegiatan_id)
 attempt(status, last_activity_at)
 attempt_active_lock(peserta_id) PRIMARY KEY
 attempt_response(attempt_id, prepared_assignment_item_id) UNIQUE
