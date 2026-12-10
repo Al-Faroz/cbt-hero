@@ -15,24 +15,30 @@ class ResultSnapshotService
         }
 
         $attemptId = (int) $attempt['id'];
-        if (($attempt['psych_instrument_id'] ?? null) !== null) {
-            $context = $db->query(
-                'SELECT a.id AS attempt_id, a.status AS attempt_status, a.peserta_id AS attempt_participant_id, '
-                . 'a.peserta_kegiatan_id AS attempt_membership_id, a.root_jadwal_id, a.jadwal_id, '
-                . 'root_j.jenis_jadwal AS root_schedule_type, root_j.parent_jadwal_id AS root_parent_id, '
-                . 'root_j.kegiatan_id AS root_kegiatan_id, attempt_j.kegiatan_id AS attempt_kegiatan_id, '
-                . 'attempt_j.parent_jadwal_id AS attempt_parent_id, pk.peserta_id AS membership_participant_id, '
-                . 'pk.kegiatan_id AS membership_kegiatan_id '
-                . 'FROM attempt a '
-                . 'JOIN jadwal root_j ON root_j.id = a.root_jadwal_id '
-                . 'LEFT JOIN jadwal attempt_j ON attempt_j.id = a.jadwal_id '
-                . 'LEFT JOIN peserta_kegiatan pk ON pk.id = a.peserta_kegiatan_id '
-                . 'WHERE a.id = ? FOR UPDATE',
-                [$attemptId]
-            )->getRowArray();
-            if ($context === null || !$this->isPsychologyAttemptContextConsistent($context)) {
-                throw new \RuntimeException('Psychology Attempt membership or root/susulan schedule relation is inconsistent.');
-            }
+        $context = $db->query(
+            'SELECT a.id AS attempt_id, a.status AS attempt_status, a.peserta_id AS attempt_participant_id, '
+            . 'a.peserta_kegiatan_id AS attempt_membership_id, a.root_jadwal_id, a.jadwal_id, '
+            . 'root_j.results_finalized_at AS root_results_finalized_at, '
+            . 'root_j.jenis_jadwal AS root_schedule_type, root_j.parent_jadwal_id AS root_parent_id, '
+            . 'root_j.kegiatan_id AS root_kegiatan_id, attempt_j.kegiatan_id AS attempt_kegiatan_id, '
+            . 'attempt_j.parent_jadwal_id AS attempt_parent_id, pk.peserta_id AS membership_participant_id, '
+            . 'pk.kegiatan_id AS membership_kegiatan_id '
+            . 'FROM attempt a '
+            . 'JOIN jadwal root_j ON root_j.id = a.root_jadwal_id '
+            . 'LEFT JOIN jadwal attempt_j ON attempt_j.id = a.jadwal_id '
+            . 'LEFT JOIN peserta_kegiatan pk ON pk.id = a.peserta_kegiatan_id '
+            . 'WHERE a.id = ? FOR UPDATE',
+            [$attemptId]
+        )->getRowArray();
+        if ($context === null || (string) ($context['attempt_status'] ?? '') !== 'FINISHED') {
+            throw new \\RuntimeException('Result snapshot requires an existing FINISHED Attempt.');
+        }
+        if (!$final && ($context['root_results_finalized_at'] ?? null) !== null) {
+            throw new \\RuntimeException('A provisional snapshot cannot replace results after root Jadwal FINAL.');
+        }
+        if (($attempt['psych_instrument_id'] ?? null) !== null
+            && !$this->isPsychologyAttemptContextConsistent($context)) {
+            throw new \\RuntimeException('Psychology Attempt membership or root/susulan schedule relation is inconsistent.');
         }
         $versionRow = $db->table('result_snapshot')
             ->selectMax('snapshot_version', 'max_version')
