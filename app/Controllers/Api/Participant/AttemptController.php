@@ -37,7 +37,8 @@ class AttemptController extends BaseController
             (int) $auth['peserta_id'],
             (int) $attemptId,
             $payload,
-            $key
+            $key,
+            is_scalar($auth['login_at'] ?? null) ? (string) $auth['login_at'] : null
         ));
     }
 
