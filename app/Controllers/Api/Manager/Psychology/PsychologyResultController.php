@@ -51,6 +51,7 @@ class PsychologyResultController extends BaseController
         $filename = (string) $result['data']['filename'];
         $response = $this->response->download($path, null)
             ->setFileName($filename)
+            ->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
             ->setHeader('Cache-Control', 'no-store, private')
             ->setHeader('X-Content-Type-Options', 'nosniff');
         register_shutdown_function(static function () use ($path): void {
