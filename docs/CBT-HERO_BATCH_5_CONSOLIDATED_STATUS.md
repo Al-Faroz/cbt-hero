@@ -50,7 +50,7 @@ Semua PR harus dipertahankan dalam urutan stack. Mergeability bukan bukti test P
 | Requirement vs Master | Source/docs review; koreksi mismatch dokumentasi diterapkan |
 | Source implementation | Implemented pada PR stack, belum berarti operational |
 | PHP lint / JS syntax | JavaScript syntax PASS; PHP lint PASS pada PHP 8.3 dan berjalan pada PHP 8.2 di run pertama |
-| PHPUnit | Run pertama menemukan masalah permission executable vendor/bin/phpunit pada Linux; workflow diperbaiki menjalankan `php vendor/bin/phpunit`. Hasil ulang pending |
+| PHPUnit | 36 tests / 80 assertions berjalan pada PHP 8.2, tetapi runner warning `No code coverage driver available` menggagalkan gate. Workflow diperbaiki dengan `--no-coverage`; hasil ulang pending |
 | MySQL schema/upgrade | Belum dijalankan pada DB target; SQL idempotency manual wajib |
 | Browser/UI/print/XLSX | Belum acceptance |
 | Concurrency/offline/load | Belum diuji |
