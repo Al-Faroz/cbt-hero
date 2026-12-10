@@ -131,6 +131,7 @@ Akses PDF individual memerlukan izin export Psikologi dan izin melihat detail re
 - [x] PDF individual memerlukan dua izin: export + response detail.
 - [x] Grafik tidak menampilkan null sebagai nol dan tidak membandingkan raw score beda skala.
 - [x] Identitas dan versi berasal dari snapshot/Jadwal yang tervalidasi.
+- [x] Status FINAL/PROVISIONAL pada snapshot harus konsisten dengan timestamp finalisasi Jadwal utama; mismatch memblokir detail dan seluruh keluaran laporan.
 - [x] Tidak ada diagnosis, norma default, atau kategori hasil rekaan.
 
 ### Functional acceptance (belum dijalankan)
