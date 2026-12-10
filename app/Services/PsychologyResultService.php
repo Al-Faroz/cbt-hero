@@ -283,6 +283,12 @@ class PsychologyResultService
     public function exportCsv(int $jadwalId, array $actor): array
     {
         $db = Database::connect();
+        // CSV must read pointer, snapshot and dimension rows from one consistent view.
+        $db->query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $db->transBegin();
+        $committed = false;
+        $stream = null;
+        try {
         $schedule = $db->table('jadwal AS j')
             ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, j.results_finalized_at, pi.nama AS instrument_name, v.version_label')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
@@ -391,6 +397,7 @@ class PsychologyResultService
         }
 
         $stream = fopen('php://temp', 'r+');
+        if ($stream === false) throw new RuntimeException('Tidak dapat membuat stream sementara untuk CSV.');
         $header = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah', 'Skor Normalisasi Total', 'Status Normalisasi', 'Status Scoring', 'Final',
             'Kunci Populasi', 'Kategori Norma Total', 'Interpretasi Norma Total'];
         foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Skor Mentah)');
@@ -440,9 +447,20 @@ class PsychologyResultService
                 (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
                 'jadwal', $jadwalId, null, ['result_count' => count($results)]);
         }
+        if (!$db->transCommit()) {
+            throw new RuntimeException('Transaksi snapshot export CSV gagal di-commit.');
+        }
+        $committed = true;
         return ['ok' => true, 'status' => 200, 'data' => [
             'csv' => $csv, 'result_count' => count($results), 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.csv',
         ]];
+        } catch (\\Throwable $e) {
+            log_message('error', 'Export CSV Psikologi gagal: {message}', ['message' => $e->getMessage()]);
+            return $this->error(500, 'EXPORT_FAILED', 'File CSV Psikologi belum dapat dibuat.');
+        } finally {
+            if (is_resource($stream)) fclose($stream);
+            if (!$committed) $db->transRollback();
+        }
     }
 
 
