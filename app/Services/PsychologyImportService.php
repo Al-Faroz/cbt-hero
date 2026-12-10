@@ -1000,12 +1000,25 @@ class PsychologyImportService
                 $key = strtoupper($match[1]);
                 $content = trim($match[2]);
             } else {
-                $key = chr(65 + count($options));
+                $key = $this->optionKeyFromIndex(count($options));
                 $content = $line;
             }
             if ($content !== '') $options[] = ['option_key' => $key, 'content_html' => $content];
         }
         return $options;
+    }
+
+    private function optionKeyFromIndex(int $index): string
+    {
+        // Spreadsheet-style labels: A..Z, AA..AZ, BA..., without punctuation
+        // that would fail the option-key contract after the 26th implicit option.
+        $label = '';
+        do {
+            $remainder = $index % 26;
+            $label = chr(65 + $remainder) . $label;
+            $index = intdiv($index, 26) - 1;
+        } while ($index >= 0);
+        return $label;
     }
 
     private function parseWordScoreMap(string $source): array
