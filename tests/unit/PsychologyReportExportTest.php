@@ -88,6 +88,24 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertSame('FINAL', $method->invoke($service, 'COMPLETE', true));
     }
 
+    public function testNormalizedScoresRequireAppliedPercentOfMaxAndStayWithinRange(): void
+    {
+        $service = new PsychologyResultService();
+        $applied = new ReflectionMethod($service, 'isNormalizationApplied');
+        $normalized = new ReflectionMethod($service, 'normalizedScoreOrNull');
+
+        $validPayload = ['normalization_status' => 'APPLIED', 'normalization_formula' => 'PERCENT_OF_MAX'];
+        $this->assertTrue($applied->invoke($service, $validPayload));
+        $this->assertFalse($applied->invoke($service, ['normalization_status' => 'APPLIED', 'normalization_formula' => 'RAW']));
+        $this->assertFalse($applied->invoke($service, ['normalization_status' => 'NOT_CONFIGURED', 'normalization_formula' => 'PERCENT_OF_MAX']));
+        $this->assertSame(0.0, $normalized->invoke($service, 0));
+        $this->assertSame(100.0, $normalized->invoke($service, 100));
+        $this->assertNull($normalized->invoke($service, -0.1));
+        $this->assertNull($normalized->invoke($service, 100.1));
+        $this->assertNull($normalized->invoke($service, 'INF'));
+        $this->assertNull($normalized->invoke($service, null));
+    }
+
     public function testOfficialPointerMustTargetLatestFinishedAttemptAndSnapshotVersion(): void
     {
         $service = new PsychologyResultService();
