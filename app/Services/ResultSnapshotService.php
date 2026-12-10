@@ -20,7 +20,10 @@ class ResultSnapshotService
             . 'a.peserta_kegiatan_id AS attempt_membership_id, a.root_jadwal_id, a.jadwal_id, '
             . 'root_j.results_finalized_at AS root_results_finalized_at, '
             . 'root_j.jenis_jadwal AS root_schedule_type, root_j.parent_jadwal_id AS root_parent_id, '
-            . 'root_j.kegiatan_id AS root_kegiatan_id, attempt_j.kegiatan_id AS attempt_kegiatan_id, '
+            . 'root_j.kegiatan_id AS root_kegiatan_id, root_j.psych_instrument_id AS root_psych_instrument_id, '
+            . 'root_j.psych_instrument_version_id AS root_psych_version_id, '
+            . 'attempt_j.kegiatan_id AS attempt_kegiatan_id, attempt_j.psych_instrument_id AS attempt_psych_instrument_id, '
+            . 'attempt_j.psych_instrument_version_id AS attempt_psych_version_id, '
             . 'attempt_j.parent_jadwal_id AS attempt_parent_id, pk.peserta_id AS membership_participant_id, '
             . 'pk.kegiatan_id AS membership_kegiatan_id '
             . 'FROM attempt a '
@@ -36,9 +39,8 @@ class ResultSnapshotService
         if (!$final && ($context['root_results_finalized_at'] ?? null) !== null) {
             throw new \RuntimeException('A provisional snapshot cannot replace results after root Jadwal FINAL.');
         }
-        if (($attempt['psych_instrument_id'] ?? null) !== null
-            && !$this->isPsychologyAttemptContextConsistent($context)) {
-            throw new \RuntimeException('Psychology Attempt membership or root/susulan schedule relation is inconsistent.');
+        if (!$this->isAttemptContextConsistent($context, $attempt)) {
+            throw new \RuntimeException('Attempt membership, domain, instrument version, or root/susulan schedule relation is inconsistent.');
         }
         $versionRow = $db->table('result_snapshot')
             ->selectMax('snapshot_version', 'max_version')
@@ -123,10 +125,14 @@ class ResultSnapshotService
         return $resultId;
     }
 
-    private function isPsychologyAttemptContextConsistent(array $row): bool
+    private function isAttemptContextConsistent(array $row, array $attempt): bool
     {
         $attemptScheduleId = (int) ($row['jadwal_id'] ?? 0);
         $rootScheduleId = (int) ($row['root_jadwal_id'] ?? 0);
+        $isPsychology = ($row['root_psych_instrument_id'] ?? null) !== null;
+        $attemptInstrumentId = $row['attempt_psych_instrument_id'] ?? null;
+        $attemptVersionId = $row['attempt_psych_version_id'] ?? null;
+
         return (int) ($row['attempt_id'] ?? 0) > 0
             && (string) ($row['attempt_status'] ?? '') === 'FINISHED'
             && $rootScheduleId > 0
@@ -138,7 +144,15 @@ class ResultSnapshotService
             && (int) ($row['attempt_kegiatan_id'] ?? 0) === (int) ($row['root_kegiatan_id'] ?? 0)
             && (int) ($row['attempt_membership_id'] ?? 0) > 0
             && (int) ($row['membership_participant_id'] ?? 0) === (int) ($row['attempt_participant_id'] ?? 0)
-            && (int) ($row['membership_kegiatan_id'] ?? 0) === (int) ($row['root_kegiatan_id'] ?? 0);
+            && (int) ($row['membership_kegiatan_id'] ?? 0) === (int) ($row['root_kegiatan_id'] ?? 0)
+            && $isPsychology === ($attemptInstrumentId !== null)
+            && (!$isPsychology
+                || ((int) $attemptInstrumentId === (int) $row['root_psych_instrument_id']
+                    && (int) ($attemptVersionId ?? 0) === (int) ($row['root_psych_version_id'] ?? 0)))
+            && (int) ($attempt['jadwal_id'] ?? 0) === $attemptScheduleId
+            && (int) ($attempt['root_jadwal_id'] ?? 0) === $rootScheduleId
+            && (int) ($attempt['peserta_kegiatan_id'] ?? 0) === (int) $row['attempt_membership_id']
+            && (($attempt['psych_instrument_id'] ?? null) !== null) === $isPsychology;
     }
 
     public function latest($db, int $attemptId): ?array
