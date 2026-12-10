@@ -193,7 +193,8 @@ class AnswerSyncService
             && (int) $existing['client_revision'] === 0
             && $existing['answer_payload'] === null
             && $existing['last_mutation_id'] === null
-            && (int) $existing['server_revision'] > $baseRevision) {
+            && (int) $existing['server_revision'] > 0
+            && (int) $existing['server_revision'] >= $baseRevision) {
             $baseAck['server_revision'] = (int) $existing['server_revision'];
             $baseAck['reason'] = 'REANSWER_REQUIRED';
             return $baseAck + ['server_revision_after' => $serverRevision];
