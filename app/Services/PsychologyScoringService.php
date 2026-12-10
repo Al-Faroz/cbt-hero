@@ -133,7 +133,6 @@ class PsychologyScoringService
                     // A one-sided Most/Least pair is a draft, not a completed zero-score response.
                     // Keep its current raw contribution at zero but block the official total.
                     $complete = false;
-                    $state = 'INCOMPLETE_RESPONSE';
                 }
                 foreach ($itemDimensions as $dimensionId => $score) {
                     if (!isset($dimensionScores[$dimensionId])) {
