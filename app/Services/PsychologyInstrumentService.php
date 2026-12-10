@@ -777,7 +777,7 @@ class PsychologyInstrumentService
         $min = $payload['min_score'] ?? null;
         $max = $payload['max_score'] ?? null;
         $order = filter_var($payload['sort_order'] ?? 0, FILTER_VALIDATE_INT);
-        if ($group === '' || !preg_match('/^[A-Z0-9][A-Z0-9._-]{0,63}$/D', $group)
+        if (!$this->isValidNormGroup($group)
             || $category === '' || mb_strlen($category) > 100 || mb_strlen($interpretation) > 2000
             || !is_int($order) || $order < 0
             || ($min !== null && (!is_numeric($min) || !is_finite((float) $min)))
@@ -1458,6 +1458,11 @@ class PsychologyInstrumentService
     private function scalar(mixed $value): string
     {
         return is_scalar($value) ? (string) $value : '';
+    }
+
+    private function isValidNormGroup(string $group): bool
+    {
+        return $group === '' || preg_match('/^[A-Z0-9][A-Z0-9._-]{0,63}$/D', $group) === 1;
     }
 
     private function error(int $status, string $code, string $message): array
