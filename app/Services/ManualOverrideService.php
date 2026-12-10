@@ -30,11 +30,7 @@ class ManualOverrideService
         if (!preg_match('/^[A-Za-z0-9._:-]{8,128}$/', $idempotencyKey)) {
             return $this->error(422, 'INVALID_IDEMPOTENCY_KEY', 'Idempotency-Key wajib valid (8–128 karakter).');
         }
-        $payloadHash = hash('sha256', json_encode([
-            'response_id' => $responseId,
-            'score' => number_format($score, 4, '.', ''),
-            'reason' => $reason,
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $payloadHash = $this->payloadHash($responseId, $score, $reason);
 
         $db = Database::connect();
         $db->transBegin();
@@ -258,6 +254,15 @@ class ManualOverrideService
             log_message('error', 'Manual score gagal: {message}', ['message' => $e->getMessage()]);
             return $this->error(409, 'STATE_CONFLICT', 'Nilai manual belum dapat disimpan.');
         }
+    }
+
+    private function payloadHash(int $responseId, float $score, string $reason): string
+    {
+        return hash('sha256', json_encode([
+            'response_id' => $responseId,
+            'score' => number_format($score, 4, '.', ''),
+            'reason' => $reason,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
     private function format(float $value): string
