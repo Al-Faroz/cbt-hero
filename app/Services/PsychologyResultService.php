@@ -8,6 +8,10 @@ use ZipArchive;
 
 class PsychologyResultService
 {
+    private const MAX_INDEX_ROWS = 10000;
+    private const MAX_EXPORT_ROWS = 50000;
+    private const MAX_EXCEL_ROWS = 1048576;
+
     public function index(int $jadwalId, array $actor): array
     {
         if ($jadwalId < 1) return $this->error(422, 'JADWAL_REQUIRED', 'Pilih Jadwal Psikologi.');
@@ -43,7 +47,12 @@ class PsychologyResultService
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id', 'left')
             ->where('op.root_jadwal_id', $jadwalId)
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
-            ->get()->getResultArray();
+            ->limit(self::MAX_INDEX_ROWS + 1)->get()->getResultArray();
+
+        if (count($rows) > self::MAX_INDEX_ROWS) {
+            return $this->error(413, 'REPORT_TOO_LARGE',
+                'Daftar hasil melebihi batas 10.000 peserta untuk satu tampilan. Persempit Jadwal atau gunakan export yang tersedia.');
+        }
 
         $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
         $versionMismatchCount = 0;
@@ -301,9 +310,9 @@ class PsychologyResultService
             ->join('result_snapshot AS rs', "rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id AND rs.result_type = 'PSYCHOLOGY'", 'left')
             ->where('op.root_jadwal_id', $jadwalId)
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
-            ->limit(50001)->get()->getResultArray();
+            ->limit(self::MAX_EXPORT_ROWS + 1)->get()->getResultArray();
 
-        if (count($results) > 50000) {
+        if (count($results) > self::MAX_EXPORT_ROWS) {
             return $this->error(413, 'EXPORT_TOO_LARGE',
                 'Export melebihi batas 50.000 peserta. Gunakan filter Jadwal atau hubungi administrator.');
         }
@@ -351,9 +360,10 @@ class PsychologyResultService
             static fn(array $result): int => (int) $result['result_snapshot_id'], $results
         )));
         $dimensionScoreMap = [];
-        if ($snapshotIds !== []) {
+        // Keep the IN-list bounded for MariaDB/MySQL parameter and packet limits.
+        foreach (array_chunk($snapshotIds, 500) as $snapshotIdChunk) {
             $dimensionRows = $db->table('psych_dimension_result')
-                ->whereIn('result_snapshot_id', $snapshotIds)->get()->getResultArray();
+                ->whereIn('result_snapshot_id', $snapshotIdChunk)->get()->getResultArray();
             foreach ($dimensionRows as $dimensionRow) {
                 $dimensionScoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']] = [
                     'raw_score' => $dimensionRow['raw_score'],
@@ -415,7 +425,7 @@ class PsychologyResultService
                 'jadwal', $jadwalId, null, ['result_count' => count($results)]);
         }
         return ['ok' => true, 'status' => 200, 'data' => [
-            'csv' => $csv, 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.csv',
+            'csv' => $csv, 'result_count' => count($results), 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.csv',
         ]];
     }
 
@@ -443,6 +453,13 @@ class PsychologyResultService
         }
 
         $dimensionCount = intdiv(count($headers) - 13, 4);
+        $participantCount = (int) ($csvResult['data']['result_count'] ?? 0);
+        $dimensionSheetRows = ($participantCount * $dimensionCount) + 1;
+        if ($dimensionSheetRows > self::MAX_EXCEL_ROWS) {
+            fclose($stream);
+            return $this->error(413, 'EXPORT_TOO_LARGE',
+                'Jumlah baris peserta × dimensi melampaui kapasitas satu sheet Excel. Kurangi jumlah peserta atau dimensi pada Jadwal ini.');
+        }
         $summaryHeaders = array_slice($headers, 0, 13);
         $dimensionHeaders = ['Nomor Peserta', 'Nama', 'Rombel', 'Kode Dimensi', 'Nama Dimensi',
             'Skor Mentah', 'Skor Normalisasi', 'Kategori', 'Interpretasi'];
@@ -461,7 +478,7 @@ class PsychologyResultService
 
             for ($i = 0; $i < $dimensionCount; $i++) {
                 // Excel worksheets support at most 1,048,576 rows including the header.
-                if (count($dimensionRows) >= 1048576) {
+                if (count($dimensionRows) >= self::MAX_EXCEL_ROWS) {
                     fclose($stream);
                     return $this->error(413, 'EXPORT_TOO_LARGE',
                         'Jumlah baris dimensi melampaui kapasitas satu sheet Excel. Gunakan Jadwal dengan jumlah peserta atau dimensi lebih kecil.');
@@ -482,7 +499,7 @@ class PsychologyResultService
         }
         fclose($stream);
 
-        if (count($summaryRows) - 1 > 50000) {
+        if (count($summaryRows) - 1 > self::MAX_EXPORT_ROWS) {
             return $this->error(413, 'EXPORT_TOO_LARGE', 'Export melebihi batas 50.000 peserta. Gunakan filter Jadwal atau hubungi administrator.');
         }
 
