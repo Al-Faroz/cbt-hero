@@ -366,3 +366,17 @@ Perbaikan source:
 - PDF Jadwal menampilkan indikator mismatch finalisasi.
 
 Unit test untuk FINAL cocok/tidak cocok, PROVISIONAL sebelum/sesudah finalisasi, dan snapshot FINAL yang belum COMPLETE telah ditambahkan. PHPUnit dan pengujian database belum dijalankan; status tetap source-level / verification pending.
+
+## Audit latest Attempt dan latest snapshot pada official pointer
+
+Audit lanjutan menemukan bahwa pemeriksaan relasi pointer sebelumnya hanya membuktikan baris Attempt dan snapshot yang ditunjuk memang saling terhubung. Pemeriksaan itu belum membuktikan pointer menunjuk Attempt FINISHED terbaru untuk membership peserta dan snapshot dengan snapshot_version tertinggi pada Attempt tersebut. Pointer stale dapat menyebabkan laporan membaca hasil lama meskipun relasi FK valid.
+
+Perbaikan source:
+- Query hasil dan CSV/XLSX menghitung latest_finished_attempt_id per root Jadwal + membership dan latest_snapshot_version per Attempt.
+- Index menandai attempt_pointer_latest dan snapshot_pointer_latest; keduanya menjadi syarat statistik COMPLETE/FINAL/PROVISIONAL.
+- CSV/XLSX, PDF Jadwal, detail, dan PDF individual menolak pointer ke Attempt pengganti lama atau snapshot versi lama.
+- UI menampilkan kedua mismatch dan memblokir ekspor, finalisasi, serta detail pada baris yang terdampak.
+- Printable report menampilkan jumlah mismatch pointer Attempt dan snapshot.
+- Unit test helper ditambahkan untuk pointer valid, pointer Attempt lama, dan snapshot versi lama.
+
+Catatan: pemeriksaan ini menggunakan MAX(id) untuk urutan Attempt FINISHED dan MAX(snapshot_version) untuk riwayat snapshot dalam Attempt, sesuai kontrak ID Attempt yang meningkat dan unique (attempt_id, snapshot_version). Fixture DB replacement berantai dan PHPUnit belum dijalankan.
