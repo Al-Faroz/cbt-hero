@@ -210,7 +210,7 @@ class PsychologyResultService
                 && $row['final_score'] !== null && !empty($row['is_final'])
             )),
             'provisional_count' => count(array_filter($rows, static fn(array $row): bool =>
-                !empty($row['pointer_relation_consistent']) && !empty($row['membership_consistent']) && !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent']) && !empty($row['finalization_consistent'])
+                !empty($row['pointer_relation_consistent']) && !empty($row['membership_consistent']) && !empty($row['version_consistent']) && !empty($row['schedule_link_consistent']) && !empty($row['attempt_status_consistent']) && !empty($row['finalization_consistent']) && !empty($row['attempt_pointer_latest']) && !empty($row['snapshot_pointer_latest'])
                 && (string) $row['scoring_status'] === 'COMPLETE'
                 && $row['final_score'] !== null && empty($row['is_final'])
             )),
@@ -725,7 +725,8 @@ class PsychologyResultService
         unset($header['attempt_schedule_id'], $header['attempt_parent_jadwal_id'],
             $header['root_schedule_id'], $header['root_kegiatan_id'], $header['attempt_version_id'], $header['root_version_id'],
             $header['attempt_participant_id'], $header['attempt_membership_id'], $header['pointer_membership_id'],
-            $header['membership_participant_id'], $header['membership_kegiatan_id'], $header['root_results_finalized_at']);
+            $header['membership_participant_id'], $header['membership_kegiatan_id'], $header['root_results_finalized_at'],
+            $header['latest_snapshot_version'], $header['latest_finished_attempt_id']);
         if ((string) ($header['scoring_status'] ?? '') === 'COMPLETE'
             && $header['final_score'] === null) {
             $header['scoring_status'] = 'SCORE_MISSING';
@@ -789,6 +790,14 @@ class PsychologyResultService
         if ((int) ($data['summary']['version_mismatch_count'] ?? 0) > 0) {
             return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
                 'PDF dibatalkan karena ditemukan Attempt dengan versi instrumen berbeda dari Jadwal utama.');
+        }
+        if ((int) ($data['summary']['attempt_replacement_mismatch_count'] ?? 0) > 0) {
+            return $this->error(409, 'PSYCHOLOGY_STALE_ATTEMPT_POINTER',
+                'PDF dibatalkan karena pointer tidak menunjuk Attempt FINISHED terbaru peserta.');
+        }
+        if ((int) ($data['summary']['snapshot_version_mismatch_count'] ?? 0) > 0) {
+            return $this->error(409, 'PSYCHOLOGY_STALE_SNAPSHOT_POINTER',
+                'PDF dibatalkan karena pointer tidak menunjuk snapshot terbaru Attempt.');
         }
         if ((int) ($data['summary']['attempt_replacement_mismatch_count'] ?? 0) > 0) {
             return $this->error(409, 'PSYCHOLOGY_STALE_ATTEMPT_POINTER',
