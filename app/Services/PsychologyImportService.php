@@ -435,12 +435,12 @@ class PsychologyImportService
                 $payload = json_decode((string) $row['payload_json'], true);
                 if (!is_array($payload)) continue;
                 foreach (['content_html'] as $field) {
-                    if (preg_match_all('/\\[\\[media:([1-9][0-9]{0,18})\\]\\]/', (string) ($payload[$field] ?? ''), $matches)) {
+                    if (preg_match_all('/\[\[media:([1-9][0-9]{0,18})\]\]/', (string) ($payload[$field] ?? ''), $matches)) {
                         foreach ($matches[1] as $id) $mediaIds[] = (int) $id;
                     }
                 }
                 foreach (is_array($payload['options'] ?? null) ? $payload['options'] : [] as $option) {
-                    if (is_array($option) && preg_match_all('/\\[\\[media:([1-9][0-9]{0,18})\\]\\]/',
+                    if (is_array($option) && preg_match_all('/\[\[media:([1-9][0-9]{0,18})\]\]/',
                         (string) ($option['content_html'] ?? ''), $matches)) {
                         foreach ($matches[1] as $id) $mediaIds[] = (int) $id;
                     }
