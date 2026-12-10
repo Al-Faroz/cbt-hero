@@ -71,18 +71,23 @@ Gap indeks Attempt untuk filter status telah diperbaiki pada schema baseline dan
 - Hasil setiap batch langsung digabung ke accumulator statistik per dimensi; array hasil query batch dilepas sebelum batch berikutnya.
 - Tetap memakai indeks unik `psych_dimension_result(result_snapshot_id, psych_dimension_id)`; tidak perlu indeks baru untuk perubahan ini.
 
-### Refactor memory XLSX — tahap 1
-- Builder workbook tidak lagi membentuk XML worksheet sebagai satu string besar melalui `implode`.
-- XML tiap worksheet sekarang ditulis bertahap ke file sementara melalui `fwrite`; ZIP memasukkan file tersebut menggunakan `ZipArchive::addFile`.
-- File worksheet sementara dibersihkan setelah ZIP ditutup, termasuk pada jalur exception.
-- Format dua sheet (Ringkasan/Dimensi), inline string, escaping XML, numeric cell, freeze header, dan auto-filter dipertahankan.
-- Test workbook yang sudah ada tetap memeriksa dua sheet, nilai numerik, dan konten dimensi.
+### Refactor memory XLSX — tahap 2
+- XLSX tidak lagi memanggil `exportCsv()`; CSV string penuh tidak menjadi perantara.
+- Query official pointer dibaca per halaman 200 peserta dengan urutan stabil rombel, nomor peserta, lalu ID pointer.
+- Skor dimensi diambil hanya untuk snapshot pada halaman aktif, dengan `WHERE IN` yang dibatasi 500 ID; map skor dilepas setelah halaman selesai.
+- Baris Ringkasan dan Dimensi dihasilkan sebagai Generator/iterable. Tidak dibuat array seluruh baris workbook.
+- XML worksheet ditulis bertahap ke file sementara; ZIP menggunakan `ZipArchive::addFile`.
+- Workbook disimpan sebagai file sementara dan controller menggunakan mekanisme download file CI4, bukan `file_get_contents` seluruh XLSX menjadi response body.
+- File hasil dihapus pada shutdown setelah response dikirim; file worksheet sementara dibersihkan setelah ZIP ditutup.
+- Format dua sheet, inline string, escaping XML, numeric cell, freeze header, dan auto-filter dipertahankan.
+- Endpoint CSV tetap menghasilkan string CSV penuh; pembatasan ini hanya pada jalur XLSX.
 
-### Batas refactor yang masih tersisa
-- Tahap ini belum merupakan streaming end-to-end: `exportCsv()` masih menghasilkan CSV string penuh; XLSX masih memuat hasil query peserta, map skor dimensi, array seluruh baris Ringkasan/Dimensi, dan byte XLSX akhir di memori.
-- Query export belum dipaginasi/keyset; pengambilan skor dimensi masih memakai map yang menampung seluruh snapshot.
-- Karena itu batas 50.000 peserta dan 100.000 baris Dimensi tetap dipertahankan. Batas ini adalah guard jumlah data, bukan jaminan RAM aman untuk semua hosting.
-- Tahap berikutnya harus menghilangkan CSV perantara dan map skor global, membaca peserta per halaman, mengambil skor dimensi per batch, menghasilkan baris kedua sheet secara iteratif, lalu mengirim file hasil tanpa `file_get_contents` seluruh workbook. Perlu dipastikan mekanisme response/download CI4 dan lifecycle file sementara sebelum implementasi controller.
+### Batas refactor dan risiko tersisa
+- Query memakai pagination LIMIT/OFFSET 200, bukan keyset. Dengan batas 50.000 peserta, jumlah halaman maksimum 250; EXPLAIN perlu memastikan biaya offset masih dapat diterima pada volume nyata.
+- Pengambilan halaman dilakukan dua kali (sekali per sheet), sehingga data yang berubah selama proses export berpotensi menghasilkan perbedaan antar-sheet. Untuk dataset final yang stabil ini diharapkan jarang, tetapi snapshot konsistensi lintas halaman belum dijamin oleh transaksi read snapshot.
+- Map skor dibatasi pada halaman aktif, tetapi ukuran halaman dikalikan jumlah dimensi masih menentukan peak memory.
+- Batas 50.000 peserta dan 100.000 baris Dimensi tetap dipertahankan. Ini guard jumlah data, bukan jaminan RAM aman untuk semua hosting.
+- Pengukuran peak memory dan uji volume representatif tetap wajib sebelum mempertimbangkan kenaikan batas.
 
 ### Status
-Penulisan XML worksheet ke file sementara dan ZIP `addFile` sudah masuk source. Quality Gate commit refactor sedang berjalan saat dokumen ini diperbarui. Pengukuran peak memory, EXPLAIN aktual, serta uji export pada volume besar belum dilakukan.
+Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Gate untuk commit terbaru sedang berjalan. Pengukuran peak memory, EXPLAIN aktual, dan uji export pada volume besar belum dilakukan.
