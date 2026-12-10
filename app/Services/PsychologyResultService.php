@@ -377,6 +377,7 @@ class PsychologyResultService
             $payload = $result['payload_json'] ? json_decode((string) $result['payload_json'], true) : [];
             $payload = is_array($payload) ? $payload : [];
             $totalNorm = is_array($payload['total_norm'] ?? null) ? $payload['total_norm'] : [];
+            $normalizationApplied = $this->isNormalizationApplied($payload);
             $isScoringComplete = (string) ($result['scoring_status'] ?? '') === 'COMPLETE'
                 && $result['final_score'] !== null;
             $reportScoringStatus = (string) ($result['scoring_status'] ?? '');
@@ -387,7 +388,7 @@ class PsychologyResultService
                 $this->csvSafe($result['nomor_peserta_snapshot']), $this->csvSafe($result['nama_snapshot']), $this->csvSafe($result['rombel_snapshot']),
                 $this->csvSafe($schedule['instrument_name']), $this->csvSafe($schedule['version_label']),
                 $isScoringComplete ? $result['final_score'] : '',
-                $isScoringComplete ? ($payload['total_normalized_score'] ?? '') : '',
+                $isScoringComplete && $normalizationApplied ? $this->normalizedScoreOrBlank($payload['total_normalized_score'] ?? null) : '',
                 $this->csvSafe($payload['normalization_status'] ?? 'NOT_CONFIGURED'),
                 $reportScoringStatus, $this->resultStatusLabel(
                     $reportScoringStatus, (bool) $result['is_final']
@@ -397,7 +398,8 @@ class PsychologyResultService
                 $isScoringComplete ? $this->csvSafe($totalNorm['interpretation'] ?? '') : '',
             ];
             foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? ($scores[(int) $dimension['id']]['raw_score'] ?? '') : '';
-            foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? ($scores[(int) $dimension['id']]['normalized_score'] ?? '') : '';
+            foreach ($dimensions as $dimension) $row[] = $isScoringComplete && $normalizationApplied
+                ? $this->normalizedScoreOrBlank($scores[(int) $dimension['id']]['normalized_score'] ?? null) : '';
             foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? $this->csvSafe($scores[(int) $dimension['id']]['category'] ?? '') : '';
             foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? $this->csvSafe($scores[(int) $dimension['id']]['interpretation'] ?? '') : '';
             fputcsv($stream, $row);
