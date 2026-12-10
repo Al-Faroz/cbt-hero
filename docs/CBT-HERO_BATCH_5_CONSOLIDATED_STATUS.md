@@ -49,8 +49,8 @@ Semua PR harus dipertahankan dalam urutan stack. Mergeability bukan bukti test P
 |---|---|
 | Requirement vs Master | Source/docs review; koreksi mismatch dokumentasi diterapkan |
 | Source implementation | Implemented pada PR stack, belum berarti operational |
-| PHP lint / JS syntax | JavaScript syntax PASS; PHP lint PASS pada PHP 8.3 dan berjalan pada PHP 8.2 di run pertama |
-| PHPUnit | 36 tests / 80 assertions berjalan pada PHP 8.2, tetapi runner warning `No code coverage driver available` menggagalkan gate. Workflow diperbaiki dengan `--no-coverage`; hasil ulang pending |
+| PHP lint / JS syntax | PASS: seluruh PHP pada `app/` + `tests/` lolos lint di PHP 8.2 dan 8.3; seluruh JS `assets/js` + `public/assets/js` lolos `node --check` Node 22 |
+| PHPUnit | PASS: 36 tests / 80 assertions pada PHP 8.2 dan PHP 8.3; dijalankan dengan `--no-coverage` |
 | MySQL schema/upgrade | Belum dijalankan pada DB target; SQL idempotency manual wajib |
 | Browser/UI/print/XLSX | Belum acceptance |
 | Concurrency/offline/load | Belum diuji |
@@ -58,7 +58,7 @@ Semua PR harus dipertahankan dalam urutan stack. Mergeability bukan bukti test P
 
 ## 6. Gap pekerjaan berikutnya
 
-1. Ambil hasil ulang workflow CI setelah perbaikan pemanggilan PHPUnit; perbaiki kegagalan test yang terdeteksi.
+1. Lanjutkan gap Phase 10 Authoring Psikologi: audit implementasi wizard terhadap spec, perbaiki gap nyata, lalu audit ulang. CI statis dasar sudah PASS.
 2. Jalankan fixture DB/integration untuk Answer Sync, Reset Akses vs RESUME, replacement/Susulan, official pointer, koreksi manual idempotent, dan finalisasi; perbaiki bug yang terbukti.
 3. Lakukan acceptance browser untuk authoring Word, renderer, runtime, hasil, XLSX, dan printable PDF; perbaiki temuan.
 4. Selesaikan Phase 10 Psikologi sampai acceptance source + runtime.
