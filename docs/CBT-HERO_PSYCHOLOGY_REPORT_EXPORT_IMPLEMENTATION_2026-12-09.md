@@ -277,3 +277,22 @@ Audit ini statis. Belum ada fixture database untuk pointer membership silang, pe
 
 ### Batas verifikasi
 - Perbaikan query export dan regression test sudah masuk source, tetapi PHP lint, PHPUnit, query DB dengan pointer hilang/salah, ekspor CSV/XLSX, dan alur koreksi → rescore → finalisasi belum dijalankan. Status tetap SOURCE FIX / VERIFICATION PENDING.
+
+
+## Audit 1 dari 2 — konsistensi laporan dan izin ekspor (10 Desember 2026)
+
+### Hasil pemeriksaan
+- Daftar hasil dan ringkasan agregat bersumber dari official pointer. Statistik hanya mengambil snapshot yang lolos pemeriksaan relasi pointer–Attempt–snapshot, membership, status FINISHED, Jadwal utama/Susulan, dan versi instrumen.
+- CSV menjadi jalur data dasar XLSX; XLSX membentuk sheet Ringkasan dan Dimensi dari baris CSV yang sama. Dengan demikian keduanya berbagi validasi pointer, membership, status Attempt, relasi Jadwal, versi, serta batas 50.000 peserta.
+- PDF Jadwal memakai ringkasan dari service daftar hasil. PDF ditolak bila ditemukan mismatch integritas. Baris identitas/skor individual hanya disertakan bila actor memiliki izin melihat respons; statistik agregat tetap tersedia untuk actor yang hanya berhak export.
+- PDF individual mengambil detail melalui validasi pointer resmi dan Attempt FINISHED, kemudian controller mensyaratkan izin export sekaligus izin melihat respons.
+- Controller CSV/XLSX juga mensyaratkan kedua izin tersebut. Cache-Control no-store/private dipasang pada endpoint laporan; PDF menambah Pragma no-cache dan X-Content-Type-Options.
+
+### Temuan dan perbaikan
+- UI sebelumnya menampilkan tombol CSV/XLSX hanya berdasarkan izin PSYCHOLOGY_EXPORT, sedangkan endpoint dengan benar mensyaratkan PSYCHOLOGY_EXPORT + PSYCHOLOGY_RESPONSES_VIEW. Actor export-only akan melihat tombol yang selalu berakhir 403.
+- Tombol CSV dan XLSX kini hanya dirender bila kedua izin tersedia. Tombol PDF Jadwal tetap dapat tampil dengan izin export karena PDF Jadwal mendukung mode agregat tanpa identitas individu.
+
+### Batas dan status
+- Audit ini source-level; belum menjalankan acceptance dengan role export-only, response-view-only, gabungan, maupun tanpa kedua izin.
+- Belum menjalankan perbandingan dataset runtime antara ringkasan, CSV, XLSX, dan PDF pada fixture yang sama. Source menunjukkan CSV/XLSX berbagi jalur, sedangkan PDF menggunakan ringkasan service yang sama; kesetaraan hasil tetap perlu dibuktikan dengan DB fixture.
+- Status: SOURCE AUDIT + UI PERMISSION FIX / VERIFICATION PENDING.
