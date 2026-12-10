@@ -434,3 +434,9 @@ Catatan: ini membatasi ukuran hasil yang dimuat ke memori, tetapi implementasi X
 - Audit menemukan `pendingScoring()` juga mengambil seluruh respons NEEDS_REVIEW/PENDING_MANUAL tanpa limit.
 - Query kini mengambil maksimal 10.001 baris untuk mendeteksi overflow dan menolak antrean di atas 10.000 respons dengan HTTP 413; tidak mengembalikan antrean terpotong yang berisiko memberi kesan semua koreksi sudah tampil.
 - Audit history sudah memiliki batas tetap 200 record; detail individual dibatasi pada item dalam satu Attempt.
+
+## Quality Gate final audit batas dataset (10 Desember 2026)
+- Commit: `4d3c6369f02d9b67d9efe0f27213a022222202ae`.
+- GitHub Actions run #251: PHP lint PASS pada PHP 8.2 dan 8.3; PHPUnit PASS 43 tests / 113 assertions pada kedua versi; JavaScript syntax PASS.
+- Run ini mencakup batas antrean koreksi manual 10.000 respons selain semua pengamanan dataset dan pointer yang dicatat di atas.
+- Pengujian DB, EXPLAIN/query plan, pengukuran memori aktual, Excel/LibreOffice, browser Print, dan concurrency tetap pending.
