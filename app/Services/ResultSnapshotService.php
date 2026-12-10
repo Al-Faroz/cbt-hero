@@ -31,7 +31,7 @@ class ResultSnapshotService
                 [$attemptId]
             )->getRowArray();
             if ($context === null || !$this->isPsychologyAttemptContextConsistent($context)) {
-                throw new \\RuntimeException('Psychology Attempt membership or root/susulan schedule relation is inconsistent.');
+                throw new \RuntimeException('Psychology Attempt membership or root/susulan schedule relation is inconsistent.');
             }
         }
         $versionRow = $db->table('result_snapshot')
