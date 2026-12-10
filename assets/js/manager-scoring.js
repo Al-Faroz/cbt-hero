@@ -17,6 +17,8 @@
         URAIAN: 'Uraian'
     };
 
+    let pendingManualOperation = null;
+
     const state = {
         kegiatan: [],
         jadwal: [],
@@ -425,9 +427,15 @@
         }
 
         const submit = event.submitter || $('manualScoreForm').querySelector('[type="submit"]');
+        const payload = {score, reason};
+        const signature = JSON.stringify({responseId, ...payload});
+        if (!pendingManualOperation || pendingManualOperation.signature !== signature) {
+            pendingManualOperation = {signature, key: operationKey('manual-score')};
+        }
         submit.disabled = true;
         try {
-            await api(scoringApi + '/responses/' + responseId + '/manual-score', 'POST', {score, reason});
+            await api(scoringApi + '/responses/' + responseId + '/manual-score', 'POST', payload, pendingManualOperation.key);
+            pendingManualOperation = null;
             bootstrap.Modal.getOrCreateInstance($('manualScoreModal')).hide();
             feedback('scoringFeedback', 'Nilai manual berhasil disimpan dan snapshot penilaian diperbarui.');
             if (state.selectedQuestion) await loadResponses(state.selectedQuestion.question_id);
