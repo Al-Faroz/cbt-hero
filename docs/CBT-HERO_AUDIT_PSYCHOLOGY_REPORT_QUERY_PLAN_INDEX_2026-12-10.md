@@ -61,3 +61,22 @@ Setelah indeks diterapkan pada DB lokal dan tersedia data uji yang representatif
 ## Kesimpulan
 
 Gap indeks Attempt untuk filter status telah diperbaiki pada schema baseline dan disediakan upgrade SQL. Kesesuaian rencana eksekusi aktual serta performa pada data representatif masih menunggu hasil EXPLAIN dari MariaDB lokal; belum diklaim PASS.
+
+
+## Audit lanjutan — batch query ringkasan dimensi dan memory XLSX
+
+### Perbaikan source
+- Query statistik dimensi pada halaman daftar sebelumnya mengirim seluruh ID snapshot COMPLETE (maksimum 10.000) ke satu `WHERE IN`.
+- Query kini dipecah menjadi batch maksimum 500 snapshot, konsisten dengan pola export CSV/XLSX.
+- Hasil setiap batch langsung digabung ke accumulator statistik per dimensi; array hasil query batch dilepas sebelum batch berikutnya.
+- Tetap memakai indeks unik `psych_dimension_result(result_snapshot_id, psych_dimension_id)`; tidak perlu indeks baru untuk perubahan ini.
+
+### Temuan memory export XLSX
+- Batas peserta 50.000 dan batas operasional 100.000 baris Dimensi sudah mencegah workbook tidak terbatas.
+- Namun implementasi saat ini masih menahan beberapa representasi sekaligus: hasil query peserta, map skor dimensi, CSV string penuh, stream CSV sementara, array seluruh baris Ringkasan/Dimensi, XML sheet penuh, dan byte XLSX akhir.
+- `php://temp` dapat berpindah ke disk setelah ambang memori PHP, tetapi hasil `stream_get_contents`, array PHP, XML hasil `implode`, dan byte workbook tetap memerlukan memori proses.
+- Karena itu batas 100.000 baris adalah batas operasional jumlah data, bukan jaminan penggunaan RAM aman pada setiap hosting.
+- Refactor streaming XLSX sejati (query per halaman, tulis worksheet XML bertahap ke file sementara, `ZipArchive::addFile`, hindari CSV perantara dan array seluruh sheet) ditetapkan sebagai gap implementasi berikutnya. Jangan menaikkan batas export sebelum refactor dan pengukuran peak memory.
+
+### Status
+Perubahan batch ringkasan dimensi sudah masuk source. Pengukuran peak memory, EXPLAIN aktual, dan uji export pada volume besar belum dilakukan.
