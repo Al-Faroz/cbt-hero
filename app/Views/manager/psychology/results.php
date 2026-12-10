@@ -24,8 +24,8 @@
                     <label class="cbt-form-label" for="psychResultSchedule">Jadwal Psikologis</label>
                     <select class="form-select" id="psychResultSchedule"><option value="">Pilih Jadwal Psikologis</option></select>
                 </div>
-                <?php if ($canExportPsychology): ?><button class="btn btn-outline-secondary" type="button" id="psychExportResults" disabled>Export CSV</button><?php endif; ?>
-                <?php if ($canExportPsychology): ?><button class="btn btn-outline-secondary" type="button" id="psychExportXlsx" disabled>Export Excel</button><?php endif; ?>
+                <?php if ($canExportPsychology && $canViewPsychologyResponses): ?><button class="btn btn-outline-secondary" type="button" id="psychExportResults" disabled>Export CSV</button><?php endif; ?>
+                <?php if ($canExportPsychology && $canViewPsychologyResponses): ?><button class="btn btn-outline-secondary" type="button" id="psychExportXlsx" disabled>Export Excel</button><?php endif; ?>
                 <?php if ($canExportPsychology): ?><button class="btn btn-outline-secondary" type="button" id="psychPrintResults" disabled>PDF Jadwal</button><?php endif; ?>
                 <?php if ($canFinalizePsychology): ?><button class="btn btn-cbt-primary" type="button" id="psychFinalizeResults" disabled>Finalisasi Hasil</button><?php endif; ?>
             </div>
