@@ -980,9 +980,10 @@
         } catch (error) { feedback(error.message, true); }
     });
 
-    $('psychItemType').addEventListener('change', updateItemTypeHelp);
-    updateItemTypeHelp();
-    $('psychItemType').addEventListener('change', updateItemTypeHelp);
+    $('psychItemType').addEventListener('change', () => {
+        updateItemTypeHelp();
+        syncScoreEditor();
+    });
     updateItemTypeHelp();
     syncOptionEditor();
     loadKegiatan().then(() => {
