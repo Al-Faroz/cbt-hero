@@ -480,19 +480,22 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $startedItems = $db->table('prepared_assignment_item')
                 ->where('prepared_assignment_id', $startedAssignmentId)
                 ->orderBy('sequence_no')->get()->getResultArray();
-            $payloadBySequence = [
-                1 => ['selected' => 'A'],
-                2 => ['text' => 'Jawaban tertulis Susulan CI'],
-                3 => ['most' => 'A', 'least' => 'B'],
-            ];
             $mutations = [];
             foreach ($startedItems as $startedItem) {
-                $sequence = (int) $startedItem['sequence_no'];
+                $meta = json_decode((string) $startedItem['metadata_json'], true);
+                $meta = is_array($meta) ? $meta : [];
+                $responseMode = (string) ($meta['response_mode'] ?? '');
+                $itemType = (string) ($meta['item_type'] ?? '');
+                $answerPayload = $itemType === 'MOST_LEAST'
+                    ? ['most' => 'A', 'least' => 'B']
+                    : ($responseMode === 'TEXT'
+                        ? ['text' => 'Jawaban tertulis Susulan CI']
+                        : ['selected' => 'A']);
                 $mutations[] = [
-                    'mutation_id' => 'ci-susulan-mut-' . $sequence . '-' . bin2hex(random_bytes(4)),
+                    'mutation_id' => 'ci-susulan-mut-' . (int) $startedItem['id'] . '-' . bin2hex(random_bytes(4)),
                     'item_id' => (int) $startedItem['id'],
                     'client_revision' => 1,
-                    'answer_payload' => $payloadBySequence[$sequence],
+                    'answer_payload' => $answerPayload,
                     'is_flagged' => false,
                     'answered_at_client' => date(DATE_ATOM),
                     'client_elapsed_ms' => 12000,
