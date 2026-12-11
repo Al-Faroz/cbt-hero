@@ -229,7 +229,7 @@ class SusulanService
                 'created_by' => (int) ($actor['user_id'] ?? 0),
             ]);
             $susulanId = (int) $db->insertID();
-            if ($db->transStatus() === false) throw new RuntimeException('Transaction failed after inserting Susulan schedule.');
+            if ($db->transStatus() === false) throw new RuntimeException('Transaction failed after inserting Susulan schedule: error=' . json_encode($db->error()) . '; id=' . $susulanId . '; query=' . (string) $db->getLastQuery());
 
             $selection = $db->table('jadwal_type_selection')
                 ->where('jadwal_id', $mainId)->get()->getResultArray();
