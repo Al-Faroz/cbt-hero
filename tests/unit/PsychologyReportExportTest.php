@@ -37,6 +37,31 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertFalse($fits->invoke($service, -1, 1));
     }
 
+    public function testExportRejectsMissingOrUnexpectedDimensionResultRows(): void
+    {
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'hasCompleteDimensionResultCoverage');
+        $dimensions = [['id' => 11], ['id' => 12]];
+        $complete = [
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 11],
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 12],
+            ['result_snapshot_id' => 102, 'psych_dimension_id' => 11],
+            ['result_snapshot_id' => 102, 'psych_dimension_id' => 12],
+        ];
+
+        $this->assertTrue($method->invoke($service, [101, 102], $dimensions, $complete));
+        $this->assertFalse($method->invoke($service, [101, 102], $dimensions, array_slice($complete, 0, 3)));
+        $this->assertFalse($method->invoke($service, [101], $dimensions, [
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 11],
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 99],
+        ]));
+        $this->assertFalse($method->invoke($service, [101], $dimensions, [
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 11],
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 11],
+        ]));
+        $this->assertTrue($method->invoke($service, [101], [], []));
+    }
+
     public function testExportKeysetCursorPreservesNullAndNonNullParticipantNumberOrder(): void
     {
         $service = new PsychologyResultService();
