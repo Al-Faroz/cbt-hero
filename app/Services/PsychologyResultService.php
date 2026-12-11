@@ -283,186 +283,188 @@ class PsychologyResultService
     public function exportCsv(int $jadwalId, array $actor): array
     {
         $db = Database::connect();
-        // CSV must read pointer, snapshot and dimension rows from one consistent view.
+        // Keep every page and dimension lookup on one consistent InnoDB read view.
         $db->query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
         $db->transBegin();
         $committed = false;
-        $stream = null;
+        $handle = null;
+        $path = null;
         try {
-        $schedule = $db->table('jadwal AS j')
-            ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, j.results_finalized_at, pi.nama AS instrument_name, v.version_label')
-            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
-            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
-            ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
-            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
-            ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
-        if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+            $schedule = $db->table('jadwal AS j')
+                ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, j.results_finalized_at, pi.nama AS instrument_name, v.version_label')
+                ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
+                ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
+                ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
+                ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
+                ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
+            if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
 
-        $missingOfficialPointerCount = $this->countMissingLatestOfficialPointers($jadwalId);
-        if ($missingOfficialPointerCount > 0) {
-            return $this->error(409, 'PSYCHOLOGY_MISSING_OFFICIAL_POINTER',
-                'Export dibatalkan: ada Attempt FINISHED terbaru yang belum memiliki official result pointer.');
-        }
+            if ($this->countMissingLatestOfficialPointers($jadwalId) > 0) {
+                return $this->error(409, 'PSYCHOLOGY_MISSING_OFFICIAL_POINTER',
+                    'Export dibatalkan: ada Attempt FINISHED terbaru yang belum memiliki official result pointer.');
+            }
 
-        $dimensions = $db->table('psych_version_dimension AS vd')
-            ->select('vd.psych_dimension_id AS id, vd.dimension_code_snapshot AS code, '
-                . 'vd.dimension_name_snapshot AS name')
-            ->where('vd.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
-            ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
-        $results = $db->table('official_result_pointer AS op')
-            ->select('op.result_snapshot_id, op.attempt_id, a.id AS matched_attempt_id, '
-                . 'a.root_jadwal_id AS attempt_root_jadwal_id, rs.id AS matched_snapshot_id, '
-                . 'rs.attempt_id AS snapshot_attempt_id, rs.result_type AS snapshot_result_type, '
-                . 'a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
-                . 'a.peserta_id AS attempt_participant_id, a.peserta_kegiatan_id AS attempt_membership_id, '
-                . 'op.peserta_kegiatan_id AS pointer_membership_id, pk.peserta_id AS membership_participant_id, '
-                . 'pk.kegiatan_id AS membership_kegiatan_id, a.status AS attempt_status, '
-                . 'attempt_j.id AS attempt_schedule_id, attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
-                . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
-                . 'rs.snapshot_version, (SELECT MAX(rs_latest.snapshot_version) FROM result_snapshot rs_latest '
-                . 'WHERE rs_latest.attempt_id = op.attempt_id) AS latest_snapshot_version, '
-                . '(SELECT MAX(a_latest.id) FROM attempt a_latest WHERE a_latest.root_jadwal_id = op.root_jadwal_id '
-                . 'AND a_latest.peserta_kegiatan_id = op.peserta_kegiatan_id AND a_latest.status = \'FINISHED\') AS latest_finished_attempt_id, '
-                . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.payload_json', false)
-            // Keep broken pointers visible so integrity checks fail closed instead
-            // of silently exporting a partial participant list.
-            ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id', 'left')
-            ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
-            ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id', 'left')
-            ->join('result_snapshot AS rs', "rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id AND rs.result_type = 'PSYCHOLOGY'", 'left')
-            ->where('op.root_jadwal_id', $jadwalId)
-            ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
-            ->limit(self::MAX_EXPORT_ROWS + 1)->get()->getResultArray();
+            $participantCount = (int) $db->table('official_result_pointer')
+                ->where('root_jadwal_id', $jadwalId)->countAllResults();
+            if ($participantCount > self::MAX_EXPORT_ROWS) {
+                return $this->error(413, 'EXPORT_TOO_LARGE',
+                    'Export melebihi batas 50.000 peserta. Gunakan filter Jadwal atau hubungi administrator.');
+            }
 
-        if (count($results) > self::MAX_EXPORT_ROWS) {
-            return $this->error(413, 'EXPORT_TOO_LARGE',
-                'Export melebihi batas 50.000 peserta. Gunakan filter Jadwal atau hubungi administrator.');
-        }
+            $dimensions = $db->table('psych_version_dimension AS vd')
+                ->select('vd.psych_dimension_id AS id, vd.dimension_code_snapshot AS code, vd.dimension_name_snapshot AS name')
+                ->where('vd.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
+                ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
 
-        $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
-        foreach ($results as $result) {
-            $pointerRelationConsistent = $this->isPointerRelationConsistent($result, $jadwalId);
-            if (!$pointerRelationConsistent) {
-                return $this->error(409, 'PSYCHOLOGY_POINTER_RELATION_MISMATCH',
-                    'Export dibatalkan: pointer tidak cocok dengan Attempt dan snapshot Psikologi yang dirujuk.');
-            }
-            $membershipConsistent = $this->isPointerMembershipConsistent($result, (int) $schedule['kegiatan_id']);
-            if (!$membershipConsistent) {
-                return $this->error(409, 'PSYCHOLOGY_MEMBERSHIP_MISMATCH',
-                    'Export dibatalkan: official result pointer tidak cocok dengan membership dan identitas peserta pada Jadwal ini.');
-            }
-            if ((string) $result['attempt_status'] !== 'FINISHED') {
-                return $this->error(409, 'PSYCHOLOGY_ATTEMPT_STATUS_MISMATCH',
-                    'Export dibatalkan: official result pointer menunjuk Attempt yang bukan FINISHED (kemungkinan sudah digantikan).');
-            }
-            if ((int) $result['attempt_schedule_id'] !== $jadwalId
-                && (int) ($result['attempt_parent_jadwal_id'] ?? 0) !== $jadwalId) {
-                return $this->error(409, 'PSYCHOLOGY_SCHEDULE_LINK_MISMATCH',
-                    'Export dibatalkan: ditemukan Attempt yang Jadwalnya bukan Jadwal utama atau Susulan resminya.');
-            }
-            if ((int) $result['attempt_version_id'] !== $expectedVersionId) {
-                return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
-                    'Export dibatalkan: ditemukan Attempt Susulan dengan versi instrumen berbeda dari Jadwal utama.');
-            }
-            if (!$this->isPointerAttemptLatest($result)) {
-                return $this->error(409, 'PSYCHOLOGY_STALE_ATTEMPT_POINTER',
-                    'Export dibatalkan: official pointer tidak menunjuk Attempt FINISHED terbaru peserta.');
-            }
-            if (!$this->isPointerSnapshotLatest($result)) {
-                return $this->error(409, 'PSYCHOLOGY_STALE_SNAPSHOT_POINTER',
-                    'Export dibatalkan: official pointer tidak menunjuk snapshot versi terbaru Attempt.');
-            }
-            if (!$this->isFinalizationStateConsistent($result, $schedule['results_finalized_at'] ?? null)) {
-                return $this->error(409, 'PSYCHOLOGY_FINALIZATION_MISMATCH',
-                    'Export dibatalkan: status FINAL/provisional snapshot tidak konsisten dengan waktu finalisasi Jadwal utama.');
-            }
-        }
+            $tmp = tempnam(sys_get_temp_dir(), 'cbt_psych_csv_');
+            if ($tmp === false) throw new RuntimeException('File sementara CSV tidak dapat dibuat.');
+            $path = $tmp;
+            $handle = fopen($path, 'wb');
+            if ($handle === false) throw new RuntimeException('File sementara CSV tidak dapat dibuka.');
+            if (fwrite($handle, "\xEF\xBB\xBF") === false) throw new RuntimeException('BOM CSV gagal ditulis.');
 
-        $snapshotIds = array_values(array_unique(array_map(
-            static fn(array $result): int => (int) $result['result_snapshot_id'], $results
-        )));
-        $dimensionScoreMap = [];
-        // Keep the IN-list bounded for MariaDB/MySQL parameter and packet limits.
-        foreach (array_chunk($snapshotIds, 500) as $snapshotIdChunk) {
-            $dimensionRows = $db->table('psych_dimension_result')
-                ->whereIn('result_snapshot_id', $snapshotIdChunk)->get()->getResultArray();
-            foreach ($dimensionRows as $dimensionRow) {
-                $dimensionScoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']] = [
-                    'raw_score' => $dimensionRow['raw_score'],
-                    'normalized_score' => $dimensionRow['normalized_score'],
-                    'category' => $dimensionRow['category'],
-                    'interpretation' => $dimensionRow['interpretation'],
-                ];
-            }
-        }
+            $header = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah', 'Skor Normalisasi Total', 'Status Normalisasi', 'Status Scoring', 'Final',
+                'Kunci Populasi', 'Kategori Norma Total', 'Interpretasi Norma Total'];
+            foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Skor Mentah)');
+            foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Skor Normalisasi)');
+            foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Kategori)');
+            foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Interpretasi)');
+            if (fputcsv($handle, $header) === false) throw new RuntimeException('Header CSV gagal ditulis.');
 
-        $stream = fopen('php://temp', 'r+');
-        if ($stream === false) throw new RuntimeException('Tidak dapat membuat stream sementara untuk CSV.');
-        $header = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah', 'Skor Normalisasi Total', 'Status Normalisasi', 'Status Scoring', 'Final',
-            'Kunci Populasi', 'Kategori Norma Total', 'Interpretasi Norma Total'];
-        foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Skor Mentah)');
-        foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Skor Normalisasi)');
-        foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Kategori)');
-        foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Interpretasi)');
-        fputcsv($stream, $header);
-        foreach ($results as $result) {
-            $scores = $dimensionScoreMap[(int) $result['result_snapshot_id']] ?? [];
-            $payload = $result['payload_json'] ? json_decode((string) $result['payload_json'], true) : [];
-            $payload = is_array($payload) ? $payload : [];
-            $totalNorm = is_array($payload['total_norm'] ?? null) ? $payload['total_norm'] : [];
-            $normalizationApplied = $this->isNormalizationApplied($payload);
-            $isScoringComplete = (string) ($result['scoring_status'] ?? '') === 'COMPLETE'
-                && $result['final_score'] !== null;
-            $reportScoringStatus = (string) ($result['scoring_status'] ?? '');
-            if ($reportScoringStatus === 'COMPLETE' && !$isScoringComplete) {
-                $reportScoringStatus = 'SCORE_MISSING';
-            }
-            $row = [
-                $this->csvSafe($result['nomor_peserta_snapshot']), $this->csvSafe($result['nama_snapshot']), $this->csvSafe($result['rombel_snapshot']),
-                $this->csvSafe($schedule['instrument_name']), $this->csvSafe($schedule['version_label']),
-                $isScoringComplete ? $result['final_score'] : '',
-                $isScoringComplete && $normalizationApplied ? $this->normalizedScoreOrBlank($payload['total_normalized_score'] ?? null) : '',
-                $this->csvSafe($payload['normalization_status'] ?? 'NOT_CONFIGURED'),
-                $reportScoringStatus, $this->resultStatusLabel(
-                    $reportScoringStatus, (bool) $result['is_final']
-                ),
-                $this->csvSafe($payload['population_key_snapshot'] ?? ''),
-                $isScoringComplete ? $this->csvSafe($totalNorm['category'] ?? '') : '',
-                $isScoringComplete ? $this->csvSafe($totalNorm['interpretation'] ?? '') : '',
-            ];
-            foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? ($scores[(int) $dimension['id']]['raw_score'] ?? '') : '';
-            foreach ($dimensions as $dimension) $row[] = $isScoringComplete && $normalizationApplied
-                ? $this->normalizedScoreOrBlank($scores[(int) $dimension['id']]['normalized_score'] ?? null) : '';
-            foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? $this->csvSafe($scores[(int) $dimension['id']]['category'] ?? '') : '';
-            foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? $this->csvSafe($scores[(int) $dimension['id']]['interpretation'] ?? '') : '';
-            fputcsv($stream, $row);
-        }
-        rewind($stream);
-        $csv = "\xEF\xBB\xBF" . stream_get_contents($stream);
-        fclose($stream);
+            $pageSize = 200;
+            for ($offset = 0; $offset < $participantCount; $offset += $pageSize) {
+                $results = $db->table('official_result_pointer AS op')
+                    ->select('op.id AS pointer_id, op.result_snapshot_id, op.attempt_id, a.id AS matched_attempt_id, '
+                        . 'a.root_jadwal_id AS attempt_root_jadwal_id, rs.id AS matched_snapshot_id, '
+                        . 'rs.attempt_id AS snapshot_attempt_id, rs.result_type AS snapshot_result_type, '
+                        . 'a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
+                        . 'a.peserta_id AS attempt_participant_id, a.peserta_kegiatan_id AS attempt_membership_id, '
+                        . 'op.peserta_kegiatan_id AS pointer_membership_id, pk.peserta_id AS membership_participant_id, '
+                        . 'pk.kegiatan_id AS membership_kegiatan_id, a.status AS attempt_status, '
+                        . 'attempt_j.id AS attempt_schedule_id, attempt_j.parent_jadwal_id AS attempt_parent_jadwal_id, '
+                        . 'attempt_j.psych_instrument_version_id AS attempt_version_id, '
+                        . 'rs.snapshot_version, (SELECT MAX(rs_latest.snapshot_version) FROM result_snapshot rs_latest '
+                        . 'WHERE rs_latest.attempt_id = op.attempt_id) AS latest_snapshot_version, '
+                        . '(SELECT MAX(a_latest.id) FROM attempt a_latest WHERE a_latest.root_jadwal_id = op.root_jadwal_id '
+                        . 'AND a_latest.peserta_kegiatan_id = op.peserta_kegiatan_id AND a_latest.status = \'FINISHED\') AS latest_finished_attempt_id, '
+                        . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.payload_json', false)
+                    ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id', 'left')
+                    ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
+                    ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id', 'left')
+                    ->join('result_snapshot AS rs', "rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id AND rs.result_type = 'PSYCHOLOGY'", 'left')
+                    ->where('op.root_jadwal_id', $jadwalId)
+                    ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
+                    ->orderBy('op.id', 'ASC')->limit($pageSize, $offset)->get()->getResultArray();
 
-        if (empty($actor['_suppress_export_audit'])) {
-            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
-                'EXPORT_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT', 'Export CSV hasil psikologi Jadwal #' . $jadwalId,
-                (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
-                'jadwal', $jadwalId, null, ['result_count' => count($results)]);
-        }
-        if (!$db->transCommit()) {
-            throw new RuntimeException('Transaksi snapshot export CSV gagal di-commit.');
-        }
-        $committed = true;
-        return ['ok' => true, 'status' => 200, 'data' => [
-            'csv' => $csv, 'result_count' => count($results), 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.csv',
-        ]];
+                $snapshotIds = [];
+                foreach ($results as $result) {
+                    if (!$this->isPointerRelationConsistent($result, $jadwalId)) {
+                        return $this->error(409, 'PSYCHOLOGY_POINTER_RELATION_MISMATCH',
+                            'Export dibatalkan: pointer tidak cocok dengan Attempt dan snapshot Psikologi yang dirujuk.');
+                    }
+                    if (!$this->isPointerMembershipConsistent($result, (int) $schedule['kegiatan_id'])) {
+                        return $this->error(409, 'PSYCHOLOGY_MEMBERSHIP_MISMATCH',
+                            'Export dibatalkan: official result pointer tidak cocok dengan membership dan identitas peserta pada Jadwal ini.');
+                    }
+                    if ((string) $result['attempt_status'] !== 'FINISHED') {
+                        return $this->error(409, 'PSYCHOLOGY_ATTEMPT_STATUS_MISMATCH',
+                            'Export dibatalkan: official result pointer menunjuk Attempt yang bukan FINISHED (kemungkinan sudah digantikan).');
+                    }
+                    if ((int) $result['attempt_schedule_id'] !== $jadwalId
+                        && (int) ($result['attempt_parent_jadwal_id'] ?? 0) !== $jadwalId) {
+                        return $this->error(409, 'PSYCHOLOGY_SCHEDULE_LINK_MISMATCH',
+                            'Export dibatalkan: ditemukan Attempt yang Jadwalnya bukan Jadwal utama atau Susulan resminya.');
+                    }
+                    if ((int) $result['attempt_version_id'] !== (int) $schedule['psych_instrument_version_id']) {
+                        return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
+                            'Export dibatalkan: ditemukan Attempt Susulan dengan versi instrumen berbeda dari Jadwal utama.');
+                    }
+                    if (!$this->isPointerAttemptLatest($result)) {
+                        return $this->error(409, 'PSYCHOLOGY_STALE_ATTEMPT_POINTER',
+                            'Export dibatalkan: official pointer tidak menunjuk Attempt FINISHED terbaru peserta.');
+                    }
+                    if (!$this->isPointerSnapshotLatest($result)) {
+                        return $this->error(409, 'PSYCHOLOGY_STALE_SNAPSHOT_POINTER',
+                            'Export dibatalkan: official pointer tidak menunjuk snapshot versi terbaru Attempt.');
+                    }
+                    if (!$this->isFinalizationStateConsistent($result, $schedule['results_finalized_at'] ?? null)) {
+                        return $this->error(409, 'PSYCHOLOGY_FINALIZATION_MISMATCH',
+                            'Export dibatalkan: status FINAL/provisional snapshot tidak konsisten dengan waktu finalisasi Jadwal utama.');
+                    }
+                    $snapshotIds[] = (int) $result['result_snapshot_id'];
+                }
+
+                $dimensionScoreMap = [];
+                foreach (array_chunk(array_values(array_unique($snapshotIds)), 500) as $snapshotIdChunk) {
+                    $dimensionRows = $db->table('psych_dimension_result')
+                        ->whereIn('result_snapshot_id', $snapshotIdChunk)->get()->getResultArray();
+                    foreach ($dimensionRows as $dimensionRow) {
+                        $dimensionScoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']] = [
+                            'raw_score' => $dimensionRow['raw_score'],
+                            'normalized_score' => $dimensionRow['normalized_score'],
+                            'category' => $dimensionRow['category'],
+                            'interpretation' => $dimensionRow['interpretation'],
+                        ];
+                    }
+                    unset($dimensionRows);
+                }
+
+                foreach ($results as $result) {
+                    $scores = $dimensionScoreMap[(int) $result['result_snapshot_id']] ?? [];
+                    $payload = $result['payload_json'] ? json_decode((string) $result['payload_json'], true) : [];
+                    $payload = is_array($payload) ? $payload : [];
+                    $totalNorm = is_array($payload['total_norm'] ?? null) ? $payload['total_norm'] : [];
+                    $normalizationApplied = $this->isNormalizationApplied($payload);
+                    $isScoringComplete = (string) ($result['scoring_status'] ?? '') === 'COMPLETE'
+                        && $result['final_score'] !== null;
+                    $reportScoringStatus = (string) ($result['scoring_status'] ?? '');
+                    if ($reportScoringStatus === 'COMPLETE' && !$isScoringComplete) $reportScoringStatus = 'SCORE_MISSING';
+                    $row = [
+                        $this->csvSafe($result['nomor_peserta_snapshot']), $this->csvSafe($result['nama_snapshot']),
+                        $this->csvSafe($result['rombel_snapshot']), $this->csvSafe($schedule['instrument_name']),
+                        $this->csvSafe($schedule['version_label']), $isScoringComplete ? $result['final_score'] : '',
+                        $isScoringComplete && $normalizationApplied ? $this->normalizedScoreOrBlank($payload['total_normalized_score'] ?? null) : '',
+                        $this->csvSafe($payload['normalization_status'] ?? 'NOT_CONFIGURED'),
+                        $reportScoringStatus, $this->resultStatusLabel($reportScoringStatus, (bool) $result['is_final']),
+                        $this->csvSafe($payload['population_key_snapshot'] ?? ''),
+                        $isScoringComplete ? $this->csvSafe($totalNorm['category'] ?? '') : '',
+                        $isScoringComplete ? $this->csvSafe($totalNorm['interpretation'] ?? '') : '',
+                    ];
+                    foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? ($scores[(int) $dimension['id']]['raw_score'] ?? '') : '';
+                    foreach ($dimensions as $dimension) $row[] = $isScoringComplete && $normalizationApplied
+                        ? $this->normalizedScoreOrBlank($scores[(int) $dimension['id']]['normalized_score'] ?? null) : '';
+                    foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? $this->csvSafe($scores[(int) $dimension['id']]['category'] ?? '') : '';
+                    foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? $this->csvSafe($scores[(int) $dimension['id']]['interpretation'] ?? '') : '';
+                    if (fputcsv($handle, $row) === false) throw new RuntimeException('Baris CSV gagal ditulis.');
+                }
+                unset($results, $snapshotIds, $dimensionScoreMap);
+            }
+
+            if (!fflush($handle)) throw new RuntimeException('File CSV gagal diselesaikan.');
+            fclose($handle);
+            $handle = null;
+
+            if (empty($actor['_suppress_export_audit'])) {
+                (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+                    'EXPORT_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT', 'Export CSV hasil psikologi Jadwal #' . $jadwalId,
+                    (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+                    'jadwal', $jadwalId, null, ['result_count' => $participantCount]);
+            }
+            if (!$db->transCommit()) throw new RuntimeException('Transaksi snapshot export CSV gagal di-commit.');
+            $committed = true;
+            return ['ok' => true, 'status' => 200, 'data' => [
+                'csv_path' => $path, 'result_count' => $participantCount,
+                'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.csv',
+            ]];
         } catch (\Throwable $e) {
             log_message('error', 'Export CSV Psikologi gagal: {message}', ['message' => $e->getMessage()]);
             return $this->error(500, 'EXPORT_FAILED', 'File CSV Psikologi belum dapat dibuat.');
         } finally {
-            if (is_resource($stream)) fclose($stream);
+            if (is_resource($handle)) fclose($handle);
             if (!$committed) $db->transRollback();
+            if (!$committed && $path !== null && is_file($path)) @unlink($path);
         }
     }
-
 
     public function exportXlsx(int $jadwalId, array $actor): array
     {
