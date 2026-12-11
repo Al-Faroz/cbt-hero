@@ -353,7 +353,7 @@ class PsychologyResultService
                         . 'WHERE rs_latest.attempt_id = op.attempt_id) AS latest_snapshot_version, '
                         . '(SELECT MAX(a_latest.id) FROM attempt a_latest WHERE a_latest.root_jadwal_id = op.root_jadwal_id '
                         . 'AND a_latest.peserta_kegiatan_id = op.peserta_kegiatan_id AND a_latest.status = \'FINISHED\') AS latest_finished_attempt_id, '
-                        . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.payload_json', false)
+                        . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, '$.normalization_status')) ELSE NULL END AS normalization_status, CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, '$.normalization_formula')) ELSE NULL END AS normalization_formula, CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, '$.total_normalized_score')) ELSE NULL END AS total_normalized_score, CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, '$.population_key_snapshot')) ELSE NULL END AS population_key_snapshot, CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, '$.total_norm.category')) ELSE NULL END AS total_norm_category, CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, '$.total_norm.interpretation')) ELSE NULL END AS total_norm_interpretation', false)
                     ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id', 'left')
                     ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
                     ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id', 'left')
@@ -420,9 +420,8 @@ class PsychologyResultService
 
                 foreach ($results as $result) {
                     $scores = $dimensionScoreMap[(int) $result['result_snapshot_id']] ?? [];
-                    $payload = $result['payload_json'] ? json_decode((string) $result['payload_json'], true) : [];
-                    $payload = is_array($payload) ? $payload : [];
-                    $totalNorm = is_array($payload['total_norm'] ?? null) ? $payload['total_norm'] : [];
+                    $payload = $this->snapshotExportPayload($result);
+                    $totalNorm = $payload['total_norm'];
                     $normalizationApplied = $this->isNormalizationApplied($payload);
                     $isScoringComplete = (string) ($result['scoring_status'] ?? '') === 'COMPLETE'
                         && $result['final_score'] !== null;
@@ -555,7 +554,7 @@ class PsychologyResultService
                         . 'WHERE rs_latest.attempt_id = op.attempt_id) AS latest_snapshot_version, '
                         . '(SELECT MAX(a_latest.id) FROM attempt a_latest WHERE a_latest.root_jadwal_id = op.root_jadwal_id '
                         . 'AND a_latest.peserta_kegiatan_id = op.peserta_kegiatan_id AND a_latest.status = \'FINISHED\') AS latest_finished_attempt_id, '
-                        . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.payload_json', false)
+                        . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, '$.normalization_status')) ELSE NULL END AS normalization_status, CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, '$.normalization_formula')) ELSE NULL END AS normalization_formula, CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, '$.total_normalized_score')) ELSE NULL END AS total_normalized_score, CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, '$.population_key_snapshot')) ELSE NULL END AS population_key_snapshot, CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, '$.total_norm.category')) ELSE NULL END AS total_norm_category, CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, '$.total_norm.interpretation')) ELSE NULL END AS total_norm_interpretation', false)
                     ->join('attempt AS a', 'a.id = op.attempt_id AND a.root_jadwal_id = op.root_jadwal_id', 'left')
                     ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
                     ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id', 'left')
@@ -609,9 +608,8 @@ class PsychologyResultService
                 }
 
                 foreach ($results as $result) {
-                    $payload = $result['payload_json'] ? json_decode((string) $result['payload_json'], true) : [];
-                    $payload = is_array($payload) ? $payload : [];
-                    $totalNorm = is_array($payload['total_norm'] ?? null) ? $payload['total_norm'] : [];
+                    $payload = $this->snapshotExportPayload($result);
+                    $totalNorm = $payload['total_norm'];
                     $normalizationApplied = $this->isNormalizationApplied($payload);
                     $complete = (string) ($result['scoring_status'] ?? '') === 'COMPLETE' && $result['final_score'] !== null;
                     $status = (string) ($result['scoring_status'] ?? '');
@@ -1191,6 +1189,20 @@ class PsychologyResultService
             'limit' => 200,
             'items' => $rows,
         ]];
+    }
+
+    private function snapshotExportPayload(array $row): array
+    {
+        return [
+            'normalization_status' => $row['normalization_status'] ?? null,
+            'normalization_formula' => $row['normalization_formula'] ?? null,
+            'total_normalized_score' => $row['total_normalized_score'] ?? null,
+            'population_key_snapshot' => $row['population_key_snapshot'] ?? null,
+            'total_norm' => [
+                'category' => $row['total_norm_category'] ?? null,
+                'interpretation' => $row['total_norm_interpretation'] ?? null,
+            ],
+        ];
     }
 
     private function isNormalizationApplied(array $payload): bool
