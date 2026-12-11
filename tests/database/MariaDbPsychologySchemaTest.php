@@ -63,4 +63,4 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
         $db->query('DROP TEMPORARY TABLE cbt_hero_transaction_probe');
         $this->assertSame(0, $count);
     }
-}}
+}
