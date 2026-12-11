@@ -1529,7 +1529,8 @@ class PsychologyInstrumentService
                     $errors[] = 'Norma #' . $id . ' tidak memiliki batas skor teoretis yang dapat diverifikasi.';
                 } else {
                     $scoreMaximum = (float) $theoreticalScoreMaxima[$scoreScope];
-                    if ($min < -0.0001 || $max < -0.0001
+                    if (($minValue !== null && (float) $minValue < -0.0001)
+                        || ($maxValue !== null && (float) $maxValue < -0.0001)
                         || ($minValue !== null && $min > $scoreMaximum + 0.0001)
                         || ($maxValue !== null && $max > $scoreMaximum + 0.0001)) {
                         $errors[] = 'Rentang norma #' . $id . ' berada di luar batas skor teoretis 0–'
