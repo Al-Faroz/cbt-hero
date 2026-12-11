@@ -539,7 +539,8 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 'data' => $syncEnvelope['data'] ?? [],
             ];
             $this->assertTrue((bool) ($syncResult['ok'] ?? false),
-                'Susulan Answer Sync must succeed: ' . json_encode($syncResult));
+                'Susulan Answer Sync must succeed (HTTP ' . $syncHttp->response()->getStatusCode()
+                . '): ' . json_encode($syncEnvelope, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
             $this->assertCount(3, $syncResult['data']['acks']);
             foreach ($syncResult['data']['acks'] as $ack) {
                 $this->assertTrue((bool) $ack['accepted'], 'Every Susulan answer mutation must be accepted: ' . json_encode($ack));
