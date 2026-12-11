@@ -188,3 +188,22 @@ Pemeriksaan ini menutup celah antara filter dan transaksi pada jalur mutasi yang
 
 ### Infrastruktur CI
 Job browser dipatok ke `ubuntu-24.04` karena runner `ubuntu-latest` yang tersedia pada percobaan awal memakai Ubuntu 26.04 yang belum didukung Playwright 1.56.1.
+
+## Race pembukaan dua tab serentak — Chromium (11 Desember 2026)
+
+### Pengujian
+- Browser E2E sekarang membuka dua halaman Chromium pada origin dan Attempt yang sama secara bersamaan.
+- Kedua halaman disiapkan lebih dahulu, lalu script `exam-tab-lock.js` diinjeksi pada kedua tab dalam satu giliran eksekusi untuk memperbesar overlap inisialisasi.
+- Skenario diulang 8 kali menggunakan Attempt ID berbeda.
+- Invariant yang diuji: maksimal satu tab boleh tetap aktif. Dua tab terkunci bersamaan tetap dianggap fail-closed dan tidak melanggar invariant keselamatan; test tidak mengklaim tepat satu tab selalu menang.
+
+### Hasil CI
+- Commit: `bdffaef0752845c7338198b8c7c53ece20c4803d`.
+- Browser E2E Chromium: PASS untuk pemulihan offline, submit guard, FINALIZE mock, konflik tab berurutan, dan 8 putaran pembukaan tab serentak.
+- Quality Gate run `48805668064`: **5/5 job PASS** (PHP 8.2, PHP 8.3, JavaScript + Chromium E2E, MariaDB 10.4 Psychology integration, MariaDB 10.4 Phase 9 migration).
+
+### Batas verifikasi
+- Test memverifikasi invariant tidak ada dua tab aktif bersamaan, bukan fairness atau jaminan satu tab pasti memperoleh lease.
+- Test berjalan pada Chromium headless CI dan tidak membuktikan perilaku semua browser/perangkat.
+- Race BroadcastChannel dan storage event diuji lewat startup browser nyata, tetapi belum dilakukan stress test multi-proses/perangkat.
+- Answer Sync dan FINALIZE tetap menggunakan endpoint mock pada browser E2E; integrasi alur browser sampai CI4 controller/service dan MariaDB belum dijalankan.
