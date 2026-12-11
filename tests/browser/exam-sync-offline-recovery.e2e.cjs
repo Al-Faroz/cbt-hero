@@ -39,6 +39,22 @@ async function boot(page) {
     await page.evaluate(() => window.CbtExamDb.open());
 }
 
+async function bootTab(page, id) {
+    const tabHtml = `<!doctype html><html><body><div id="examWorkspace" data-attempt-id="${id}"></div></body></html>`;
+    await page.route('https://cbt-hero.test/tab-' + id, route => route.fulfill({
+        status: 200, contentType: 'text/html', body: tabHtml
+    }));
+    await page.goto('https://cbt-hero.test/tab-' + id);
+    await page.evaluate(attemptId => {
+        window.CbtExamRuntime = {
+            attemptId,
+            tabBlocked: false,
+            hardLock() { this.tabBlocked = true; }
+        };
+    }, id);
+    await page.addScriptTag({path: 'assets/js/exam-tab-lock.js'});
+}
+
 async function waitForState(page, predicate) {
     await page.waitForFunction(async ({id, predicateName}) => {
         const state = await window.CbtExamDb.runtime_state.get(id);
@@ -151,7 +167,19 @@ async function waitForState(page, predicate) {
         const finalDrain = await page.evaluate(() => window.CbtExamSync.drain(500, false));
         assert.equal(finalDrain, true, 'accepted re-answer must resolve prior rejection and permit normal drain');
 
-        process.stdout.write('PASS: real Chromium + IndexedDB offline/reload/reject/re-answer/ACK flow\\n');
+        const tabOne = await context.newPage();
+        const tabTwo = await context.newPage();
+        await bootTab(tabOne, attemptId + 1);
+        await bootTab(tabTwo, attemptId + 1);
+        const tabStates = await Promise.all([
+            tabOne.evaluate(() => window.CbtExamRuntime.tabBlocked),
+            tabTwo.evaluate(() => window.CbtExamRuntime.tabBlocked)
+        ]);
+        assert.deepEqual(tabStates, [false, true], 'a second real browser tab must be hard-locked');
+        await tabOne.close();
+        await tabTwo.close();
+
+        process.stdout.write('PASS: Chromium IndexedDB offline recovery + real two-tab lock\\n');
     } finally {
         await context.close();
         await browser.close();
