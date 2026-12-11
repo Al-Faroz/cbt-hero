@@ -96,3 +96,39 @@ EXPLAIN bersifat read-only. Ganti nilai contoh ID dengan Jadwal dan membership y
 5. Tidak ada indeks yang dihapus/ditambahkan pada database. Penerapan DDL tetap memerlukan backup dan verifikasi di lingkungan target.
 
 Audit ini tidak menyatakan database production siap beban besar hanya berdasarkan struktur dump atau CI.
+
+
+## Observasi EXPLAIN dari database lokal — 12 Desember 2026
+
+Pengujian read-only dilakukan pengguna melalui phpMyAdmin pada MariaDB lokal. Hasil berikut adalah observasi planner pada kondisi data saat pemeriksaan, **bukan benchmark performa atau bukti kapasitas produksi**.
+
+### Distribusi data yang diperiksa
+
+- `prepared_assignment`: 31 baris; seluruhnya `READY`, untuk `generated_for_jadwal_id = 2`.
+- `jadwal`: 2 baris; keduanya `access_state = 'BUKA'`, keduanya `parent_jadwal_id IS NULL`.
+- `attempt`: 0 baris.
+- `jadwal_peserta_target`: 0 baris.
+- `attempt_response`: 0 baris.
+- `official_result_pointer`: 0 baris.
+- `result_snapshot`: 0 baris.
+
+### Hasil EXPLAIN yang dapat diamati
+
+| Query pattern | Hasil planner | Penilaian |
+|---|---|---|
+| Preparation: jadwal + membership + status READY, ORDER BY assignment_seq DESC LIMIT 1 | `ref`, key `uq_assignment_seq`, key parts jadwal + membership, estimasi 1 row | Indeks yang ada dipilih; tidak ada alasan menambah indeks dari sampel ini |
+| Preparation: jadwal + membership, ORDER BY assignment_seq DESC | `ref`, key `uq_assignment_seq`, estimasi 1 row | Indeks yang ada dipilih |
+| Jadwal berdasarkan kegiatan, ORDER BY mulai_at DESC | `ref`, key `idx_jadwal_kegiatan_time`, `using_index: true`, estimasi 1 row | Indeks yang ada dipilih |
+| Jadwal berdasarkan access_state, ORDER BY mulai_at dan batas_mulai_at | `ref`, key `idx_jadwal_access`, `using_index: true`, estimasi 2 rows | Indeks yang ada dipilih |
+| Jadwal berdasarkan parent, ORDER BY mulai_at | `ref`, key `idx_jadwal_parent`, terdapat `filesort`, estimasi 1 row | Pencarian memakai indeks; pengurutan tidak tercakup indeks |
+| Attempt berdasarkan jadwal + membership, ORDER BY id DESC LIMIT 1 | `index`, key `PRIMARY`, kondisi jadwal dan membership menjadi filter tambahan | Tabel kosong; belum membuktikan apakah kandidat indeks gabungan memberi manfaat |
+| Official result pointer berdasarkan root + membership | `Impossible WHERE` | Tabel pointer kosong; tidak dapat menilai jalur lookup dengan data aktual |
+
+### Batas kesimpulan
+
+1. Preparation dan dua pola Jadwal telah menunjukkan pemilihan indeks yang sesuai pada data lokal yang tersedia.
+2. Query parent Jadwal memakai `idx_jadwal_parent`, tetapi masih melakukan `filesort`. Kandidat gabungan `(parent_jadwal_id, mulai_at)` **belum disetujui**; dua baris jadwal tanpa child tidak cukup untuk membenarkan DDL.
+3. Query Attempt tidak dapat digunakan untuk menilai performa karena tabel `attempt` kosong. Kandidat `idx_attempt_schedule_membership` tetap menunggu bukti dari data representatif atau benchmark fixture terisolasi.
+4. Query official pointer dan Result Snapshot tidak dapat dinilai secara runtime karena kedua tabel kosong.
+5. Belum ada DDL, DML, pembuatan data contoh, atau perubahan pada database lokal.
+6. Tidak diperlukan lagi pengulangan EXPLAIN terhadap tabel kosong. Tahap runtime yang belum dapat dinilai ditandai **DEFERRED / menunggu data representatif**, bukan dibebankan sebagai rangkaian pemeriksaan manual berulang kepada operator.
