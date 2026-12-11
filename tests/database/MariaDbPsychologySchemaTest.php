@@ -671,7 +671,13 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ->get()->getRowArray()['attempt_id']);
             $supersededSnapshotCount = (int) $db->table('result_snapshot')
                 ->where('attempt_id', $firstChildAttemptId)->countAllResults();
-            $this->assertSame(0, $supersededSnapshotCount);
+            // Superseding an Attempt must retain its immutable provisional history.
+            $this->assertSame(1, $supersededSnapshotCount);
+            $supersededSnapshot = $db->table('result_snapshot')->where('attempt_id', $firstChildAttemptId)
+                ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
+            $this->assertSame(0, (int) $supersededSnapshot['is_final']);
+            $this->assertSame(0, $db->table('official_result_pointer')
+                ->where('attempt_id', $firstChildAttemptId)->countAllResults());
             $latestActiveSnapshot = $db->table('result_snapshot')->where('attempt_id', $secondChildAttemptId)
                 ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
             $this->assertSame(1, (int) $latestActiveSnapshot['snapshot_version']);
