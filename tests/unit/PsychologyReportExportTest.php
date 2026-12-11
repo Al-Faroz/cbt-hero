@@ -150,9 +150,13 @@ final class PsychologyReportExportTest extends CIUnitTestCase
             'normalization_status' => 'NOT_CONFIGURED', 'normalization_formula' => null,
             'total_normalized_score' => null, 'norm_status' => 'NO_MATCH',
             'population_key_snapshot' => 'GRADE_7',
+            'dimensions_json' => json_encode([
+                ['psych_dimension_id' => 11, 'code' => 'D11', 'name' => 'Dimensi 11', 'raw_score' => 30, 'normalized_score' => null, 'category' => null, 'interpretation' => null, 'sort_order' => 1],
+                ['psych_dimension_id' => 12, 'code' => 'D12', 'name' => 'Dimensi 12', 'raw_score' => 20, 'normalized_score' => null, 'category' => null, 'interpretation' => null, 'sort_order' => 2],
+            ]),
         ]);
         $unconfiguredRows = [
-            array_replace($rows[0], ['normalized_score' => null, 'category' => null]),
+            array_replace($rows[0], ['normalized_score' => null, 'category' => null, 'interpretation' => null]),
             $rows[1],
         ];
         $this->assertTrue($method->invoke($service, [101], $dimensions, $unconfiguredRows, [$noNormalization]));
