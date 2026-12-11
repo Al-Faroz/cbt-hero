@@ -263,7 +263,8 @@ class SusulanService
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('error', 'Buat Susulan gagal: {message}', ['message' => $e->getMessage()]);
-            return $this->error(409, 'STATE_CONFLICT', 'Susulan tidak dapat dibuat.');
+            return $this->error(409, 'STATE_CONFLICT',
+                ENVIRONMENT === 'testing' ? $e->getMessage() : 'Susulan tidak dapat dibuat.');
         }
     }
 
