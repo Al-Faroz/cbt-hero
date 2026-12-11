@@ -411,11 +411,13 @@ class PsychologyResultService
 
                 $dimensionScoreMap = [];
                 foreach (array_chunk(array_values(array_unique($snapshotIds)), 500) as $snapshotIdChunk) {
-                    if ($dimensions === []) break;
                     $dimensionRows = $db->table('psych_dimension_result')
                         ->whereIn('result_snapshot_id', $snapshotIdChunk)
-                        ->whereIn('psych_dimension_id', array_column($dimensions, 'id'))
                         ->get()->getResultArray();
+                    if (!$this->hasCompleteDimensionResultCoverage($snapshotIdChunk, $dimensions, $dimensionRows)) {
+                        return $this->error(409, 'PSYCHOLOGY_DIMENSION_RESULT_INCOMPLETE',
+                            'Export dibatalkan: data skor dimensi snapshot tidak lengkap atau memuat dimensi di luar versi instrumen.');
+                    }
                     foreach ($dimensionRows as $dimensionRow) {
                         $dimensionScoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']] = [
                             'raw_score' => $dimensionRow['raw_score'],
@@ -614,11 +616,12 @@ class PsychologyResultService
 
                 $scoreMap = [];
                 foreach (array_chunk(array_values(array_unique($snapshotIds)), 500) as $snapshotChunk) {
-                    if ($dimensions === []) break;
                     $dimensionRows = $db->table('psych_dimension_result')
                         ->whereIn('result_snapshot_id', $snapshotChunk)
-                        ->whereIn('psych_dimension_id', array_column($dimensions, 'id'))
                         ->get()->getResultArray();
+                    if (!$this->hasCompleteDimensionResultCoverage($snapshotChunk, $dimensions, $dimensionRows)) {
+                        throw new RuntimeException('Export dibatalkan: data skor dimensi snapshot tidak lengkap atau memuat dimensi di luar versi instrumen.');
+                    }
                     foreach ($dimensionRows as $dimensionRow) {
                         $scoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']] = $dimensionRow;
                     }
@@ -718,6 +721,28 @@ class PsychologyResultService
               )";
         $row = Database::connect()->query($sql, [$jadwalId])->getRowArray();
         return (int) ($row['missing_count'] ?? 0);
+    }
+
+    private function hasCompleteDimensionResultCoverage(array $snapshotIds, array $dimensions, array $rows): bool
+    {
+        $expected = array_fill_keys(array_map(static fn ($dimension): int => (int) $dimension['id'], $dimensions), true);
+        $seen = [];
+        $allowedSnapshots = array_fill_keys(array_map('intval', $snapshotIds), true);
+
+        foreach ($rows as $row) {
+            $snapshotId = (int) ($row['result_snapshot_id'] ?? 0);
+            $dimensionId = (int) ($row['psych_dimension_id'] ?? 0);
+            if (!isset($allowedSnapshots[$snapshotId]) || !isset($expected[$dimensionId])
+                || isset($seen[$snapshotId][$dimensionId])) {
+                return false;
+            }
+            $seen[$snapshotId][$dimensionId] = true;
+        }
+
+        foreach (array_keys($allowedSnapshots) as $snapshotId) {
+            if (count($seen[$snapshotId] ?? []) !== count($expected)) return false;
+        }
+        return true;
     }
 
     private function applyPsychologyExportCursor($query, ?array $cursor): void
