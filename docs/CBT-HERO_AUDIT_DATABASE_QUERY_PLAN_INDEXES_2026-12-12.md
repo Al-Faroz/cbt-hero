@@ -132,3 +132,15 @@ Pengujian read-only dilakukan pengguna melalui phpMyAdmin pada MariaDB lokal. Ha
 4. Query official pointer dan Result Snapshot tidak dapat dinilai secara runtime karena kedua tabel kosong.
 5. Belum ada DDL, DML, pembuatan data contoh, atau perubahan pada database lokal.
 6. Tidak diperlukan lagi pengulangan EXPLAIN terhadap tabel kosong. Tahap runtime yang belum dapat dinilai ditandai **DEFERRED / menunggu data representatif**, bukan dibebankan sebagai rangkaian pemeriksaan manual berulang kepada operator.
+
+
+## Konfirmasi langsung terhadap indeks Phase 5P pada database lokal
+
+Pemeriksaan `SHOW INDEX FROM attempt` yang dilakukan melalui phpMyAdmin menunjukkan bahwa indeks berikut **belum ada** pada database lokal yang diperiksa:
+
+`idx_attempt_root_status_membership(root_jadwal_id, status, peserta_kegiatan_id)`
+
+Ini mengonfirmasi gap yang sebelumnya hanya terlihat pada dump: schema lokal belum sinkron dengan schema repository/upgrade Phase 5P untuk indeks tersebut. Temuan ini terpisah dari kandidat indeks `(jadwal_id, peserta_kegiatan_id)`.
+
+**Tindakan yang direkomendasikan:** setelah backup lokal diverifikasi, terapkan hanya file `docs/CBT-HERO_PHASE_5P_QUERY_PLAN_INDEX_UPGRADE_2026-12-10.sql`, lalu verifikasi keberadaan indeks dengan `SHOW INDEX`. Tindakan ini mengubah schema, sehingga tidak dilakukan oleh audit ini tanpa persetujuan eksplisit pengguna. Jangan menjalankan seluruh upgrade SQL sekaligus.
+
