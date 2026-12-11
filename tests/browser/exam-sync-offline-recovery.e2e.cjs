@@ -62,6 +62,25 @@ async function bootTab(page, id) {
     await page.addScriptTag({path: 'assets/js/exam-tab-lock.js'});
 }
 
+async function bootTabPair(pageA, pageB, id) {
+    const tabHtml = `<!doctype html><html><body><div id="examWorkspace" data-attempt-id="${id}"></div></body></html>`;
+    const url = 'https://cbt-hero.test/simultaneous-' + id;
+    await Promise.all([pageA, pageB].map(page => page.route(url, route => route.fulfill({
+        status: 200, contentType: 'text/html', body: tabHtml
+    }))));
+    await Promise.all([pageA.goto(url), pageB.goto(url)]);
+    await Promise.all([pageA, pageB].map(page => page.evaluate(attemptId => {
+        window.CbtExamRuntime = {
+            attemptId,
+            tabBlocked: false,
+            hardLock() { this.tabBlocked = true; }
+        };
+    }, id)));
+    // Inject both lock scripts in the same turn to maximize startup overlap.
+    await Promise.all([pageA.addScriptTag({path: 'assets/js/exam-tab-lock.js'}), pageB.addScriptTag({path: 'assets/js/exam-tab-lock.js'})]);
+    await Promise.all([pageA.waitForTimeout(100), pageB.waitForTimeout(100)]);
+}
+
 async function waitForState(page, predicate) {
     await page.waitForFunction(async ({id, predicateName}) => {
         const state = await window.CbtExamDb.runtime_state.get(id);
@@ -246,7 +265,25 @@ async function waitForState(page, predicate) {
         await tabOne.close();
         await tabTwo.close();
 
-        process.stdout.write('PASS: Chromium offline recovery + submit guard + FINALIZE + two-tab lock\\n');
+        // Repeat near-simultaneous startup with fresh Attempt IDs. The safety
+        // invariant is that at most one tab may remain active for an Attempt.
+        // Both tabs may fail closed during a collision; neither may both proceed.
+        for (let round = 0; round < 8; round++) {
+            const id = attemptId + 100 + round;
+            const left = await context.newPage();
+            const right = await context.newPage();
+            await bootTabPair(left, right, id);
+            const states = await Promise.all([
+                left.evaluate(() => window.CbtExamRuntime.tabBlocked),
+                right.evaluate(() => window.CbtExamRuntime.tabBlocked)
+            ]);
+            assert.ok(states.filter(blocked => !blocked).length <= 1,
+                'simultaneous startup must never leave two active tabs (round ' + round + ')');
+            await left.close();
+            await right.close();
+        }
+
+        process.stdout.write('PASS: Chromium offline recovery + submit guard + FINALIZE + sequential and simultaneous two-tab lock\\n');
     } finally {
         await context.close();
         await browser.close();
