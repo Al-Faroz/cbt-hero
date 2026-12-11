@@ -79,7 +79,10 @@
             const latest = JSON.parse(localStorage.getItem(key) || 'null');
             if (latest?.tab_id === tabId) localStorage.removeItem(key);
         } catch (_) {}
-        if (closeChannel) channel?.close();
+        if (closeChannel && channel) {
+            channel.close();
+            channel = null;
+        }
     };
     window.addEventListener('beforeunload', () => release(true), {once: true});
     // Close BroadcastChannel on pagehide so Chromium can place the page in BFCache.
