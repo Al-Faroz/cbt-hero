@@ -79,7 +79,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $pesertaId = (int) $db->insertID();
 
             $db->table('kegiatan')->insert([
-                'nama' => 'Psychology CI Fixture', 'jenis' => 'UJIAN',
+                'nama' => 'Psychology CI Fixture', 'jenis' => 'PSIKOLOGIS',
                 'tahun_pelajaran' => '2026/2027', 'semester' => 'GANJIL', 'status' => 'DRAFT',
             ]);
             $kegiatanId = (int) $db->insertID();
@@ -371,26 +371,48 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ->get()->getRowArray();
             $this->assertSame($secondSnapshotId, (int) $latestPointer['result_snapshot_id']);
 
-            // Two Susulan schedules share the MAIN root. Each replacement
-            // Attempt belongs to the same participant membership and version.
+            // Exercise SusulanService::create() for both child schedules.
             $susulanAttemptIds = [];
             $sourceAssignmentItems = $db->table('prepared_assignment_item')
                 ->where('prepared_assignment_id', $assignmentId)->orderBy('sequence_no')->get()->getResultArray();
             $sourceResponses = $db->table('attempt_response')->where('attempt_id', $attemptId)->get()->getResultArray();
             $sourceResponseByItem = [];
             foreach ($sourceResponses as $response) $sourceResponseByItem[(int) $response['prepared_assignment_item_id']] = $response;
+            $actor = ['role' => 'ADMIN', 'user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit'];
+            $susulanService = new \\App\\Services\\SusulanService();
+            $susulanPayload = static fn(int $targetAttemptId): array => [
+                'mulai_at' => date('Y-m-d H:i:s', time() - 3600),
+                'batas_mulai_at' => date('Y-m-d H:i:s', time() + 86400),
+                'durasi_seconds' => 3600, 'access_state' => 'BUKA',
+                'targets' => [[
+                    'peserta_kegiatan_id' => $membershipId,
+                    'target_mode' => 'REPLACEMENT',
+                    'supersede_attempt_id' => $targetAttemptId,
+                ]],
+            ];
+            $firstKey = 'ci-create-susulan-1-' . bin2hex(random_bytes(4));
+            $firstCreated = $susulanService->create($jadwalId, $susulanPayload($attemptId), $firstKey, $actor);
+            $this->assertTrue((bool) ($firstCreated['ok'] ?? false),
+                'SusulanService must create first replacement schedule: ' . json_encode($firstCreated));
+            $firstSusulanId = (int) $firstCreated['item']['id'];
+            $this->assertSame($jadwalId, (int) $firstCreated['item']['parent_jadwal_id']);
+            $this->assertSame($attemptId, (int) $firstCreated['item']['targets'][0]['supersede_attempt_id']);
 
-            foreach ([2, 3] as $attemptNo) {
-                $db->table('jadwal')->insert([
-                    'kegiatan_id' => $kegiatanId, 'psych_instrument_id' => $instrumentId,
-                    'psych_instrument_version_id' => $versionId, 'parent_jadwal_id' => $jadwalId,
-                    'jenis_jadwal' => 'SUSULAN', 'urutan_ujian' => 1,
-                    'mulai_at' => date('Y-m-d H:i:s'), 'batas_mulai_at' => date('Y-m-d H:i:s'),
-                    'durasi_seconds' => 3600, 'access_state' => 'BUKA',
-                ]);
-                $childJadwalId = (int) $db->insertID();
+            $firstReplay = $susulanService->create($jadwalId, $susulanPayload($attemptId), $firstKey, $actor);
+            $this->assertTrue((bool) ($firstReplay['ok'] ?? false));
+            $this->assertTrue((bool) ($firstReplay['replayed'] ?? false));
+            $this->assertSame($firstSusulanId, (int) $firstReplay['item']['id']);
+
+            $pendingCandidates = $susulanService->candidates($jadwalId, []);
+            $this->assertFalse((bool) $pendingCandidates['data']['items'][0]['eligible']);
+            $this->assertStringContainsString('belum dimulai', $pendingCandidates['data']['items'][0]['reason']);
+
+            // Seed first completed Susulan Attempt so next replacement targets it.
+            $makeFinishedSusulanAttempt = function (int $childScheduleId, int $attemptNo, ?int $supersedes) use (
+                $db, $pesertaId, $membershipId, $jadwalId, $versionId, $sourceAssignmentItems, $sourceResponses, $sourceResponseByItem
+            ): int {
                 $db->table('prepared_assignment')->insert([
-                    'generated_for_jadwal_id' => $childJadwalId,
+                    'generated_for_jadwal_id' => $childScheduleId,
                     'peserta_kegiatan_id' => $membershipId, 'assignment_seq' => 1,
                     'status' => 'READY', 'psych_instrument_version_id' => $versionId,
                     'psych_population_key_snapshot' => '7_CI',
@@ -409,17 +431,16 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 }
                 $db->table('attempt')->insert([
                     'peserta_id' => $pesertaId, 'peserta_kegiatan_id' => $membershipId,
-                    'jadwal_id' => $childJadwalId, 'root_jadwal_id' => $jadwalId,
+                    'jadwal_id' => $childScheduleId, 'root_jadwal_id' => $jadwalId,
                     'prepared_assignment_id' => $childAssignmentId, 'attempt_no' => $attemptNo,
-                    'status' => 'FINISHED', 'client_uuid' => 'ci-susulan-' . bin2hex(random_bytes(8)),
+                    'supersedes_attempt_id' => $supersedes,
+                    'status' => 'FINISHED', 'client_uuid' => 'ci-susulan-' . bin2hex(random_bytes(6)),
                     'server_sync_revision' => 1, 'start_at' => date('Y-m-d H:i:s'),
-                    'finish_at' => date('Y-m-d H:i:s'),
-                    'deadline_at' => date('Y-m-d H:i:s', time() + 3600),
-                    'duration_seconds_snapshot' => 3600,
-                    'nama_snapshot' => 'Psychology CI Fixture', 'rombel_snapshot' => '7-CI',
+                    'finish_at' => date('Y-m-d H:i:s'), 'deadline_at' => date('Y-m-d H:i:s', time() + 3600),
+                    'duration_seconds_snapshot' => 3600, 'nama_snapshot' => 'Psychology CI Fixture',
+                    'rombel_snapshot' => '7-CI',
                 ]);
                 $childAttemptId = (int) $db->insertID();
-                $susulanAttemptIds[] = $childAttemptId;
                 foreach ($sourceAssignmentItems as $sourceItem) {
                     $sourceResponse = $sourceResponseByItem[(int) $sourceItem['id']] ?? null;
                     if ($sourceResponse === null) continue;
@@ -434,7 +455,36 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                         'scoring_state' => $sourceResponse['scoring_state'],
                     ]);
                 }
-            }
+                return $childAttemptId;
+            };
+            $firstChildAttemptId = $makeFinishedSusulanAttempt($firstSusulanId, 2, $attemptId);
+            $susulanAttemptIds[] = $firstChildAttemptId;
+            $db->table('attempt')->where('id', $attemptId)->update(['status' => 'SUPERSEDED']);
+
+            $eligibleCandidates = $susulanService->candidates($jadwalId, []);
+            $this->assertTrue((bool) $eligibleCandidates['data']['items'][0]['eligible']);
+            $this->assertSame($firstChildAttemptId, (int) $eligibleCandidates['data']['items'][0]['supersede_attempt_id']);
+
+            $secondKey = 'ci-create-susulan-2-' . bin2hex(random_bytes(4));
+            $secondCreated = $susulanService->create(
+                $jadwalId, $susulanPayload($firstChildAttemptId), $secondKey, $actor
+            );
+            $this->assertTrue((bool) ($secondCreated['ok'] ?? false),
+                'SusulanService must create second replacement schedule: ' . json_encode($secondCreated));
+            $secondSusulanId = (int) $secondCreated['item']['id'];
+            $this->assertSame($jadwalId, (int) $secondCreated['item']['parent_jadwal_id']);
+            $this->assertSame($firstChildAttemptId, (int) $secondCreated['item']['targets'][0]['supersede_attempt_id']);
+
+            $stale = $susulanService->create(
+                $jadwalId, $susulanPayload($attemptId),
+                'ci-create-susulan-stale-' . bin2hex(random_bytes(4)), $actor
+            );
+            $this->assertFalse((bool) ($stale['ok'] ?? false));
+            $this->assertSame('VALIDATION_FAILED', $stale['code'] ?? null);
+
+            $secondChildAttemptId = $makeFinishedSusulanAttempt($secondSusulanId, 3, $firstChildAttemptId);
+            $susulanAttemptIds[] = $secondChildAttemptId;
+            $db->table('attempt')->where('id', $firstChildAttemptId)->update(['status' => 'SUPERSEDED']);
 
             $rescore = (new \App\Services\RescoreService())->execute(
                 $jadwalId,
