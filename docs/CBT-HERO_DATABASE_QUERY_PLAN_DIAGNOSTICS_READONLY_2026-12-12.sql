@@ -11,6 +11,8 @@ SET @root_jadwal_id := 1;
 
 -- 1) Cek indeks aktual pada tabel kritis.
 SHOW INDEX FROM attempt;
+-- Verifikasi gap indeks Phase 5P yang ditemukan pada database lokal.
+SHOW INDEX FROM attempt WHERE Key_name = 'idx_attempt_root_status_membership';
 SHOW INDEX FROM attempt_active_lock;
 SHOW INDEX FROM jadwal_peserta_target;
 SHOW INDEX FROM prepared_assignment;
