@@ -707,6 +707,32 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame(3, $db->table('attempt_answer_mutations')
                 ->where('attempt_id', $secondChildAttemptId)->countAllResults());
 
+            // Written responses require an explicit manual score before official finalization.
+            $secondTextItem = null;
+            foreach ($secondItems as $secondItem) {
+                $meta = json_decode((string) $secondItem['metadata_json'], true);
+                if (is_array($meta) && (string) ($meta['response_mode'] ?? '') === 'TEXT') {
+                    $secondTextItem = $secondItem;
+                    break;
+                }
+            }
+            $this->assertNotNull($secondTextItem, 'Second Susulan fixture must include a written-response item.');
+            $secondTextResponse = $db->table('attempt_response')
+                ->where('attempt_id', $secondChildAttemptId)
+                ->where('prepared_assignment_item_id', (int) $secondTextItem['id'])
+                ->get()->getRowArray();
+            $this->assertNotNull($secondTextResponse, 'Second Susulan written response must be persisted.');
+            
+            $secondManualCorrection = (new \\App\\Services\\ManualOverrideService())->apply(
+                (int) $secondTextResponse['id'],
+                1,
+                'CI fixture manual scoring for second Susulan',
+                'ci-manual-susulan-2-' . bin2hex(random_bytes(6)),
+                ['role' => 'ADMIN', 'user_id' => $managerUserId, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit']
+            );
+            $this->assertTrue((bool) ($secondManualCorrection['ok'] ?? false),
+                'Second Susulan manual scoring must complete: ' . json_encode($secondManualCorrection));
+
             $secondFinalizeKey = 'ci-finish-susulan-2-' . bin2hex(random_bytes(5));
             $secondFinalize = $finalizeService->finalize(
                 $pesertaId,
