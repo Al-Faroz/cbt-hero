@@ -332,6 +332,30 @@ async function waitForState(page, predicate) {
         // Repeat near-simultaneous startup with fresh Attempt IDs. The safety
         // invariant is that at most one tab may remain active for an Attempt.
         // Both tabs may fail closed during a collision; neither may both proceed.
+        // BFCache restore: tab A releases on pagehide, tab B acquires the
+        // same Attempt while A is frozen, and A must hard-lock on persisted pageshow.
+        const bfcacheAttemptId = attemptId + 200;
+        const cachedTab = await context.newPage();
+        const competingTab = await context.newPage();
+        await bootTab(cachedTab, bfcacheAttemptId);
+        await cachedTab.evaluate(() => {
+            window.__pageshowPersisted = false;
+            window.addEventListener('pageshow', event => {
+                window.__pageshowPersisted = event.persisted;
+            });
+        });
+        await cachedTab.goto('https://cbt-hero.test/away');
+        await bootTab(competingTab, bfcacheAttemptId);
+        await cachedTab.goBack({waitUntil: 'load'});
+        const bfcacheState = await cachedTab.evaluate(() => ({
+            persisted: window.__pageshowPersisted,
+            blocked: window.CbtExamRuntime.tabBlocked
+        }));
+        assert.equal(bfcacheState.persisted, true, 'return navigation must restore the page from BFCache');
+        assert.equal(bfcacheState.blocked, true, 'BFCache restore must detect the competing tab lease');
+        await cachedTab.close();
+        await competingTab.close();
+
         for (let round = 0; round < 8; round++) {
             const id = attemptId + 100 + round;
             const left = await context.newPage();
@@ -347,7 +371,7 @@ async function waitForState(page, predicate) {
             await right.close();
         }
 
-        process.stdout.write('PASS: Chromium offline recovery + submit guard + FINALIZE + refresh retry + sequential and simultaneous two-tab lock\\n');
+        process.stdout.write('PASS: Chromium offline recovery + submit guard + FINALIZE + refresh retry + BFCache restore + sequential and simultaneous two-tab lock\\n');
     } finally {
         await context.close();
         await browser.close();
