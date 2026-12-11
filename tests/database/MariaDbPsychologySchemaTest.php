@@ -313,7 +313,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame('COMPLETE', $manualSnapshot['scoring_status']);
             $manualPayload = json_decode((string) $manualSnapshot['payload_json'], true);
             $this->assertEquals(2.0, (float) $manualPayload['total_raw_score']);
-            $this->assertEquals(3.0, (float) $manualPayload['total_max_score']);
+            $this->assertEquals(7.0, (float) $manualPayload['total_max_score']);
 
             $db->table('attempt_response')->insert([
                 'attempt_id' => $attemptId, 'prepared_assignment_item_id' => $mostLeastAssignmentItemId,
@@ -371,13 +371,88 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ->get()->getRowArray();
             $this->assertSame($secondSnapshotId, (int) $latestPointer['result_snapshot_id']);
 
+            // Two Susulan schedules share the MAIN root. Each replacement
+            // Attempt belongs to the same participant membership and version.
+            $susulanAttemptIds = [];
+            $sourceAssignmentItems = $db->table('prepared_assignment_item')
+                ->where('prepared_assignment_id', $assignmentId)->orderBy('sequence_no')->get()->getResultArray();
+            $sourceResponses = $db->table('attempt_response')->where('attempt_id', $attemptId)->get()->getResultArray();
+            $sourceResponseByItem = [];
+            foreach ($sourceResponses as $response) $sourceResponseByItem[(int) $response['prepared_assignment_item_id']] = $response;
+
+            foreach ([2, 3] as $attemptNo) {
+                $db->table('jadwal')->insert([
+                    'kegiatan_id' => $kegiatanId, 'psych_instrument_id' => $instrumentId,
+                    'psych_instrument_version_id' => $versionId, 'parent_jadwal_id' => $jadwalId,
+                    'jenis_jadwal' => 'SUSULAN', 'urutan_ujian' => 1,
+                    'mulai_at' => date('Y-m-d H:i:s'), 'batas_mulai_at' => date('Y-m-d H:i:s'),
+                    'durasi_seconds' => 3600, 'access_state' => 'BUKA',
+                ]);
+                $childJadwalId = (int) $db->insertID();
+                $db->table('prepared_assignment')->insert([
+                    'generated_for_jadwal_id' => $childJadwalId,
+                    'peserta_kegiatan_id' => $membershipId, 'assignment_seq' => 1,
+                    'status' => 'READY', 'psych_instrument_version_id' => $versionId,
+                    'psych_population_key_snapshot' => '7_CI',
+                ]);
+                $childAssignmentId = (int) $db->insertID();
+                $itemMap = [];
+                foreach ($sourceAssignmentItems as $sourceItem) {
+                    $db->table('prepared_assignment_item')->insert([
+                        'prepared_assignment_id' => $childAssignmentId,
+                        'sequence_no' => (int) $sourceItem['sequence_no'],
+                        'psych_item_id' => (int) $sourceItem['psych_item_id'],
+                        'psych_item_revision_id' => (int) $sourceItem['psych_item_revision_id'],
+                        'metadata_json' => (string) $sourceItem['metadata_json'],
+                    ]);
+                    $itemMap[(int) $sourceItem['id']] = (int) $db->insertID();
+                }
+                $db->table('attempt')->insert([
+                    'peserta_id' => $pesertaId, 'peserta_kegiatan_id' => $membershipId,
+                    'jadwal_id' => $childJadwalId, 'root_jadwal_id' => $jadwalId,
+                    'prepared_assignment_id' => $childAssignmentId, 'attempt_no' => $attemptNo,
+                    'status' => 'FINISHED', 'client_uuid' => 'ci-susulan-' . bin2hex(random_bytes(8)),
+                    'server_sync_revision' => 1, 'start_at' => date('Y-m-d H:i:s'),
+                    'finish_at' => date('Y-m-d H:i:s'),
+                    'deadline_at' => date('Y-m-d H:i:s', time() + 3600),
+                    'duration_seconds_snapshot' => 3600,
+                    'nama_snapshot' => 'Psychology CI Fixture', 'rombel_snapshot' => '7-CI',
+                ]);
+                $childAttemptId = (int) $db->insertID();
+                $susulanAttemptIds[] = $childAttemptId;
+                foreach ($sourceAssignmentItems as $sourceItem) {
+                    $sourceResponse = $sourceResponseByItem[(int) $sourceItem['id']] ?? null;
+                    if ($sourceResponse === null) continue;
+                    $db->table('attempt_response')->insert([
+                        'attempt_id' => $childAttemptId,
+                        'prepared_assignment_item_id' => $itemMap[(int) $sourceItem['id']],
+                        'answer_payload' => $sourceResponse['answer_payload'],
+                        'client_revision' => (int) $sourceResponse['client_revision'],
+                        'server_revision' => (int) $sourceResponse['server_revision'],
+                        'effective_score' => $sourceResponse['effective_score'],
+                        'auto_score' => $sourceResponse['auto_score'],
+                        'scoring_state' => $sourceResponse['scoring_state'],
+                    ]);
+                }
+            }
+
             $rescore = (new \App\Services\RescoreService())->execute(
                 $jadwalId,
                 'ci-rescore-' . bin2hex(random_bytes(6)),
                 ['role' => 'ADMIN', 'user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit']
             );
             $this->assertTrue((bool) ($rescore['ok'] ?? false), 'Rescore service must complete: ' . json_encode($rescore));
-            $this->assertSame(1, (int) $rescore['data']['rescored_count']);
+            $this->assertSame(3, (int) $rescore['data']['rescored_count']);
+            $this->assertCount(2, $susulanAttemptIds);
+            $this->assertSame($susulanAttemptIds[1], (int) $db->table('official_result_pointer')
+                ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
+                ->get()->getRowArray()['attempt_id']);
+            foreach ($susulanAttemptIds as $childAttemptId) {
+                $childLatest = $db->table('result_snapshot')->where('attempt_id', $childAttemptId)
+                    ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
+                $this->assertSame(1, (int) $childLatest['snapshot_version']);
+                $this->assertSame(0, (int) $childLatest['is_final']);
+            }
 
             $afterRescore = $db->table('result_snapshot')->where('attempt_id', $attemptId)
                 ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
@@ -391,6 +466,18 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             );
             $this->assertTrue((bool) ($finalized['ok'] ?? false), 'Manager finalization must complete: ' . json_encode($finalized));
             $this->assertTrue((bool) $finalized['data']['final']);
+            $this->assertSame($susulanAttemptIds[1], (int) $db->table('official_result_pointer')
+                ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
+                ->get()->getRowArray()['attempt_id']);
+            foreach ([$attemptId, ...$susulanAttemptIds] as $groupAttemptId) {
+                $latestGroupSnapshot = $db->table('result_snapshot')->where('attempt_id', $groupAttemptId)
+                    ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
+                $this->assertSame(1, (int) $latestGroupSnapshot['is_final']);
+                $this->assertSame('COMPLETE', $latestGroupSnapshot['scoring_status']);
+                $this->assertSame($groupAttemptId, (int) $latestGroupSnapshot['attempt_id']);
+            }
+            $this->assertSame(2, $db->table('jadwal')->where('parent_jadwal_id', $jadwalId)
+                ->where('results_finalized_at IS NOT NULL', null, false)->countAllResults());
 
             $finalSnapshot = $db->table('result_snapshot')->where('attempt_id', $attemptId)
                 ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
