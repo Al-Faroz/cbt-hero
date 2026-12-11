@@ -609,56 +609,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
 
 
-            // Seed only the second completed Susulan Attempt; the first is now a real START/finalize flow.
-            $makeFinishedSusulanAttempt = function (int $childScheduleId, int $attemptNo, ?int $supersedes) use (
-                $db, $pesertaId, $membershipId, $jadwalId, $versionId, $sourceAssignmentItems, $sourceResponses, $sourceResponseByItem
-            ): int {
-                $db->table('prepared_assignment')->insert([
-                    'generated_for_jadwal_id' => $childScheduleId,
-                    'peserta_kegiatan_id' => $membershipId, 'assignment_seq' => 1,
-                    'status' => 'READY', 'psych_instrument_version_id' => $versionId,
-                    'psych_population_key_snapshot' => '7_CI',
-                ]);
-                $childAssignmentId = (int) $db->insertID();
-                $itemMap = [];
-                foreach ($sourceAssignmentItems as $sourceItem) {
-                    $db->table('prepared_assignment_item')->insert([
-                        'prepared_assignment_id' => $childAssignmentId,
-                        'sequence_no' => (int) $sourceItem['sequence_no'],
-                        'psych_item_id' => (int) $sourceItem['psych_item_id'],
-                        'psych_item_revision_id' => (int) $sourceItem['psych_item_revision_id'],
-                        'metadata_json' => (string) $sourceItem['metadata_json'],
-                    ]);
-                    $itemMap[(int) $sourceItem['id']] = (int) $db->insertID();
-                }
-                $db->table('attempt')->insert([
-                    'peserta_id' => $pesertaId, 'peserta_kegiatan_id' => $membershipId,
-                    'jadwal_id' => $childScheduleId, 'root_jadwal_id' => $jadwalId,
-                    'prepared_assignment_id' => $childAssignmentId, 'attempt_no' => $attemptNo,
-                    'supersedes_attempt_id' => $supersedes,
-                    'status' => 'FINISHED', 'client_uuid' => 'ci-susulan-' . bin2hex(random_bytes(6)),
-                    'server_sync_revision' => 1, 'start_at' => date('Y-m-d H:i:s'),
-                    'finish_at' => date('Y-m-d H:i:s'), 'deadline_at' => date('Y-m-d H:i:s', time() + 3600),
-                    'duration_seconds_snapshot' => 3600, 'nama_snapshot' => 'Psychology CI Fixture',
-                    'rombel_snapshot' => '7-CI',
-                ]);
-                $childAttemptId = (int) $db->insertID();
-                foreach ($sourceAssignmentItems as $sourceItem) {
-                    $sourceResponse = $sourceResponseByItem[(int) $sourceItem['id']] ?? null;
-                    if ($sourceResponse === null) continue;
-                    $db->table('attempt_response')->insert([
-                        'attempt_id' => $childAttemptId,
-                        'prepared_assignment_item_id' => $itemMap[(int) $sourceItem['id']],
-                        'answer_payload' => $sourceResponse['answer_payload'],
-                        'client_revision' => (int) $sourceResponse['client_revision'],
-                        'server_revision' => (int) $sourceResponse['server_revision'],
-                        'effective_score' => $sourceResponse['effective_score'],
-                        'auto_score' => $sourceResponse['auto_score'],
-                        'scoring_state' => $sourceResponse['scoring_state'],
-                    ]);
-                }
-                return $childAttemptId;
-            };
+            // Run the second Susulan through the real Preparation -> START -> Answer Sync -> Finalize path.
             $eligibleCandidates = $susulanService->candidates($jadwalId, []);
             $this->assertTrue((bool) $eligibleCandidates['data']['items'][0]['eligible']);
             $this->assertSame($firstChildAttemptId, (int) $eligibleCandidates['data']['items'][0]['supersede_attempt_id']);
@@ -680,10 +631,122 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame($jadwalId, (int) $secondCreated['item']['parent_jadwal_id']);
             $this->assertSame($firstChildAttemptId, (int) $secondCreated['item']['targets'][0]['supersede_attempt_id']);
 
-            $secondChildAttemptId = $makeFinishedSusulanAttempt($secondSusulanId, 3, $firstChildAttemptId);
+            $preparedSecondSusulan = (new \App\Services\PsychologyPreparationService())->prepare(
+                $secondSusulanId,
+                ['scope' => 'ALL', 'force_rebuild' => false],
+                'ci-psych-susulan-2-prepare-' . bin2hex(random_bytes(5)),
+                $actor
+            );
+            $this->assertTrue((bool) ($preparedSecondSusulan['ok'] ?? false),
+                'Psychology Preparation for second Susulan must complete: ' . json_encode($preparedSecondSusulan));
+            $this->assertSame(1, (int) $preparedSecondSusulan['data']['ready']);
+            $this->assertTrue((bool) $preparedSecondSusulan['data']['can_start']);
+
+            $secondClientUuid = 'ci-start-client-2-' . bin2hex(random_bytes(8));
+            $startedSecondSusulan = (new \App\Services\AttemptStartService())->start(
+                $pesertaId,
+                $secondSusulanId,
+                ['agreement' => true, 'client_uuid' => $secondClientUuid, 'token' => ''],
+                'ci-start-susulan-2-' . bin2hex(random_bytes(5))
+            );
+            $this->assertTrue((bool) ($startedSecondSusulan['ok'] ?? false),
+                'AttemptStartService must start second Susulan Attempt: ' . json_encode($startedSecondSusulan));
+            $secondChildAttemptId = (int) $startedSecondSusulan['data']['attempt_id'];
             $susulanAttemptIds[] = $secondChildAttemptId;
-            $db->table('attempt')->where('id', $firstChildAttemptId)->update(['status' => 'SUPERSEDED']);
-            $db->table('official_result_pointer')->where('attempt_id', $firstChildAttemptId)->delete();
+            $secondStartedAttempt = $db->table('attempt')->where('id', $secondChildAttemptId)->get()->getRowArray();
+            $this->assertSame('ACTIVE', $secondStartedAttempt['status']);
+            $this->assertSame($firstChildAttemptId, (int) $secondStartedAttempt['supersedes_attempt_id']);
+            $this->assertSame('SUPERSEDED', $db->table('attempt')
+                ->where('id', $firstChildAttemptId)->get()->getRowArray()['status']);
+            $this->assertSame(0, $db->table('official_result_pointer')
+                ->where('attempt_id', $firstChildAttemptId)->countAllResults());
+            $this->assertSame($secondChildAttemptId, (int) $db->table('attempt_active_lock')
+                ->where('peserta_id', $pesertaId)->get()->getRowArray()['attempt_id']);
+
+            $secondAssignmentId = (int) $secondStartedAttempt['prepared_assignment_id'];
+            $secondItems = $db->table('prepared_assignment_item')
+                ->where('prepared_assignment_id', $secondAssignmentId)
+                ->orderBy('sequence_no')->get()->getResultArray();
+            $secondMutations = [];
+            foreach ($secondItems as $secondItem) {
+                $meta = json_decode((string) $secondItem['metadata_json'], true);
+                $meta = is_array($meta) ? $meta : [];
+                $responseMode = (string) ($meta['response_mode'] ?? '');
+                $itemType = (string) ($meta['item_type'] ?? '');
+                $answerPayload = $itemType === 'MOST_LEAST'
+                    ? ['most' => 'A', 'least' => 'B']
+                    : ($responseMode === 'TEXT'
+                        ? ['text' => 'Jawaban tertulis Susulan kedua CI']
+                        : ['selected' => 'A']);
+                $secondMutations[] = [
+                    'mutation_id' => 'ci-susulan-2-mut-' . (int) $secondItem['id'] . '-' . bin2hex(random_bytes(4)),
+                    'item_id' => (int) $secondItem['id'],
+                    'client_revision' => 1,
+                    'answer_payload' => $answerPayload,
+                    'is_flagged' => false,
+                    'answered_at_client' => date(DATE_ATOM),
+                    'client_elapsed_ms' => 12000,
+                ];
+            }
+            $secondSync = $syncService->sync(
+                $pesertaId,
+                $secondChildAttemptId,
+                ['base_server_revision' => 0, 'mutations' => $secondMutations],
+                $secondClientUuid,
+                1
+            );
+            $this->assertTrue((bool) ($secondSync['ok'] ?? false),
+                'Second Susulan Answer Sync must succeed: ' . json_encode($secondSync));
+            $this->assertCount(3, $secondSync['data']['acks']);
+            foreach ($secondSync['data']['acks'] as $ack) {
+                $this->assertTrue((bool) $ack['accepted'],
+                    'Every second Susulan answer mutation must be accepted: ' . json_encode($ack));
+            }
+            $secondServerRevision = (int) $secondSync['data']['server_sync_revision'];
+            $this->assertSame(3, $secondServerRevision);
+            $this->assertSame(3, $db->table('attempt_answer_mutations')
+                ->where('attempt_id', $secondChildAttemptId)->countAllResults());
+
+            $secondFinalizeKey = 'ci-finish-susulan-2-' . bin2hex(random_bytes(5));
+            $secondFinalize = $finalizeService->finalize(
+                $pesertaId,
+                $secondChildAttemptId,
+                ['finish_reason' => 'SUBMIT', 'last_server_revision' => $secondServerRevision],
+                $secondFinalizeKey,
+                $secondClientUuid,
+                1
+            );
+            $this->assertTrue((bool) ($secondFinalize['ok'] ?? false),
+                'Second Susulan Attempt must finalize: ' . json_encode($secondFinalize));
+            $secondFinishedAttempt = $db->table('attempt')->where('id', $secondChildAttemptId)->get()->getRowArray();
+            $this->assertSame('FINISHED', $secondFinishedAttempt['status']);
+            $this->assertSame(0, $db->table('attempt_active_lock')
+                ->where('attempt_id', $secondChildAttemptId)->countAllResults());
+            $this->assertNotNull($db->table('result_snapshot')->where('attempt_id', $secondChildAttemptId)
+                ->get()->getRowArray());
+
+            $secondFinalizeReplay = $finalizeService->finalize(
+                $pesertaId,
+                $secondChildAttemptId,
+                ['finish_reason' => 'SUBMIT', 'last_server_revision' => $secondServerRevision],
+                $secondFinalizeKey,
+                $secondClientUuid,
+                1
+            );
+            $this->assertTrue((bool) ($secondFinalizeReplay['ok'] ?? false));
+            $this->assertSame(1, $db->table('result_snapshot')
+                ->where('attempt_id', $secondChildAttemptId)->countAllResults());
+
+            $secondFinalizeConflict = $finalizeService->finalize(
+                $pesertaId,
+                $secondChildAttemptId,
+                ['finish_reason' => 'TIMEOUT', 'last_server_revision' => $secondServerRevision],
+                $secondFinalizeKey,
+                $secondClientUuid,
+                1
+            );
+            $this->assertFalse((bool) ($secondFinalizeConflict['ok'] ?? false));
+            $this->assertSame('IDEMPOTENCY_CONFLICT', $secondFinalizeConflict['code'] ?? null);
 
             $rescore = (new \App\Services\RescoreService())->execute(
                 $jadwalId,
