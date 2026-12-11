@@ -270,7 +270,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertTrue((bool) ($manualCorrection['ok'] ?? false),
                 'Manual scoring correction must complete: ' . json_encode($manualCorrection));
 
-            $snapshot = (new \\App\\Services\\PsychologyScoringService())->snapshot($db, $attempt, true);
+            $snapshot = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt, true);
             $this->assertSame('COMPLETE', $snapshot['scoring_status']);
             $this->assertEquals(2.0, (float) $snapshot['final_score']);
             $this->assertEquals(2.0, (float) $snapshot['payload']['total_raw_score']);
