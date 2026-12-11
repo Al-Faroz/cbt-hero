@@ -118,7 +118,7 @@ async function waitForState(page, predicate) {
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const origin = 'http://127.0.0.1:' + server.address().port;
-    const browser = await chromium.launch({headless: true});
+    const browser = await chromium.launch({headless: true, ignoreDefaultArgs: ['--disable-back-forward-cache']});
     const context = await browser.newContext({offline: true});
     let page = await context.newPage();
     try {
@@ -402,9 +402,6 @@ async function waitForState(page, predicate) {
         const bfcacheAttemptId = attemptId + 200;
         const cachedTab = await context.newPage();
         const competingTab = await context.newPage();
-        const cachedTabCdp = await context.newCDPSession(cachedTab);
-        await cachedTabCdp.send('Page.enable');
-        await cachedTabCdp.send('Page.setBackForwardCacheEnabled', {enabled: true});
         await bootTabOnServer(cachedTab, bfcacheAttemptId, origin);
         await cachedTab.evaluate(() => {
             window.__pageshowPersisted = false;
