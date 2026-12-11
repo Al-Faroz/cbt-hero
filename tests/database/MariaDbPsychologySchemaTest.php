@@ -203,7 +203,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
             $attempt = $db->table('attempt')->where('id', $attemptId)->get()->getRowArray();
             $attempt['psych_instrument_id'] = $instrumentId;
-            $snapshot = (new \\App\\Services\\PsychologyScoringService())->snapshot($db, $attempt, true);
+            $snapshot = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt, true);
 
             $this->assertSame('COMPLETE', $snapshot['scoring_status']);
             $this->assertEquals(1.0, (float) $snapshot['final_score']);
