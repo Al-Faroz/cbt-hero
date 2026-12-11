@@ -707,6 +707,24 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame(3, $db->table('attempt_answer_mutations')
                 ->where('attempt_id', $secondChildAttemptId)->countAllResults());
 
+            $secondFinalizeKey = 'ci-finish-susulan-2-' . bin2hex(random_bytes(5));
+            $secondFinalize = $finalizeService->finalize(
+                $pesertaId,
+                $secondChildAttemptId,
+                ['finish_reason' => 'SUBMIT', 'last_server_revision' => $secondServerRevision],
+                $secondFinalizeKey,
+                $secondClientUuid,
+                1
+            );
+            $this->assertTrue((bool) ($secondFinalize['ok'] ?? false),
+                'Second Susulan Attempt must finalize: ' . json_encode($secondFinalize));
+            $secondFinishedAttempt = $db->table('attempt')->where('id', $secondChildAttemptId)->get()->getRowArray();
+            $this->assertSame('FINISHED', $secondFinishedAttempt['status']);
+            $this->assertSame(0, $db->table('attempt_active_lock')
+                ->where('attempt_id', $secondChildAttemptId)->countAllResults());
+            $this->assertNotNull($db->table('result_snapshot')->where('attempt_id', $secondChildAttemptId)
+                ->get()->getRowArray());
+
             // Written responses require an explicit manual score before official finalization.
             $secondTextItem = null;
             foreach ($secondItems as $secondItem) {
@@ -732,24 +750,6 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             );
             $this->assertTrue((bool) ($secondManualCorrection['ok'] ?? false),
                 'Second Susulan manual scoring must complete: ' . json_encode($secondManualCorrection));
-
-            $secondFinalizeKey = 'ci-finish-susulan-2-' . bin2hex(random_bytes(5));
-            $secondFinalize = $finalizeService->finalize(
-                $pesertaId,
-                $secondChildAttemptId,
-                ['finish_reason' => 'SUBMIT', 'last_server_revision' => $secondServerRevision],
-                $secondFinalizeKey,
-                $secondClientUuid,
-                1
-            );
-            $this->assertTrue((bool) ($secondFinalize['ok'] ?? false),
-                'Second Susulan Attempt must finalize: ' . json_encode($secondFinalize));
-            $secondFinishedAttempt = $db->table('attempt')->where('id', $secondChildAttemptId)->get()->getRowArray();
-            $this->assertSame('FINISHED', $secondFinishedAttempt['status']);
-            $this->assertSame(0, $db->table('attempt_active_lock')
-                ->where('attempt_id', $secondChildAttemptId)->countAllResults());
-            $this->assertNotNull($db->table('result_snapshot')->where('attempt_id', $secondChildAttemptId)
-                ->get()->getRowArray());
 
             $secondFinalizeReplay = $finalizeService->finalize(
                 $pesertaId,
