@@ -12,14 +12,8 @@ const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
     const browser = await chromium.launch({headless: true});
     const context = await browser.newContext();
     const page = await context.newPage();
-    const failedRequests = [];
 
     try {
-        page.on('requestfailed', request => failedRequests.push({
-            url: request.url(),
-            error: request.failure()?.errorText || 'unknown'
-        }));
-
         // Real participant portal and real CI4 login/session cookie.
         await page.goto(baseUrl + '/', {waitUntil: 'networkidle'});
         assert.equal(await page.locator('[data-participant-login-form]').count(), 1);
@@ -49,7 +43,7 @@ const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
             'authenticated participant must reach the real protected Attempt workspace');
         await page.waitForFunction(() =>
             Boolean(window.CbtExamRuntime?.bootstrap?.package?.items?.length),
-        {timeout: 15000});
+        undefined, {timeout: 15000});
         assert.equal(Number(await page.locator('#examWorkspace').getAttribute('data-attempt-id')), fixture.attempt_id);
 
         const mutation = {
