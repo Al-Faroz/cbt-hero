@@ -6,7 +6,7 @@ set -euo pipefail
 : "${MYSQL_USER:=root}"
 : "${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}"
 
-mysql_cmd=(mysql --protocol=TCP --host="$MYSQL_HOST" --port="$MYSQL_PORT" --user="$MYSQL_USER" --password="$MYSQL_PASSWORD" --default-character-set=utf8mb4)
+mysql_cmd=(mysql --protocol=TCP --host="$MYSQL_HOST" --port="$MYSQL_PORT" --user="$MYSQL_USER" --password="$MYSQL_PASSWORD" --default-character-set=utf8mb4 --ssl=0)
 
 "${mysql_cmd[@]}" -e "CREATE DATABASE cbt_hero_phase9_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 
