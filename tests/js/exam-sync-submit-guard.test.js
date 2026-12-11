@@ -106,3 +106,31 @@ test('resolved rejection history does not block normal finalization', async () =
         rejected_mutations: [{status: 'RESOLVED'}]
     }).length, 0);
 });
+
+
+test('a newer accepted answer resolves an earlier rejection for the same item', () => {
+    const sync = loadSync({});
+    const state = {
+        rejected_mutations: [
+            {item_id: 7, client_revision: 2, status: 'REJECTED', reason: 'ANSWER_INVALID'},
+            {item_id: 8, client_revision: 1, status: 'REJECTED_EXPIRED', reason: 'TIME_EXPIRED'}
+        ]
+    };
+
+    assert.equal(sync.resolveRejectedMutations(state, {item_id: 7, client_revision: 3}), true);
+    assert.equal(state.rejected_mutations[0].status, 'RESOLVED');
+    assert.equal(state.rejected_mutations[1].status, 'REJECTED_EXPIRED');
+    assert.equal(sync.unresolvedRejectedMutations(state).length, 1);
+});
+
+test('REANSWER_REQUIRED can be resolved by a new accepted mutation at the reset revision', () => {
+    const sync = loadSync({});
+    const state = {
+        rejected_mutations: [
+            {item_id: 12, client_revision: 1, status: 'REJECTED', reason: 'REANSWER_REQUIRED'}
+        ]
+    };
+
+    assert.equal(sync.resolveRejectedMutations(state, {item_id: 12, client_revision: 1}), true);
+    assert.equal(sync.unresolvedRejectedMutations(state).length, 0);
+});
