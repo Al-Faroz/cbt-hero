@@ -741,7 +741,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ->get()->getRowArray();
             $this->assertNotNull($secondTextResponse, 'Second Susulan written response must be persisted.');
             
-            $secondManualCorrection = (new \\App\\Services\\ManualOverrideService())->apply(
+            $secondManualCorrection = (new \App\Services\ManualOverrideService())->apply(
                 (int) $secondTextResponse['id'],
                 1,
                 'CI fixture manual scoring for second Susulan',
