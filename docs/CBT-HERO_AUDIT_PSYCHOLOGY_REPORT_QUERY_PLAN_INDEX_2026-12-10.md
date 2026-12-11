@@ -237,3 +237,10 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 - Regression unit mencakup normalisasi cocok/tidak cocok, nilai dimensi di luar rentang, norma parsial, no-match, populasi kosong, serta NULL yang sah.
 - Validasi rasio normalisasi per dimensi secara matematis belum dapat dilakukan: maksimum tiap dimensi belum disimpan dalam `psych_dimension_result` maupun kontrak snapshot. Tidak ada maksimum yang direka.
 - Fixture MariaDB dan ekspor CSV/XLSX dengan snapshot riil masih menunggu DB berisi data representatif.
+
+
+## Rekonsiliasi salinan dimensi payload dengan tabel hasil (11 Desember 2026)
+- `PsychologyScoringService` menulis daftar dimensi ke `payload_json.dimensions`; `ResultSnapshotService` juga menyalin nilai yang sama ke `psych_dimension_result`.
+- Export CSV/XLSX kini mengambil array dimensi payload untuk batch snapshot aktif dan membandingkan ID, kode/nama snapshot, urutan, raw score, normalized score, kategori, serta interpretasi terhadap baris tabel.
+- Mismatch, duplikasi, dimensi hilang/asing, atau JSON dimensi tidak valid membatalkan export (HTTP 409). Nilai NULL dibandingkan secara eksplisit; NULL tidak disamakan dengan nol atau string kosong.
+- Dampak performa: validasi membaca salinan array dimensi payload selain baris tabel. Ukuran halaman tetap adaptif pada target 10.000 pasangan peserta-dimensi; pengukuran peak memory pada data representatif masih diperlukan.
