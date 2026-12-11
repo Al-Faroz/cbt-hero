@@ -14,7 +14,7 @@ const html = `<!doctype html><html><head><meta name="csrf-token" content="ci"></
 <div id="examSubmitWarning" hidden></div>
 </body></html>`;
 
-async function boot(page) {
+async function boot(page, id = attemptId) {
     await page.route('https://cbt-hero.test/e2e', route => route.fulfill({status: 200, contentType: 'text/html', body: html}));
     await page.goto('https://cbt-hero.test/e2e');
     await page.addScriptTag({path: 'assets/vendor/dexie/dexie.min.js'});
@@ -41,7 +41,7 @@ async function boot(page) {
             unlockInputs() {},
             hardLock() {}
         };
-    }, attemptId);
+    }, id);
     await page.addScriptTag({path: 'assets/js/exam-sync.js'});
     await page.evaluate(() => window.CbtExamDb.open());
 }
@@ -253,6 +253,70 @@ async function waitForState(page, predicate) {
         assert.equal(cleanupState.identity, null);
         await inspectPage.close();
 
+        // An interrupted in-flight sync must leave the durable mutation queued.
+        // A fresh page retries the exact same mutation ID and receives an accepted ACK.
+        const refreshAttemptId = attemptId + 50;
+        let syncRequestIds = [];
+        const interruptedPage = await context.newPage();
+        await boot(interruptedPage, refreshAttemptId);
+        await interruptedPage.evaluate(async id => {
+            await window.CbtExamDb.sync_queue.put({
+                mutation_id: 'mutation-refresh-retry-1',
+                attempt_id: id,
+                item_id: 19,
+                client_revision: 1,
+                answer_payload: 'C',
+                is_flagged: false,
+                answered_at_client: new Date().toISOString(),
+                client_elapsed_ms: 3000,
+                queued_at: Date.now()
+            });
+        }, refreshAttemptId);
+        await interruptedPage.route('https://cbt-hero.test/api/attempt/' + refreshAttemptId + '/sync', async route => {
+            syncRequestIds.push(route.request().postDataJSON().mutations[0].mutation_id);
+            await route.abort('failed');
+        });
+        await interruptedPage.evaluate(() => window.CbtExamSync.syncOnce());
+        await interruptedPage.waitForTimeout(50);
+        const afterInterruptedFetch = await interruptedPage.evaluate(id =>
+            window.CbtExamDb.sync_queue.where('attempt_id').equals(id).count(), refreshAttemptId);
+        assert.equal(afterInterruptedFetch, 1, 'an interrupted in-flight sync must retain its mutation');
+        await interruptedPage.close();
+
+        const recoveredPage = await context.newPage();
+        await boot(recoveredPage, refreshAttemptId);
+        const recoveredQueue = await recoveredPage.evaluate(id =>
+            window.CbtExamDb.sync_queue.where('attempt_id').equals(id).count(), refreshAttemptId);
+        assert.equal(recoveredQueue, 1, 'refresh/reopen must retain the unacknowledged mutation');
+        await recoveredPage.route('https://cbt-hero.test/api/attempt/' + refreshAttemptId + '/sync', async route => {
+            syncRequestIds.push(route.request().postDataJSON().mutations[0].mutation_id);
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    ok: true,
+                    data: {
+                        server_sync_revision: 3,
+                        acks: [{
+                            mutation_id: 'mutation-refresh-retry-1',
+                            item_id: 19,
+                            client_revision: 1,
+                            accepted: true,
+                            reason: null,
+                            server_revision: 3
+                        }]
+                    }
+                })
+            });
+        });
+        await recoveredPage.evaluate(() => window.CbtExamSync.syncOnce());
+        const afterRetry = await recoveredPage.evaluate(id =>
+            window.CbtExamDb.sync_queue.where('attempt_id').equals(id).count(), refreshAttemptId);
+        assert.equal(afterRetry, 0, 'accepted retry ACK must remove the durable mutation');
+        assert.deepEqual(syncRequestIds, ['mutation-refresh-retry-1', 'mutation-refresh-retry-1'],
+            'retry must preserve the exact original mutation ID');
+        await recoveredPage.close();
+
         const tabOne = await context.newPage();
         const tabTwo = await context.newPage();
         await bootTab(tabOne, attemptId + 1);
@@ -283,7 +347,7 @@ async function waitForState(page, predicate) {
             await right.close();
         }
 
-        process.stdout.write('PASS: Chromium offline recovery + submit guard + FINALIZE + sequential and simultaneous two-tab lock\\n');
+        process.stdout.write('PASS: Chromium offline recovery + submit guard + FINALIZE + refresh retry + sequential and simultaneous two-tab lock\\n');
     } finally {
         await context.close();
         await browser.close();
