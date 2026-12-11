@@ -18,6 +18,7 @@ function createTab(storage, now = 10000) {
         }
     };
     const window = {
+        CbtExamRuntime: runtime,
         crypto: {randomUUID: () => 'tab-' + Math.random().toString(36).slice(2)},
         setInterval() { return 1; },
         addEventListener(name, callback) {
