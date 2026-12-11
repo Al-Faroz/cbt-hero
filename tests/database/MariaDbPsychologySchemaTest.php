@@ -522,6 +522,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                     'credential_revision' => 1,
                 ]])
                 ->withHeaders([
+                    'X-CSRF-TOKEN' => csrf_hash(),
                     'X-CBT-Client-Id' => $clientUuid,
                     'X-CBT-Client-Generation' => '1',
                 ])
@@ -585,6 +586,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                     'credential_revision' => 1,
                 ]])
                 ->withHeaders([
+                    'X-CSRF-TOKEN' => csrf_hash(),
                     'X-CBT-Client-Id' => $clientUuid,
                     'X-CBT-Client-Generation' => '1',
                     'Idempotency-Key' => $finalizeKey,
