@@ -108,7 +108,7 @@ jobs:
 
   mariadb-psychology-integration:
     name: MariaDB 10.4 — Psychology integration database
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       mariadb:
         image: mariadb:10.4
