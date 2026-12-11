@@ -522,14 +522,16 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                     'credential_revision' => 1,
                 ]])
                 ->withHeaders([
+                    'Content-Type' => 'application/json',
                     'X-CSRF-TOKEN' => csrf_hash(),
                     'X-CBT-Client-Id' => $clientUuid,
                     'X-CBT-Client-Generation' => '1',
                 ])
-                ->post('/api/attempt/' . $firstChildAttemptId . '/sync', [
+                ->withBody(json_encode([
                     'base_server_revision' => 0,
                     'mutations' => $mutations,
-                ]);
+                ], JSON_THROW_ON_ERROR))
+                ->post('/api/attempt/' . $firstChildAttemptId . '/sync');
             $this->assertTrue($syncHttp->isOK(), 'Susulan Answer Sync HTTP response: ' . $syncHttp->response()->getBody());
             $syncEnvelope = $syncHttp->response()->getJSON(true);
             $syncResult = [
