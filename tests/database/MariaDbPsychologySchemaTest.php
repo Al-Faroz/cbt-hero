@@ -273,12 +273,6 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 'answer_payload' => json_encode(['text' => 'Jawaban tertulis fixture']),
                 'client_revision' => 1, 'server_revision' => 1, 'scoring_state' => 'PENDING',
             ]);
-            $db->table('attempt_response')->insert([
-                'attempt_id' => $attemptId, 'prepared_assignment_item_id' => $mostLeastAssignmentItemId,
-                'answer_payload' => json_encode(['most' => 'A']),
-                'client_revision' => 1, 'server_revision' => 1, 'scoring_state' => 'PENDING',
-            ]);
-
             $clientUuid = (string) $db->table('attempt')->select('client_uuid')
                 ->where('id', $attemptId)->get()->getRowArray()['client_uuid'];
             $participantFinish = (new \App\Services\AttemptFinalizeService())->finalize(
@@ -320,6 +314,12 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $manualPayload = json_decode((string) $manualSnapshot['payload_json'], true);
             $this->assertEquals(2.0, (float) $manualPayload['total_raw_score']);
             $this->assertEquals(3.0, (float) $manualPayload['total_max_score']);
+
+            $db->table('attempt_response')->insert([
+                'attempt_id' => $attemptId, 'prepared_assignment_item_id' => $mostLeastAssignmentItemId,
+                'answer_payload' => json_encode(['most' => 'A']),
+                'client_revision' => 1, 'server_revision' => 1, 'scoring_state' => 'PENDING',
+            ]);
 
             $partialPair = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt, true);
             $this->assertSame('IN_PROCESS', $partialPair['scoring_status']);
