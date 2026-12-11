@@ -1126,9 +1126,34 @@ class PsychologyInstrumentService
                     $errors[] = 'Skor Maksimum butir #' . $item['psych_item_id']
                         . ' harus sama dengan skor maksimum teoretis matriks (' . $maximumPossible . ').';
                 }
-                foreach ($dimensionScaleMaxima as $dimensionId => $dimensionMaximum) {
-                    $dimensionMaximum = strtoupper((string) $item['item_type']) === 'MOST_LEAST'
-                        ? 2 * (float) $dimensionMaximum : (float) $dimensionMaximum;
+                foreach ($versionDimensionIds as $dimensionId) {
+                    $scaleMaximum = (float) ($dimensionScaleMaxima[$dimensionId] ?? 0);
+                    if (strtoupper((string) $item['item_type']) === 'MOST_LEAST') {
+                        $dimensionMaximum = 2 * $scaleMaximum;
+                    } elseif ((string) $item['response_mode'] === 'MULTIPLE_CHOICE') {
+                        // Every selectable option may be selected; REVERSE roles are
+                        // already rejected for MULTIPLE_CHOICE by the preflight above.
+                        $dimensionMaximum = $scaleMaximum;
+                    } else {
+                        // SINGLE_CHOICE dimension maximum is the largest reachable
+                        // per-option contribution after option-level/item-level reversal.
+                        $dimensionMaximum = 0.0;
+                        foreach ($optionRows as $option) {
+                            $optionId = (int) $option['id'];
+                            $rule = $optionDimensionRows[$optionId][$dimensionId] ?? null;
+                            if ($rule === null || $rule['role'] === 'IGNORE') {
+                                $points = 0.0;
+                            } elseif ($rule['role'] === 'REVERSE') {
+                                $points = max(0.0, $scaleMaximum - (float) $rule['points']);
+                            } else {
+                                $points = (float) $rule['points'];
+                            }
+                            if ((int) ($revision['reverse_scoring'] ?? 0) === 1) {
+                                $points = max(0.0, $scaleMaximum - $points);
+                            }
+                            $dimensionMaximum = max($dimensionMaximum, $points);
+                        }
+                    }
                     $scope = 'dimension:' . (int) $dimensionId;
                     if (array_key_exists($scope, $theoreticalScoreMaxima)) {
                         $theoreticalScoreMaxima[$scope] += $dimensionMaximum;
