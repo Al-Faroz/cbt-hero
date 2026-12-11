@@ -390,6 +390,9 @@ async function waitForState(page, predicate) {
                 window.__pageshowPersisted = event.persisted;
             });
         });
+        await cachedTab.route('https://cbt-hero.test/away', route => route.fulfill({
+            status: 200, contentType: 'text/html', body: '<!doctype html><title>Away</title>'
+        }));
         await cachedTab.goto('https://cbt-hero.test/away');
         await bootTab(competingTab, bfcacheAttemptId);
         await cachedTab.goBack({waitUntil: 'load'});
