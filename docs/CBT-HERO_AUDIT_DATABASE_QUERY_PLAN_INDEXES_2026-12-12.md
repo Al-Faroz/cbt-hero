@@ -144,3 +144,28 @@ Ini mengonfirmasi gap yang sebelumnya hanya terlihat pada dump: schema lokal bel
 
 **Tindakan yang direkomendasikan:** setelah backup lokal diverifikasi, terapkan hanya file `docs/CBT-HERO_PHASE_5P_QUERY_PLAN_INDEX_UPGRADE_2026-12-10.sql`, lalu verifikasi keberadaan indeks dengan `SHOW INDEX`. Tindakan ini mengubah schema, sehingga tidak dilakukan oleh audit ini tanpa persetujuan eksplisit pengguna. Jangan menjalankan seluruh upgrade SQL sekaligus.
 
+
+
+## Verifikasi source code pada commit audit
+
+Source pada commit dasar PR #17 diperiksa langsung untuk memvalidasi bentuk query, bukan hanya menebak dari nama indeks:
+
+- `app/Services/AttemptStartService.php`
+  - START lookup: `attempt WHERE jadwal_id = ? AND peserta_kegiatan_id = ? ORDER BY id DESC`.
+  - Riwayat MAIN/Susulan: `attempt WHERE root_jadwal_id = ? AND peserta_kegiatan_id = ? ORDER BY attempt_no DESC, id DESC`.
+  - Active lock diambil dari `attempt_active_lock` melalui `peserta_id`, lalu join ke `attempt.id`.
+- `app/Services/PreparationService.php`
+  - `readyAssignmentForStart()` mencari `prepared_assignment` berdasarkan jadwal + membership + status READY, dengan urutan `assignment_seq DESC`.
+  - Validasi target Susulan memakai `NOT EXISTS` ke `attempt` berdasarkan jadwal + membership.
+  - Query validasi target juga membaca riwayat root dan status Attempt untuk FIRST_ATTEMPT / REPLACEMENT.
+
+Implikasi indeks dari source dan bukti lokal:
+
+1. `uq_assignment_seq(generated_for_jadwal_id, peserta_kegiatan_id, assignment_seq)` mendukung pencarian Preparation yang diuji; hasil EXPLAIN lokal memilih indeks tersebut.
+2. `uq_attempt_number(root_jadwal_id, peserta_kegiatan_id, attempt_no)` mendukung pencarian riwayat root/membership dan pengurutan nomor Attempt; indeks unik juga menjamin tidak ada duplikasi nomor dalam satu root + membership.
+3. Belum ada indeks yang diawali `(jadwal_id, peserta_kegiatan_id)` pada hasil `SHOW INDEX FROM attempt` lokal. Ini tetap kandidat untuk START lookup dan anti-join Preparation; jangan diterapkan tanpa pembandingan pada fixture representatif karena tabel Attempt lokal kosong.
+4. `attempt_active_lock` memiliki PK `peserta_id` dan unique `attempt_id`, sesuai pola lookup active lock yang ditemukan di source.
+
+## Pemeriksaan CI dokumentasi
+
+GitHub Actions workflow **CBT-HERO Quality Gate**, run #730, pada commit dokumentasi `a2377840c5f9707b96d99afbb5e8eacab71e73eb` selesai dengan conclusion **success**. Perubahan setelah commit tersebut hanya memperbarui dokumentasi audit dan menambahkan satu statement SHOW INDEX read-only; run #730 bukan benchmark database dan tidak memvalidasi query plan pada data produksi.
