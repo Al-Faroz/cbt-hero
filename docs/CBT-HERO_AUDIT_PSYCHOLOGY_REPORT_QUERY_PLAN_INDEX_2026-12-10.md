@@ -457,36 +457,39 @@ Tidak ditemukan jalur snapshot dengan rumus berbeda. Perbedaan skor sementara da
 - Cakupan ini adalah fixture integrasi satu Attempt MATRIX + TEXT. Pengujian variasi MOST_LEAST, beberapa Attempt root–Susulan, serta concurrency antar-transaksi masih merupakan skenario terpisah dan belum diklaim lulus.
 
 
-## Integrasi Jadwal MAIN dengan beberapa Jadwal Susulan Psikologi (11 Desember 2026)
+## Integrasi Jadwal MAIN → beberapa Susulan Psikologi (11 Desember 2026)
 
-### Skenario fixture MariaDB
-- Fixture transaksi rollback diperluas menjadi satu Jadwal MAIN dan dua Jadwal SUSULAN dengan relasi `parent_jadwal_id` ke MAIN yang sama.
-- Ketiga Attempt memakai peserta dan membership yang sama, versi instrumen Psikologi immutable yang sama, serta Prepared Assignment dan respons yang terpisah per Jadwal.
-- Urutan Attempt diuji sebagai MAIN (attempt_no 1), Susulan pertama (attempt_no 2), dan Susulan kedua (attempt_no 3).
-- Seluruh data uji tetap berada di database CI MariaDB 10.4 disposable dan di-rollback; database lokal tidak disentuh.
+### Pembuatan Susulan melalui service aktual
+- Fixture MariaDB menjalankan `SusulanService::create()` dua kali untuk satu Jadwal MAIN dan membership peserta yang sama; kedua Jadwal SUSULAN memiliki `parent_jadwal_id` ke MAIN yang sama.
+- Target pertama bertipe `REPLACEMENT` dan menunjuk Attempt MAIN berstatus `FINISHED`. Hasil service memuat relasi target dan `supersede_attempt_id` yang sesuai.
+- Replay request pertama dengan `Idempotency-Key` dan payload identik mengembalikan Jadwal Susulan yang sama (`replayed=true`), bukan membuat duplikat.
+- Selama target Susulan pertama masih pending, `candidates()` menandai peserta tidak eligible untuk dipilih lagi.
+- Setelah Attempt Susulan pertama tercatat FINISHED, `candidates()` mengizinkan replacement berikutnya dan menunjuk Attempt Susulan pertama sebagai Attempt terbaru.
+- Replacement dengan referensi Attempt MAIN yang sudah bukan Attempt terbaru ditolak `VALIDATION_FAILED`.
+- Susulan kedua berhasil dibuat dengan target replacement yang menunjuk Attempt Susulan pertama.
 
-### Hasil runtime
-- `RescoreService::execute(MAIN)` memproses **3 Attempt** dalam grup root, termasuk kedua Susulan.
-- Snapshot hasil rescore dibuat per Attempt: MAIN melanjutkan versi snapshot 4 → 5; masing-masing Attempt Susulan membuat snapshot provisional versi 1.
-- Setelah rescore grup, `official_result_pointer` tetap menunjuk Attempt Susulan kedua (Attempt terbaru), bukan kembali ke Attempt MAIN atau Susulan pertama.
-- `ResultFinalizationService::finalize(MAIN)` memfinalisasi grup root; snapshot terbaru ketiga Attempt menjadi `FINAL/COMPLETE`.
-- Kedua Jadwal SUSULAN ikut menerima `results_finalized_at` yang sama dengan finalisasi MAIN.
-- Rekonsiliasi akhir memeriksa pointer peserta menunjuk snapshot FINAL milik Attempt Susulan terbaru; snapshot MAIN dan Susulan sebelumnya tetap tersimpan sebagai riwayat FINAL masing-masing Attempt.
-- Pemeriksaan ini juga memastikan setiap snapshot tetap melekat pada Attempt dan `jadwal_id` miliknya, bukan tertukar antar Susulan.
+### Siklus Attempt dan rekonsiliasi hasil
+- Fixture membuat dua Attempt Susulan FINISHED dengan relasi root yang sama; perpindahan status lama ke `SUPERSEDED` dan penghapusan official pointer lama mengikuti kontrak `AttemptStartService::start()`.
+- **Batas penting:** pembuatan Jadwal Susulan diuji melalui `SusulanService::create()`, tetapi pembuatan Attempt Susulan pada fixture masih menggunakan seed database deterministik. Endpoint/service `AttemptStartService::start()` belum dijalankan end-to-end pada skenario ini.
+- Karena `RescoreService::execute(MAIN)` hanya memilih Attempt berstatus `FINISHED`, hasil rescore memproses **1 Attempt**, yaitu replacement terbaru. Attempt MAIN dan Susulan pertama yang sudah `SUPERSEDED` tidak ikut di-rescore.
+- Official pointer lama dihapus ketika Attempt digantikan; setelah rescore, pointer menunjuk Attempt Susulan kedua dan snapshot miliknya.
+- `ResultFinalizationService::finalize(MAIN)` memfinalisasi Attempt FINISHED terbaru saja. Snapshot Attempt Susulan kedua menjadi FINAL/COMPLETE versi 2; snapshot historis MAIN tetap provisional, sedangkan Attempt Susulan pertama yang superseded tidak memiliki snapshot hasil rescore/final.
+- Kedua Jadwal SUSULAN tetap menerima `results_finalized_at` yang sama dengan finalisasi root.
+- Pemeriksaan memastikan pointer final menunjuk snapshot FINAL dari Attempt Susulan kedua, serta snapshot terikat ke Attempt dan `jadwal_id` yang benar.
 
-### MOST_LEAST pada fixture yang sama
-- Satu item MOST_LEAST dengan tiga opsi dan dua dimensi ditambahkan ke fixture.
-- Jawaban satu sisi (Most tanpa Least) diverifikasi tetap `IN_PROCESS`.
-- Setelah pasangan Most dan Least lengkap, scoring menghasilkan total raw 4/7 dan normalized total 57.1429; kedua dimensi raw 2 dengan normalized 66.6667 dan 40.
-- Payload snapshot dan `psych_dimension_result` diverifikasi menggunakan kontribusi dimensi tersebut.
+### MOST_LEAST pada fixture
+- Satu item MOST_LEAST dengan tiga opsi dan dua dimensi ikut diuji.
+- Jawaban satu sisi (Most tanpa Least) tetap `IN_PROCESS`.
+- Pasangan lengkap menghasilkan total raw 4/7 dan normalized total 57.1429; kedua dimensi raw 2 dengan normalized 66.6667 dan 40.
+- Payload snapshot dan `psych_dimension_result` diverifikasi.
 
 ### Verifikasi CI
-- Commit test `bde945155eefa35c960b099f215c5943e1d2ad7f`.
-- Workflow run #485: **MariaDB 10.4 — Psychology integration database PASS, 3 tests / 91 assertions**.
-- PHP 8.2 lint + PHPUnit PASS; PHP 8.3 lint + PHPUnit PASS; JavaScript syntax PASS; MariaDB Phase 9 idempotency migration PASS.
-- PR #15 tetap Draft/Open dan tidak di-merge.
+- Test commit: `9eadcc13a69a4d5f7d031ba39489dc49b7fb43bf`.
+- Workflow run #505: **semua job PASS** — PHP 8.2 lint/PHPUnit, PHP 8.3 lint/PHPUnit, JavaScript syntax, MariaDB Phase 9 idempotency migration, dan MariaDB 10.4 Psychology integration.
+- MariaDB Psychology integration: **3 tests / 102 assertions PASS**.
+- PR #15 tetap Draft/Open dan tidak di-merge. Fixture berjalan di database CI terisolasi dan di-rollback; database lokal tidak disentuh.
 
-### Batas verifikasi
-- **PASS runtime:** satu MAIN → dua SUSULAN, tiga Attempt pada satu peserta, rescore grup, finalisasi grup, riwayat snapshot per Attempt, dan official pointer ke Attempt terbaru.
-- Pembuatan jadwal Susulan pada fixture skenario ini dilakukan dengan seed relasi database secara deterministik; belum merupakan uji end-to-end endpoint/`SusulanService::create()` beserta alur eligibility/target replacement.
-- Concurrency nyata multi-connection (START Susulan bersamaan dengan finalisasi MAIN, serta dua transaksi rescore/finalisasi) belum diuji dan tidak diklaim PASS.
+### Batas verifikasi tersisa
+- **PASS:** pembuatan dua Jadwal SUSULAN melalui `SusulanService::create()`, idempotency replay, pending-target exclusion, replacement terhadap Attempt FINISHED terbaru, penolakan referensi replacement usang, rescore/finalisasi root, dan official pointer ke Attempt pengganti terbaru.
+- **Belum diuji end-to-end:** `AttemptStartService::start()` untuk memulai replacement sungguhan, konsumsi target, pembuatan Attempt ACTIVE, finalisasi peserta, lalu Susulan berikutnya.
+- **Belum diuji:** race condition multi-connection antara START Susulan dengan finalisasi MAIN, serta dua transaksi rescore/finalisasi bersamaan.
