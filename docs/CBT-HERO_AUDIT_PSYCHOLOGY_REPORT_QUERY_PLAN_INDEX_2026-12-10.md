@@ -290,3 +290,28 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 
 ### Batas
 - Audit dan unit test memvalidasi aturan source. Dump lokal belum memiliki data norma instrumen representatif untuk membuktikan hasil transisi READY pada MariaDB.
+
+
+## Audit batas rentang norma terhadap skor teoretis (11 Desember 2026)
+
+### Temuan
+- Pemeriksaan rentang sebelumnya hanya memeriksa urutan batas dan overlap. Norma total/dimensi dapat berada di luar skor yang mungkin dihasilkan instrumen.
+- Pemeriksaan rentang norma lama sempat ditempatkan pada jalur `detail()`, bukan `preflight()`. Jalur detail juga tidak memiliki variabel akumulasi `$errors` / `$warnings`; validasi tersebut dipindahkan ke preflight agar benar-benar menjadi gerbang READY.
+- Akumulasi maksimum dimensi harus mengikuti cara runtime scoring membagi skor: MATRIX berdasarkan kontribusi maksimum matriks; MANUAL berdasarkan bobot alokasi dimensi.
+
+### Perbaikan
+- Preflight menghitung batas maksimum total sebagai jumlah `max_point` seluruh butir.
+- Model MANUAL menghitung maksimum tiap dimensi dari `max_point × weight_percent / 100` untuk seluruh butir.
+- Model MATRIX menghitung maksimum kontribusi dimensi sesuai response mode; MOST_LEAST memakai dua kontribusi maksimum (Sesuai dan Tidak Sesuai).
+- Rentang norma total dibandingkan dengan maksimum total; norma dimensi dibandingkan dengan maksimum dimensi terkait.
+- Batas eksplisit negatif atau melebihi maksimum teoretis ditolak. Batas null tetap didukung sebagai rentang terbuka; secara domain skor, batas bawah terbuka tidak mengizinkan skor negatif dan batas atas terbuka tidak membuat skor di atas maksimum menjadi mungkin.
+- Pemeriksaan ini berjalan pada `preflight()` yang menjadi syarat transisi versi ke READY. Detail instrumen hanya menyajikan data dan tidak menjalankan validasi READY.
+
+### Regression tests
+- Batas total dan dimensi tepat pada maksimum teoretis diterima.
+- Batas maksimum total/dimensi yang melampaui maksimum teoretis ditolak.
+- Batas negatif ditolak.
+- Batas terbuka null tetap diterima.
+
+### Batas
+- Perhitungan unit-level memeriksa algoritme akumulasi dan aturan rentang. Data instrumen nyata di MariaDB tetap diperlukan untuk memverifikasi hasil preflight end-to-end, khususnya kombinasi matriks dan bobot MANUAL.
