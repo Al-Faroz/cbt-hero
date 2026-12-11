@@ -66,6 +66,14 @@ jobs:
           done
           node --test tests/js/*.test.js
 
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+
+      - name: Browser E2E — offline recovery with real IndexedDB
+        run: node tests/browser/exam-sync-offline-recovery.e2e.cjs
+
   mariadb-phase9:
     name: MariaDB 10.4 — Phase 9 idempotency migration
     runs-on: ubuntu-latest
