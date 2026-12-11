@@ -14,7 +14,8 @@ class AttemptFullscreenGuardService
         array $payload,
         string $clientUuid,
         int $generation,
-        string $idempotencyKey
+        string $idempotencyKey,
+        ?int $credentialRevision = null
     ): array {
         $ops = new ParticipantOperationService();
         $ownership = new AttemptOwnershipService();
@@ -36,7 +37,11 @@ class AttemptFullscreenGuardService
         $db = Database::connect();
         $db->transBegin();
         try {
-            $db->query('SELECT id FROM peserta WHERE id = ? FOR UPDATE', [$participantId])->getRowArray();
+            $sessionError = (new ParticipantSessionGuardService())->lockActive($db, $participantId, $credentialRevision);
+            if ($sessionError !== null) {
+                $db->transRollback();
+                return $this->error($sessionError['status'], $sessionError['code'], $sessionError['message']);
+            }
             $attempt = $ownership->owned($db, $participantId, $attemptId, true);
             if ($attempt === null) {
                 $db->transRollback();
@@ -181,7 +186,11 @@ class AttemptFullscreenGuardService
         $db->transBegin();
 
         try {
-            $db->query('SELECT id FROM peserta WHERE id = ? FOR UPDATE', [$participantId])->getRowArray();
+            $sessionError = (new ParticipantSessionGuardService())->lockActive($db, $participantId, $credentialRevision);
+            if ($sessionError !== null) {
+                $db->transRollback();
+                return $this->error($sessionError['status'], $sessionError['code'], $sessionError['message']);
+            }
             $attempt = $ownership->owned($db, $participantId, $attemptId, true);
             if ($attempt === null) {
                 $db->transRollback();
