@@ -128,3 +128,20 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 - Unit test mencakup ukuran halaman untuk 0, 50, 100, 10.000, dan 20.000 dimensi; serta batas lebar CSV pada 4.092 dan 4.093 dimensi.
 - Batas 10.000 adalah pengendali jumlah record skor dimensi yang dimuat per halaman, bukan jaminan angka peak memory absolut. Payload snapshot, metadata dimensi, buffer driver database, ukuran teks interpretasi, serta runtime PHP masih memengaruhi RAM.
 - Pengukuran peak memory, EXPLAIN aktual, dan export end-to-end pada MariaDB lokal representatif tetap belum dapat dinyatakan PASS tanpa data Attempt/Result yang memadai.
+
+
+## Audit payload snapshot untuk export CSV/XLSX (11 Desember 2026)
+
+### Temuan
+- Query halaman export CSV dan XLSX sebelumnya memilih seluruh kolom `result_snapshot.payload_json`, padahal laporan hanya memakai enam atribut: status normalisasi, formula normalisasi, skor normalisasi total, kunci populasi, kategori norma total, dan interpretasi norma total.
+- Payload snapshot dapat memuat metadata/hasil lain yang tidak dibutuhkan laporan. Mengambil seluruh LONGTEXT/JSON menambah transfer database dan pemakaian memory per halaman.
+
+### Perbaikan
+- Query export CSV dan XLSX sekarang mengambil hanya enam atribut laporan dengan `JSON_EXTRACT` dan `JSON_UNQUOTE` di MariaDB.
+- Setiap ekstraksi dilindungi `JSON_VALID`; payload tidak valid diperlakukan sebagai atribut kosong, mengikuti perilaku `json_decode` lama yang menghasilkan nilai fallback.
+- Service membentuk struktur payload ringkas dari alias kolom tersebut; logika status normalisasi dan format laporan tetap memakai struktur yang sama.
+- Unit test memverifikasi pemetaan keenam atribut dan fallback payload kosong.
+
+### Batas
+- Database tetap harus membaca dokumen JSON untuk mengekstrak path yang diminta; optimasi ini mengurangi data yang dikirim ke PHP, bukan biaya baca fisik seluruh dokumen di storage.
+- Belum ada pengukuran byte transfer, peak memory, atau EXPLAIN aktual pada MariaDB lokal dengan data representatif. Belum boleh menyimpulkan angka penghematan RAM/performa sebelum pengukuran.
