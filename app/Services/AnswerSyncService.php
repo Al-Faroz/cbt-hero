@@ -10,7 +10,7 @@ class AnswerSyncService
 {
     private const MAX_BATCH = 50;
 
-    public function sync(int $participantId, int $attemptId, array $payload, string $clientUuid, int $generation): array
+    public function sync(int $participantId, int $attemptId, array $payload, string $clientUuid, int $generation, ?int $credentialRevision = null): array
     {
         $mutations = $payload['mutations'] ?? null;
         if (!is_array($mutations) || count($mutations) < 1 || count($mutations) > self::MAX_BATCH)
@@ -18,6 +18,11 @@ class AnswerSyncService
 
         $db = Database::connect(); $db->transBegin();
         try {
+            $sessionError = (new ParticipantSessionGuardService())->lockActive($db, $participantId, $credentialRevision);
+            if ($sessionError !== null) {
+                $db->transRollback();
+                return $this->error($sessionError['status'], $sessionError['code'], $sessionError['message']);
+            }
             $ownership = new AttemptOwnershipService();
             $attempt = $ownership->owned($db, $participantId, $attemptId, true);
             if ($attempt === null) {
