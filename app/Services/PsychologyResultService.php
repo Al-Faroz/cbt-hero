@@ -796,8 +796,7 @@ class PsychologyResultService
                 if ($normalizationStatus === 'INVALID_MAXIMUM'
                     && ($normalizationFormula !== 'PERCENT_OF_MAX' || $maximum > 0)) return false;
                 if ($normalizationStatus === 'PENDING_SCORING') return false;
-                if (!in_array($normalizationStatus, ['NOT_CONFIGURED', 'UNSUPPORTED_FORMULA', 'INVALID_MAXIMUM'], true)
-                    && !($normalizationStatus === 'APPLIED' && $normalizationFormula !== 'PERCENT_OF_MAX')) return false;
+                if (!in_array($normalizationStatus, ['NOT_CONFIGURED', 'UNSUPPORTED_FORMULA', 'INVALID_MAXIMUM'], true)) return false;
             }
 
             $normStatus = strtoupper(trim((string) ($snapshot['norm_status'] ?? '')));
