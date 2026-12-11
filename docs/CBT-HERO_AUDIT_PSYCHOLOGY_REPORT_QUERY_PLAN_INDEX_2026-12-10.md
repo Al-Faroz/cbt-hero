@@ -216,3 +216,24 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 ### Pengujian
 - Unit test mencakup total cocok, final score berbeda, total payload hilang, maksimum lebih kecil dari skor, agregat dimensi berbeda, dan snapshot non-COMPLETE.
 - Uji integrasi MariaDB dengan data snapshot riil belum tersedia pada dump lokal yang diberikan.
+
+
+## Audit konsistensi normalisasi dan norma dimensi (11 Desember 2026)
+
+### Temuan
+- Snapshot menyimpan dua status yang berbeda: `normalization_status` untuk formula skor normalisasi (`PERCENT_OF_MAX`) dan `norm_status` untuk pencocokan norma populasi. Keduanya tidak boleh disamakan.
+- Skor normalisasi dimensi dihitung dari raw score / maksimum dimensi. NULL tetap sah bila maksimum dimensi nol; kategori/interpretasi norma dapat NULL ketika norma tidak tersedia atau tidak cocok.
+- Export sebelumnya hanya menyaring skor normalisasi di luar rentang menjadi kosong. Nilai total yang tidak cocok dengan rumus snapshot dan metadata status yang kontradiktif belum memblokir export.
+
+### Perbaikan
+- CSV dan XLSX kini mengambil `norm_status` dari payload snapshot bersama metadata normalisasi yang sudah dipilih.
+- Validasi bersama menolak status `APPLIED/PERCENT_OF_MAX` jika skor normalisasi total hilang, di luar 0–100, atau tidak sama dengan `final_score / total_max_score × 100` (toleransi 0,0001).
+- Nilai normalisasi dimensi non-NULL wajib finite dan berada pada 0–100. NULL tetap diperbolehkan karena maksimum per dimensi tidak disimpan pada kontrak snapshot.
+- Status selain APPLIED tidak boleh menyimpan nilai normalisasi; kombinasi formula/status yang bertentangan ditolak.
+- Konsistensi norma diperiksa terpisah: `NO_MATCH` dan `POPULATION_KEY_MISSING` tidak boleh memiliki kategori norma; `APPLIED/PARTIAL` harus memiliki setidaknya satu kategori hasil norma. Kunci populasi juga harus konsisten dengan statusnya.
+- Kategori per dimensi tidak diwajibkan selalu terisi karena suatu dimensi dapat tidak memiliki cakupan norma, termasuk pada status norma parsial.
+
+### Pengujian dan batas
+- Regression unit mencakup normalisasi cocok/tidak cocok, nilai dimensi di luar rentang, norma parsial, no-match, populasi kosong, serta NULL yang sah.
+- Validasi rasio normalisasi per dimensi secara matematis belum dapat dilakukan: maksimum tiap dimensi belum disimpan dalam `psych_dimension_result` maupun kontrak snapshot. Tidak ada maksimum yang direka.
+- Fixture MariaDB dan ekspor CSV/XLSX dengan snapshot riil masih menunggu DB berisi data representatif.
