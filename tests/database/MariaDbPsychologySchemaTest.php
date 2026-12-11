@@ -58,6 +58,169 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
         }
     }
 
+
+    public function testMatrixScoringUsesImmutableMariaDbFixtureAndReconcilesDimensions(): void
+    {
+        $this->requireMariaDbIntegration();
+        $db = Database::connect('tests');
+        $db->transBegin();
+
+        try {
+            $db->table('rombel')->insert([
+                'tingkat' => 7, 'kode_rombel' => 'CI' . random_int(1000, 9999),
+                'display_name' => 'CI Psychology Fixture', 'status' => 'ACTIVE',
+            ]);
+            $rombelId = (int) $db->insertID();
+
+            $db->table('peserta')->insert([
+                'nisn' => 'CI' . bin2hex(random_bytes(6)), 'nama' => 'Psychology CI Fixture',
+                'jenis_kelamin' => 'L', 'rombel_id' => $rombelId, 'status' => 'ACTIVE',
+            ]);
+            $pesertaId = (int) $db->insertID();
+
+            $db->table('kegiatan')->insert([
+                'nama' => 'Psychology CI Fixture', 'jenis' => 'UJIAN',
+                'tahun_pelajaran' => '2026/2027', 'semester' => 'GANJIL', 'status' => 'DRAFT',
+            ]);
+            $kegiatanId = (int) $db->insertID();
+
+            $db->table('peserta_kegiatan')->insert([
+                'kegiatan_id' => $kegiatanId, 'peserta_id' => $pesertaId,
+                'nisn_snapshot' => 'CI-FIXTURE', 'nama_snapshot' => 'Psychology CI Fixture',
+                'jenis_kelamin_snapshot' => 'L', 'rombel_snapshot' => '7-CI',
+                'assignment_source' => 'UNKNOWN',
+            ]);
+            $membershipId = (int) $db->insertID();
+
+            $db->table('psych_instrument')->insert([
+                'kegiatan_id' => $kegiatanId, 'nama' => 'Scoring Equivalence Fixture',
+                'status' => 'READY', 'scoring_model' => 'MATRIX',
+            ]);
+            $instrumentId = (int) $db->insertID();
+
+            $db->table('psych_dimension')->insertBatch([
+                ['psych_instrument_id' => $instrumentId, 'code' => 'D1', 'name' => 'Dimension One', 'sort_order' => 1],
+                ['psych_instrument_id' => $instrumentId, 'code' => 'D2', 'name' => 'Dimension Two', 'sort_order' => 2],
+            ]);
+            $dimensionRows = $db->table('psych_dimension')->where('psych_instrument_id', $instrumentId)->orderBy('id')->get()->getResultArray();
+            $dimensionOne = (int) $dimensionRows[0]['id'];
+            $dimensionTwo = (int) $dimensionRows[1]['id'];
+
+            $config = ['scoring' => ['normalization' => ['formula' => 'PERCENT_OF_MAX']]];
+            $db->table('psych_instrument_version')->insert([
+                'psych_instrument_id' => $instrumentId, 'version_no' => 1,
+                'version_label' => 'CI Fixture v1', 'status' => 'READY',
+                'scoring_model' => 'MATRIX', 'config_json' => json_encode($config),
+                'fingerprint' => hash('sha256', 'cbt-hero-mariadb-psychology-fixture'),
+                'locked_at' => date('Y-m-d H:i:s'),
+            ]);
+            $versionId = (int) $db->insertID();
+
+            $db->table('psych_section')->insert([
+                'psych_instrument_version_id' => $versionId, 'section_key' => 'MAIN',
+                'name' => 'Main Section', 'section_type' => 'ITEM', 'response_mode' => 'SINGLE_CHOICE',
+                'sort_order' => 1, 'is_required' => 1,
+            ]);
+            $sectionId = (int) $db->insertID();
+
+            $db->table('psych_item')->insert([
+                'psych_instrument_id' => $instrumentId, 'stable_key' => 'ci-' . bin2hex(random_bytes(5)),
+                'current_revision_no' => 1, 'status' => 'ACTIVE', 'sort_order' => 1,
+            ]);
+            $itemId = (int) $db->insertID();
+
+            $db->table('psych_item_revision')->insert([
+                'psych_item_id' => $itemId, 'revision_no' => 1, 'item_type' => 'SINGLE_CHOICE',
+                'content_html' => '<p>Fixture item</p>', 'reverse_scoring' => 0,
+                'metadata_json' => '{}', 'change_kind' => 'INITIAL',
+            ]);
+            $revisionId = (int) $db->insertID();
+
+            $db->table('psych_option')->insertBatch([
+                ['psych_item_revision_id' => $revisionId, 'option_key' => 'A', 'content_html' => 'A', 'sort_order' => 1],
+                ['psych_item_revision_id' => $revisionId, 'option_key' => 'B', 'content_html' => 'B', 'sort_order' => 2],
+            ]);
+            $options = $db->table('psych_option')->where('psych_item_revision_id', $revisionId)->orderBy('id')->get()->getResultArray();
+
+            $db->table('psych_scoring_matrix')->insertBatch([
+                ['psych_item_revision_id' => $revisionId, 'psych_option_id' => (int) $options[0]['id'], 'psych_dimension_id' => $dimensionOne, 'response_role' => 'SELECT', 'points' => 1],
+                ['psych_item_revision_id' => $revisionId, 'psych_option_id' => (int) $options[0]['id'], 'psych_dimension_id' => $dimensionTwo, 'response_role' => 'SELECT', 'points' => 0],
+                ['psych_item_revision_id' => $revisionId, 'psych_option_id' => (int) $options[1]['id'], 'psych_dimension_id' => $dimensionOne, 'response_role' => 'SELECT', 'points' => 0],
+                ['psych_item_revision_id' => $revisionId, 'psych_option_id' => (int) $options[1]['id'], 'psych_dimension_id' => $dimensionTwo, 'response_role' => 'SELECT', 'points' => 1],
+            ]);
+
+            $db->table('psych_version_dimension')->insertBatch([
+                ['psych_instrument_version_id' => $versionId, 'psych_dimension_id' => $dimensionOne, 'dimension_code_snapshot' => 'D1', 'dimension_name_snapshot' => 'Dimension One', 'sort_order' => 1],
+                ['psych_instrument_version_id' => $versionId, 'psych_dimension_id' => $dimensionTwo, 'dimension_code_snapshot' => 'D2', 'dimension_name_snapshot' => 'Dimension Two', 'sort_order' => 2],
+            ]);
+            $db->table('psych_version_item')->insert([
+                'psych_instrument_version_id' => $versionId, 'psych_section_id' => $sectionId,
+                'psych_item_id' => $itemId, 'psych_item_revision_id' => $revisionId,
+                'sequence_no' => 1, 'max_point' => 1, 'metadata_json' => '{}',
+            ]);
+
+            $db->table('jadwal')->insert([
+                'kegiatan_id' => $kegiatanId, 'psych_instrument_id' => $instrumentId,
+                'psych_instrument_version_id' => $versionId, 'jenis_jadwal' => 'MAIN',
+                'mulai_at' => date('Y-m-d H:i:s'), 'batas_mulai_at' => date('Y-m-d H:i:s'),
+                'durasi_seconds' => 3600, 'access_state' => 'BUKA',
+            ]);
+            $jadwalId = (int) $db->insertID();
+
+            $db->table('prepared_assignment')->insert([
+                'generated_for_jadwal_id' => $jadwalId, 'peserta_kegiatan_id' => $membershipId,
+                'assignment_seq' => 1, 'status' => 'READY',
+                'psych_instrument_version_id' => $versionId, 'psych_population_key_snapshot' => '7_CI',
+            ]);
+            $assignmentId = (int) $db->insertID();
+
+            $db->table('prepared_assignment_item')->insert([
+                'prepared_assignment_id' => $assignmentId, 'sequence_no' => 1,
+                'psych_item_id' => $itemId, 'psych_item_revision_id' => $revisionId,
+                'metadata_json' => json_encode([
+                    'response_mode' => 'SINGLE_CHOICE', 'max_point' => 1, 'section_type' => 'ITEM',
+                ]),
+            ]);
+            $assignmentItemId = (int) $db->insertID();
+
+            $db->table('attempt')->insert([
+                'peserta_id' => $pesertaId, 'peserta_kegiatan_id' => $membershipId,
+                'jadwal_id' => $jadwalId, 'root_jadwal_id' => $jadwalId,
+                'prepared_assignment_id' => $assignmentId, 'attempt_no' => 1,
+                'status' => 'FINISHED', 'finish_reason' => 'SUBMIT',
+                'start_at' => date('Y-m-d H:i:s'), 'finish_at' => date('Y-m-d H:i:s'),
+                'deadline_at' => date('Y-m-d H:i:s'), 'duration_seconds_snapshot' => 3600,
+                'nama_snapshot' => 'Psychology CI Fixture', 'rombel_snapshot' => '7-CI',
+            ]);
+            $attemptId = (int) $db->insertID();
+
+            $db->table('attempt_response')->insert([
+                'attempt_id' => $attemptId, 'prepared_assignment_item_id' => $assignmentItemId,
+                'answer_payload' => json_encode(['selected' => ['A']]),
+                'client_revision' => 1, 'server_revision' => 1,
+                'effective_score' => 1, 'auto_score' => 1, 'scoring_state' => 'AUTO',
+            ]);
+
+            $attempt = $db->table('attempt')->where('id', $attemptId)->get()->getRowArray();
+            $attempt['psych_instrument_id'] = $instrumentId;
+            $snapshot = (new \\App\\Services\\PsychologyScoringService())->snapshot($db, $attempt, true);
+
+            $this->assertSame('COMPLETE', $snapshot['scoring_status']);
+            $this->assertEquals(1.0, (float) $snapshot['final_score']);
+            $this->assertEquals(1.0, (float) $snapshot['payload']['total_raw_score']);
+            $this->assertEquals(1.0, (float) $snapshot['payload']['total_max_score']);
+            $this->assertSame('APPLIED', $snapshot['payload']['normalization_status']);
+            $this->assertEquals(100.0, (float) $snapshot['payload']['total_normalized_score']);
+            $this->assertCount(2, $snapshot['dimensions']);
+            $this->assertEquals(1.0, (float) $snapshot['dimensions'][0]['raw_score']);
+            $this->assertEquals(0.0, (float) $snapshot['dimensions'][1]['raw_score']);
+            $this->assertEquals(100.0, (float) $snapshot['dimensions'][0]['normalized_score']);
+            $this->assertEquals(0.0, (float) $snapshot['dimensions'][1]['normalized_score']);
+        } finally {
+            $db->transRollback();
+        }
+    }
+
     public function testDedicatedDatabaseSupportsTransactionalRollback(): void
     {
         $this->requireMariaDbIntegration();
