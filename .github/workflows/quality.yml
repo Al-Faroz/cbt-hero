@@ -220,4 +220,10 @@ jobs:
             exit 1
           fi
           echo "CI4 root route responded with HTTP $http_code; browser assertions will verify the participant login view."
-          node tests/browser/real-backend-participant-flow.e2e.cjs
+          node tests/browser/real-backend-participant-flow.e2e.cjs || {
+            echo '--- CI4 server log ---'
+            cat /tmp/cbt-hero-ci4-server.log || true
+            echo '--- CI4 application logs ---'
+            find writable/logs -maxdepth 1 -type f -name '*.log' -print -exec tail -n 160 {} \; 2>/dev/null || true
+            exit 1
+          }
