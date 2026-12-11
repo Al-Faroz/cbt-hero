@@ -74,6 +74,9 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $snapshot = [[
             'result_snapshot_id' => 101, 'scoring_status' => 'COMPLETE',
             'final_score' => '80.0000', 'total_raw_score' => '80.0000', 'total_max_score' => '100.0000',
+            'normalization_status' => 'NOT_CONFIGURED', 'normalization_formula' => null,
+            'total_normalized_score' => null, 'norm_status' => 'NO_MATCH',
+            'population_key_snapshot' => 'GRADE_7', 'total_norm_category' => null,
         ]];
 
         $this->assertTrue($method->invoke($service, [101], $dimensions, $rows, $snapshot));
