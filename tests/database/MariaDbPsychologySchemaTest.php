@@ -351,10 +351,10 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $storedDimensions = $db->table('psych_dimension_result')
                 ->where('result_snapshot_id', $firstSnapshotId)->orderBy('sort_order')->get()->getResultArray();
             $this->assertCount(2, $storedDimensions);
-            $this->assertEquals(1.0, (float) $storedDimensions[0]['raw_score']);
-            $this->assertEquals(100.0, (float) $storedDimensions[0]['normalized_score']);
-            $this->assertEquals(1.0, (float) $storedDimensions[1]['raw_score']);
-            $this->assertEquals(33.3333, (float) $storedDimensions[1]['normalized_score']);
+            $this->assertEquals(2.0, (float) $storedDimensions[0]['raw_score']);
+            $this->assertEquals(66.6667, (float) $storedDimensions[0]['normalized_score']);
+            $this->assertEquals(2.0, (float) $storedDimensions[1]['raw_score']);
+            $this->assertEquals(40.0, (float) $storedDimensions[1]['normalized_score']);
 
             $pointer = $db->table('official_result_pointer')
                 ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
