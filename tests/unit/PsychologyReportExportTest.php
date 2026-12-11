@@ -47,7 +47,7 @@ final class PsychologyReportExportTest extends CIUnitTestCase
             ->join('attempt AS a', 'a.id = op.attempt_id', 'left');
         $method->invoke($service, $nullCursor, ['rombel' => 'VII-A', 'nomor_peserta' => null, 'pointer_id' => 100]);
         $nullSql = $nullCursor->getCompiledSelect();
-        $this->assertStringContainsString('a`.`nomor_peserta_snapshot` IS NOT NULL', $nullSql);
+        $this->assertStringContainsString('a.nomor_peserta_snapshot IS NOT NULL', $nullSql);
         $this->assertStringContainsString('op`.`id` > 100', $nullSql);
         $this->assertStringContainsString('a`.`rombel_snapshot` >', $nullSql);
 
