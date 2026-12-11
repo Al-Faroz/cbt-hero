@@ -338,8 +338,9 @@ class PsychologyResultService
             if (fputcsv($handle, $header) === false) throw new RuntimeException('Header CSV gagal ditulis.');
 
             $pageSize = $this->exportPageSize(count($dimensions));
-            for ($offset = 0; $offset < $participantCount; $offset += $pageSize) {
-                $results = $db->table('official_result_pointer AS op')
+            $cursor = null;
+            while (true) {
+                $query = $db->table('official_result_pointer AS op')
                     ->select('op.id AS pointer_id, op.result_snapshot_id, op.attempt_id, a.id AS matched_attempt_id, '
                         . 'a.root_jadwal_id AS attempt_root_jadwal_id, rs.id AS matched_snapshot_id, '
                         . 'rs.attempt_id AS snapshot_attempt_id, rs.result_type AS snapshot_result_type, '
@@ -364,9 +365,11 @@ class PsychologyResultService
                     ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
                     ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id', 'left')
                     ->join('result_snapshot AS rs', "rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id AND rs.result_type = 'PSYCHOLOGY'", 'left')
-                    ->where('op.root_jadwal_id', $jadwalId)
-                    ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
-                    ->orderBy('op.id', 'ASC')->limit($pageSize, $offset)->get()->getResultArray();
+                    ->where('op.root_jadwal_id', $jadwalId);
+                $this->applyPsychologyExportCursor($query, $cursor);
+                $results = $query->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
+                    ->orderBy('op.id', 'ASC')->limit($pageSize)->get()->getResultArray();
+                if ($results === []) break;
 
                 $snapshotIds = [];
                 foreach ($results as $result) {
@@ -451,7 +454,9 @@ class PsychologyResultService
                     foreach ($dimensions as $dimension) $row[] = $isScoringComplete ? $this->csvSafe($scores[(int) $dimension['id']]['interpretation'] ?? '') : '';
                     if (fputcsv($handle, $row) === false) throw new RuntimeException('Baris CSV gagal ditulis.');
                 }
-                unset($results, $snapshotIds, $dimensionScoreMap);
+                $lastResult = $results[count($results) - 1];
+                $cursor = ['rombel' => $lastResult['rombel_snapshot'], 'nomor_peserta' => $lastResult['nomor_peserta_snapshot'], 'pointer_id' => (int) $lastResult['pointer_id']];
+                unset($results, $snapshotIds, $dimensionScoreMap, $lastResult);
             }
 
             if (!fflush($handle)) throw new RuntimeException('File CSV gagal diselesaikan.');
@@ -544,9 +549,9 @@ class PsychologyResultService
         ): \Generator {
             yield $dimensionSheet ? $dimensionHeaders : $summaryHeaders;
             $pageSize = $this->exportPageSize(count($dimensions));
-            $offset = 0;
+            $cursor = null;
             while (true) {
-                $results = $db->table('official_result_pointer AS op')
+                $query = $db->table('official_result_pointer AS op')
                     ->select('op.id AS pointer_id, op.result_snapshot_id, op.attempt_id, a.id AS matched_attempt_id, '
                         . 'a.root_jadwal_id AS attempt_root_jadwal_id, rs.id AS matched_snapshot_id, '
                         . 'rs.attempt_id AS snapshot_attempt_id, rs.result_type AS snapshot_result_type, '
@@ -571,9 +576,11 @@ class PsychologyResultService
                     ->join('peserta_kegiatan AS pk', 'pk.id = op.peserta_kegiatan_id', 'left')
                     ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id', 'left')
                     ->join('result_snapshot AS rs', "rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id AND rs.result_type = 'PSYCHOLOGY'", 'left')
-                    ->where('op.root_jadwal_id', $jadwalId)
-                    ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
-                    ->orderBy('op.id', 'ASC')->limit($pageSize, $offset)->get()->getResultArray();
+                    ->where('op.root_jadwal_id', $jadwalId);
+                $this->applyPsychologyExportCursor($query, $cursor);
+                $results = $query->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
+                    ->orderBy('op.id', 'ASC')->limit($pageSize)->get()->getResultArray();
+                if ($results === []) break;
                 if ($results === []) break;
 
                 $snapshotIds = [];
@@ -654,8 +661,9 @@ class PsychologyResultService
                         }
                     }
                 }
-                unset($scoreMap, $results);
-                $offset += $pageSize;
+                $lastResult = $results[count($results) - 1];
+                $cursor = ['rombel' => $lastResult['rombel_snapshot'], 'nomor_peserta' => $lastResult['nomor_peserta_snapshot'], 'pointer_id' => (int) $lastResult['pointer_id']];
+                unset($scoreMap, $results, $lastResult);
             }
         };
 
@@ -711,6 +719,25 @@ class PsychologyResultService
               )";
         $row = Database::connect()->query($sql, [$jadwalId])->getRowArray();
         return (int) ($row['missing_count'] ?? 0);
+    }
+
+    private function applyPsychologyExportCursor($query, ?array $cursor): void
+    {
+        if ($cursor === null) return;
+        $query->groupStart()
+            ->where('a.rombel_snapshot >', $cursor['rombel'])
+            ->orGroupStart()->where('a.rombel_snapshot', $cursor['rombel'])->groupStart();
+        if ($cursor['nomor_peserta'] === null) {
+            $query->where('a.nomor_peserta_snapshot IS NOT NULL', null, false)
+                ->orGroupStart()->where('a.nomor_peserta_snapshot IS NULL', null, false)
+                    ->where('op.id >', $cursor['pointer_id'])->groupEnd();
+        } else {
+            $query->where('a.nomor_peserta_snapshot IS NOT NULL', null, false)
+                ->groupStart()->where('a.nomor_peserta_snapshot >', $cursor['nomor_peserta'])
+                    ->orGroupStart()->where('a.nomor_peserta_snapshot', $cursor['nomor_peserta'])
+                        ->where('op.id >', $cursor['pointer_id'])->groupEnd()->groupEnd();
+        }
+        $query->groupEnd()->groupEnd()->groupEnd();
     }
 
     private function csvColumnCountFits(int $dimensionCount): bool
