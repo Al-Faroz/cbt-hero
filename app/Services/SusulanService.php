@@ -258,7 +258,7 @@ class SusulanService
             $after = $this->find($susulanId);
             $this->audit($susulanId, 'CREATE_SUSULAN', null, $after, $actor);
             if ($db->transStatus() === false || $db->transCommit() === false)
-                throw new RuntimeException('Commit Susulan gagal.');
+                throw new RuntimeException('Commit Susulan gagal: ' . json_encode($db->error()));
             return ['ok' => true, 'status' => 201, 'item' => $after, 'replayed' => false];
         } catch (Throwable $e) {
             $db->transRollback();
