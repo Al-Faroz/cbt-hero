@@ -488,8 +488,12 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $finalPointer = $db->table('official_result_pointer')
                 ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
                 ->get()->getRowArray();
-            $this->assertSame($attemptId, (int) $finalPointer['attempt_id']);
-            $this->assertSame((int) $finalSnapshot['id'], (int) $finalPointer['result_snapshot_id']);
+            $latestSusulanSnapshot = $db->table('result_snapshot')
+                ->where('attempt_id', $susulanAttemptIds[1])
+                ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
+            $this->assertSame($susulanAttemptIds[1], (int) $finalPointer['attempt_id']);
+            $this->assertSame((int) $latestSusulanSnapshot['id'], (int) $finalPointer['result_snapshot_id']);
+            $this->assertNotSame((int) $finalSnapshot['id'], (int) $finalPointer['result_snapshot_id']);
         } finally {
             $db->transRollback();
         }
