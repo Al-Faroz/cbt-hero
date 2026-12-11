@@ -295,7 +295,8 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertCount(2, $storedDimensions);
             $this->assertEquals(1.0, (float) $storedDimensions[0]['raw_score']);
             $this->assertEquals(100.0, (float) $storedDimensions[0]['normalized_score']);
-            $this->assertEquals(0.0, (float) $storedDimensions[1]['raw_score']);
+            $this->assertEquals(1.0, (float) $storedDimensions[1]['raw_score']);
+            $this->assertEquals(33.3333, (float) $storedDimensions[1]['normalized_score']);
 
             $pointer = $db->table('official_result_pointer')
                 ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
