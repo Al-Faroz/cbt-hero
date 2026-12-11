@@ -216,6 +216,35 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertEquals(0.0, (float) $snapshot['dimensions'][1]['raw_score']);
             $this->assertEquals(100.0, (float) $snapshot['dimensions'][0]['normalized_score']);
             $this->assertEquals(0.0, (float) $snapshot['dimensions'][1]['normalized_score']);
+
+            $snapshotService = new \\App\\Services\\ResultSnapshotService();
+            $firstSnapshotId = $snapshotService->create($db, $attempt, $snapshot, false);
+            $firstStored = $db->table('result_snapshot')->where('id', $firstSnapshotId)->get()->getRowArray();
+            $this->assertSame(1, (int) $firstStored['snapshot_version']);
+            $this->assertSame('PSYCHOLOGY', $firstStored['result_type']);
+            $this->assertSame(0, (int) $firstStored['is_final']);
+
+            $storedDimensions = $db->table('psych_dimension_result')
+                ->where('result_snapshot_id', $firstSnapshotId)->orderBy('sort_order')->get()->getResultArray();
+            $this->assertCount(2, $storedDimensions);
+            $this->assertEquals(1.0, (float) $storedDimensions[0]['raw_score']);
+            $this->assertEquals(100.0, (float) $storedDimensions[0]['normalized_score']);
+            $this->assertEquals(0.0, (float) $storedDimensions[1]['raw_score']);
+
+            $pointer = $db->table('official_result_pointer')
+                ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
+                ->get()->getRowArray();
+            $this->assertNotNull($pointer);
+            $this->assertSame($attemptId, (int) $pointer['attempt_id']);
+            $this->assertSame($firstSnapshotId, (int) $pointer['result_snapshot_id']);
+
+            $secondSnapshotId = $snapshotService->create($db, $attempt, $snapshot, false);
+            $secondStored = $db->table('result_snapshot')->where('id', $secondSnapshotId)->get()->getRowArray();
+            $this->assertSame(2, (int) $secondStored['snapshot_version']);
+            $latestPointer = $db->table('official_result_pointer')
+                ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
+                ->get()->getRowArray();
+            $this->assertSame($secondSnapshotId, (int) $latestPointer['result_snapshot_id']);
         } finally {
             $db->transRollback();
         }
