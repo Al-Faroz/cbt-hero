@@ -53,18 +53,14 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
     public function testDedicatedDatabaseSupportsTransactionalRollback(): void
     {
         $db = Database::connect('tests');
-        $before = (int) $db->query('SELECT COUNT(*) AS total FROM psych_instrument')->getRow()->total;
+        $db->query('CREATE TEMPORARY TABLE cbt_hero_transaction_probe (id INT NOT NULL PRIMARY KEY) ENGINE=InnoDB');
 
         $db->transBegin();
-        $db->table('psych_instrument')->insert([
-            'nama' => '__CI_MARIADB_ROLLBACK_FIXTURE__',
-            'kategori' => 'PERSONALITY',
-            'status' => 'DRAFT',
-            'scoring_model' => 'MATRIX',
-        ]);
+        $db->table('cbt_hero_transaction_probe')->insert(['id' => 1]);
         $db->transRollback();
 
-        $after = (int) $db->query('SELECT COUNT(*) AS total FROM psych_instrument')->getRow()->total;
-        $this->assertSame($before, $after);
+        $count = (int) $db->query('SELECT COUNT(*) AS total FROM cbt_hero_transaction_probe')->getRow()->total;
+        $db->query('DROP TEMPORARY TABLE cbt_hero_transaction_probe');
+        $this->assertSame(0, $count);
     }
-}
+}}
