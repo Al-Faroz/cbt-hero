@@ -357,6 +357,8 @@ class PsychologyResultService
                         . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.normalization_status\')) ELSE NULL END AS normalization_status, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.normalization_formula\')) ELSE NULL END AS normalization_formula, '
+                        . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_raw_score\')) ELSE NULL END AS total_raw_score, '
+                        . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_max_score\')) ELSE NULL END AS total_max_score, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_normalized_score\')) ELSE NULL END AS total_normalized_score, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.population_key_snapshot\')) ELSE NULL END AS population_key_snapshot, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_norm.category\')) ELSE NULL END AS total_norm_category, '
@@ -414,7 +416,7 @@ class PsychologyResultService
                     $dimensionRows = $db->table('psych_dimension_result')
                         ->whereIn('result_snapshot_id', $snapshotIdChunk)
                         ->get()->getResultArray();
-                    if (!$this->hasCompleteDimensionResultCoverage($snapshotIdChunk, $dimensions, $dimensionRows)) {
+                    if (!$this->hasCompleteDimensionResultCoverage($snapshotIdChunk, $dimensions, $dimensionRows, $results)) {
                         return $this->error(409, 'PSYCHOLOGY_DIMENSION_RESULT_INCOMPLETE',
                             'Export dibatalkan: data skor dimensi snapshot tidak lengkap atau memuat dimensi di luar versi instrumen.');
                     }
@@ -570,6 +572,8 @@ class PsychologyResultService
                         . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.normalization_status\')) ELSE NULL END AS normalization_status, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.normalization_formula\')) ELSE NULL END AS normalization_formula, '
+                        . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_raw_score\')) ELSE NULL END AS total_raw_score, '
+                        . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_max_score\')) ELSE NULL END AS total_max_score, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_normalized_score\')) ELSE NULL END AS total_normalized_score, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.population_key_snapshot\')) ELSE NULL END AS population_key_snapshot, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_norm.category\')) ELSE NULL END AS total_norm_category, '
@@ -619,7 +623,7 @@ class PsychologyResultService
                     $dimensionRows = $db->table('psych_dimension_result')
                         ->whereIn('result_snapshot_id', $snapshotChunk)
                         ->get()->getResultArray();
-                    if (!$this->hasCompleteDimensionResultCoverage($snapshotChunk, $dimensions, $dimensionRows)) {
+                    if (!$this->hasCompleteDimensionResultCoverage($snapshotChunk, $dimensions, $dimensionRows, $results)) {
                         throw new RuntimeException('Export dibatalkan: data skor dimensi snapshot tidak lengkap atau memuat dimensi di luar versi instrumen.');
                     }
                     foreach ($dimensionRows as $dimensionRow) {
@@ -723,7 +727,7 @@ class PsychologyResultService
         return (int) ($row['missing_count'] ?? 0);
     }
 
-    private function hasCompleteDimensionResultCoverage(array $snapshotIds, array $dimensions, array $rows): bool
+    private function hasCompleteDimensionResultCoverage(array $snapshotIds, array $dimensions, array $rows, array $snapshots = []): bool
     {
         $expected = array_fill_keys(array_map(static fn ($dimension): int => (int) $dimension['id'], $dimensions), true);
         $seen = [];
@@ -742,7 +746,36 @@ class PsychologyResultService
         foreach (array_keys($allowedSnapshots) as $snapshotId) {
             if (count($seen[$snapshotId] ?? []) !== count($expected)) return false;
         }
+
+        $rowsBySnapshot = [];
+        foreach ($rows as $row) {
+            $rowsBySnapshot[(int) $row['result_snapshot_id']][] = $row;
+        }
+        foreach ($snapshots as $snapshot) {
+            if ((string) ($snapshot['scoring_status'] ?? '') !== 'COMPLETE'
+                || ($snapshot['final_score'] ?? null) === null) continue;
+            $finalScore = $this->finiteNumericValue($snapshot['final_score']);
+            $payloadTotal = $this->finiteNumericValue($snapshot['total_raw_score'] ?? null);
+            $maximum = $this->finiteNumericValue($snapshot['total_max_score'] ?? null);
+            if ($finalScore === null || $payloadTotal === null || $maximum === null
+                || $maximum < 0 || $finalScore < -0.0001 || $finalScore > $maximum + 0.0001
+                || abs($finalScore - $payloadTotal) > 0.0001) return false;
+            $dimensionTotal = 0.0;
+            foreach ($rowsBySnapshot[(int) ($snapshot['result_snapshot_id'] ?? 0)] ?? [] as $row) {
+                $raw = $this->finiteNumericValue($row['raw_score'] ?? null);
+                if ($raw === null || $raw < -0.0001) return false;
+                $dimensionTotal += $raw;
+            }
+            if (abs($dimensionTotal - $finalScore) > 0.0001) return false;
+        }
         return true;
+    }
+
+    private function finiteNumericValue($value): ?float
+    {
+        if (!is_numeric($value)) return null;
+        $number = (float) $value;
+        return is_finite($number) ? $number : null;
     }
 
     private function applyPsychologyExportCursor($query, ?array $cursor): void
