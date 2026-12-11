@@ -164,7 +164,8 @@ class AttemptFullscreenGuardService
         array $payload,
         string $clientUuid,
         int $generation,
-        string $idempotencyKey
+        string $idempotencyKey,
+        ?int $credentialRevision = null
     ): array {
         $ops = new ParticipantOperationService();
         $ownership = new AttemptOwnershipService();
