@@ -14,7 +14,8 @@ class AttemptFinalizeService
         array $payload,
         string $idempotencyKey,
         string $clientUuid,
-        int $generation
+        int $generation,
+        ?int $credentialRevision = null
     ): array {
         $reason = strtoupper(trim(is_scalar($payload['finish_reason'] ?? null) ? (string) $payload['finish_reason'] : ''));
         if (!in_array($reason, ['SUBMIT', 'TIMEOUT'], true))
@@ -36,6 +37,11 @@ class AttemptFinalizeService
 
         $db = Database::connect(); $db->transBegin();
         try {
+            $sessionError = (new ParticipantSessionGuardService())->lockActive($db, $participantId, $credentialRevision);
+            if ($sessionError !== null) {
+                $db->transRollback();
+                return $this->error($sessionError['status'], $sessionError['code'], $sessionError['message']);
+            }
             $ownership = new AttemptOwnershipService();
             $attempt = $ownership->owned($db, $participantId, $attemptId, true);
             if ($attempt === null) {
