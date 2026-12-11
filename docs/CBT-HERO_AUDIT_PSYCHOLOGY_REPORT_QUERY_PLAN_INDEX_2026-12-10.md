@@ -424,3 +424,24 @@ Tidak ditemukan jalur snapshot dengan rumus berbeda. Perbedaan skor sementara da
 ### Batas hasil
 - **FIXED / TESTED:** jalur koneksi MariaDB terisolasi, instalasi schema + upgrade Psikologi berurutan, pemeriksaan tabel InnoDB, dan rollback transaksi.
 - **BLOCKED / NOT YET TESTED:** fixture instrumen READY, graph Prepared Assignment/Attempt/response, lalu eksekusi layanan aktual untuk empat jalur peserta FINALIZE, koreksi manual, rescore, dan finalisasi manager. Belum ada klaim kesetaraan snapshot/scoring runtime.
+
+
+## Fixture scoring Psikologi MariaDB dan persistensi snapshot (11 Desember 2026)
+
+### Fixture deterministik
+- Test menanam graph sementara dalam transaksi rollback pada database CI MariaDB 10.4: rombel/peserta/Kegiatan/membership, instrumen MATRIX + versi READY/fingerprint, dua dimensi, section, item/revision, dua opsi dan grid matrix lengkap, jadwal MAIN, Prepared Assignment + item, Attempt FINISHED, dan respons.
+- Input SINGLE_CHOICE memilih opsi A; aturan matrix memberi 1 poin ke D1 dan 0 ke D2. Maksimum total 1.
+- Konfigurasi normalisasi `PERCENT_OF_MAX`; populasi snapshot `7_CI`.
+- Seluruh fixture di-rollback; tidak menyentuh database lokal maupun data aplikasi.
+
+### Hasil runtime yang diuji
+- `PsychologyScoringService::snapshot()`: COMPLETE, total raw 1/1, normalized total 100, D1 raw/normalized 1/100, D2 0/0, normalisasi APPLIED.
+- `ResultSnapshotService::create()`: snapshot PSYCHOLOGY provisional tersimpan; dua `psych_dimension_result` sesuai payload.
+- Snapshot version bertambah 1 → 2 pada Attempt yang sama.
+- `official_result_pointer` menunjuk snapshot terbaru untuk root Jadwal + membership yang sama.
+- Test MariaDB: **3 tests / 50 assertions PASS** pada run CI #457; PHP 8.2, PHP 8.3, JavaScript, dan Phase 9 migration job juga PASS.
+
+### Batas cakupan saat ini
+- **PASS:** runtime MATRIX scoring dan persistensi snapshot/dimension/pointer pada MariaDB 10.4.
+- **BELUM DIUJI:** jalur orkestrasi `AttemptFinalizeService::finalize()` peserta, `ManualOverrideService::apply()`, `RescoreService::execute()`, dan `ResultFinalizationService::finalize()` dalam satu fixture operasional. Kesetaraan empat jalur belum boleh dinyatakan lulus.
+- Berikutnya: perluas fixture menjadi dua Attempt/instrumen (objective MATRIX dan respons TEXT yang memerlukan koreksi manual), lalu panggil keempat service publik dan bandingkan snapshot, dimensi, versi, serta pointer.
