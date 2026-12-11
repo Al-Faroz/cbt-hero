@@ -22,7 +22,8 @@ class FinalizeController extends BaseController
             is_array($json) ? $json : [],
             $key,
             trim((string) $this->request->getHeaderLine('X-CBT-Client-Id')),
-            (int) $this->request->getHeaderLine('X-CBT-Client-Generation')
+            (int) $this->request->getHeaderLine('X-CBT-Client-Generation'),
+            is_scalar($auth['credential_revision'] ?? null) ? (int) $auth['credential_revision'] : null
         );
 
         return ($result['ok'] ?? false)
