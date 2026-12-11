@@ -134,7 +134,7 @@ const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
             generation: fixture.client_generation
         });
 
-        assert.equal(sync.status, 200, 'real MariaDB Answer Sync must return HTTP 200');
+        assert.equal(sync.status, 200, 'real MariaDB Answer Sync must return HTTP 200: ' + JSON.stringify(sync.body));
         assert.equal(sync.body?.ok, true, JSON.stringify(sync.body));
         assert.equal(sync.body?.data?.acks?.length, 1);
         assert.equal(sync.body.data.acks[0].accepted, true, JSON.stringify(sync.body.data.acks[0]));
