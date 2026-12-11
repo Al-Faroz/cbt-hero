@@ -162,6 +162,8 @@ class PsychologyScoringService
 
         if ($itemCount === 0) throw new \RuntimeException('Psychology assignment contains no instrument items.');
 
+        $this->assertSnapshotScoreBounds($total, $totalMaximum, $dimensionScores, $dimensionMaxima);
+
         $populationKey = trim((string) ($assignment['psych_population_key_snapshot'] ?? ''));
         $totalNorm = null;
         $normMatches = 0;
@@ -197,11 +199,18 @@ class PsychologyScoringService
                 $normalizationStatus = 'INVALID_MAXIMUM';
             } else {
                 $totalNormalized = round(($total / $totalMaximum) * 100, 4);
+                if (!is_finite($totalNormalized) || $totalNormalized < 0 || $totalNormalized > 100.0001) {
+                    throw new \RuntimeException('Total normalization is outside 0–100.');
+                }
                 $normalizationStatus = 'APPLIED';
                 foreach ($dimensionScores as $dimensionId => &$dimension) {
                     $maximum = (float) ($dimensionMaxima[$dimensionId] ?? 0);
                     if ($maximum > 0) {
                         $dimension['normalized_score'] = round(((float) $dimension['raw_score'] / $maximum) * 100, 4);
+                        if (!is_finite($dimension['normalized_score']) || $dimension['normalized_score'] < 0
+                            || $dimension['normalized_score'] > 100.0001) {
+                            throw new \RuntimeException('Dimension normalization is outside 0–100.');
+                        }
                     }
                 }
                 unset($dimension);
@@ -243,6 +252,42 @@ class PsychologyScoringService
             'scoring_status' => $complete ? 'COMPLETE' : 'IN_PROCESS',
             'payload' => $payload, 'items' => $items, 'dimensions' => $dimensionResults,
         ];
+    }
+
+    /**
+     * Enforce the same theoretical score bounds at snapshot level for every
+     * scoring model, after all item contributions have been accumulated.
+     */
+    private function assertSnapshotScoreBounds(
+        float $total,
+        float $totalMaximum,
+        array $dimensionScores,
+        array $dimensionMaxima
+    ): void {
+        $tolerance = 0.0001;
+        if (!is_finite($total) || !is_finite($totalMaximum)
+            || $total < -$tolerance || $totalMaximum < 0
+            || $total > $totalMaximum + $tolerance) {
+            throw new \RuntimeException('Psychology total score is outside its theoretical maximum.');
+        }
+
+        $dimensionTotal = 0.0;
+        foreach ($dimensionScores as $dimensionId => $dimension) {
+            $raw = (float) ($dimension['raw_score'] ?? NAN);
+            $maximum = (float) ($dimensionMaxima[$dimensionId] ?? NAN);
+            if (!is_finite($raw) || !is_finite($maximum)
+                || $raw < -$tolerance || $maximum < 0
+                || $raw > $maximum + $tolerance) {
+                throw new \RuntimeException(
+                    'Psychology dimension #' . (int) $dimensionId . ' is outside its theoretical maximum.'
+                );
+            }
+            $dimensionTotal += $raw;
+        }
+
+        if (!is_finite($dimensionTotal) || abs($dimensionTotal - $total) > $tolerance) {
+            throw new \RuntimeException('Psychology dimension scores do not reconcile with the total score.');
+        }
     }
 
     private function scoreMatrixItem(
