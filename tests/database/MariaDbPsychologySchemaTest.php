@@ -9,8 +9,16 @@ use Config\Database;
  */
 final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 {
+    private function requireMariaDbIntegration(): void
+    {
+        if (getenv('CBT_HERO_TEST_DB_DRIVER') !== 'MySQLi') {
+            $this->markTestSkipped('Requires the dedicated MariaDB integration job.');
+        }
+    }
+
     public function testDedicatedConnectionUsesMariaDbAndPsychologySnapshotSchema(): void
     {
+        $this->requireMariaDbIntegration();
         $db = Database::connect('tests');
         $this->assertSame('MySQLi', $db->DBDriver);
 
@@ -52,8 +60,9 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
     public function testDedicatedDatabaseSupportsTransactionalRollback(): void
     {
+        $this->requireMariaDbIntegration();
         $db = Database::connect('tests');
-        $db->query('CREATE TEMPORARY TABLE cbt_hero_transaction_probe (id INT NOT NULL PRIMARY KEY) ENGINE=InnoDB');
+        $db->query('CREATE TEMPORARY TABLE cbt_hero_transaction_probe (id INT NOT NULL PRIMARY KEY)');
 
         $db->transBegin();
         $db->table('cbt_hero_transaction_probe')->insert(['id' => 1]);
