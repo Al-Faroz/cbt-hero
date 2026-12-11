@@ -310,6 +310,9 @@ class PsychologyResultService
             'finalization_mismatch_count' => $finalizationMismatchCount,
             'attempt_replacement_mismatch_count' => $attemptReplacementMismatchCount,
             'snapshot_version_mismatch_count' => $snapshotVersionMismatchCount,
+            'snapshot_normalization_mismatch_count' => count(array_filter($rows, static fn(array $row): bool =>
+                (string) ($row['scoring_status'] ?? '') === 'SNAPSHOT_NORMALIZATION_MISMATCH'
+            )),
             'raw_score' => $this->descriptiveStatistics($rawScores),
             'normalized_score' => $this->descriptiveStatistics($normalizedScores),
             'normalization_status' => array_count_values($normalizationStatuses),
@@ -1353,6 +1356,10 @@ class PsychologyResultService
         if ((int) ($data['summary']['finalization_mismatch_count'] ?? 0) > 0) {
             return $this->error(409, 'PSYCHOLOGY_FINALIZATION_MISMATCH',
                 'PDF dibatalkan karena status FINAL/provisional snapshot tidak konsisten dengan finalisasi Jadwal utama.');
+        }
+        if ((int) ($data['summary']['snapshot_normalization_mismatch_count'] ?? 0) > 0) {
+            return $this->error(409, 'PSYCHOLOGY_SNAPSHOT_NORMALIZATION_MISMATCH',
+                'PDF dibatalkan karena skor, normalisasi, atau norma snapshot tidak konsisten dengan data hasil dimensi.');
         }
 
         $rows = [];
