@@ -138,7 +138,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
             $db->table('psych_section')->insert([
                 'psych_instrument_version_id' => $versionId, 'section_key' => 'MAIN',
-                'name' => 'Main Section', 'section_type' => 'ITEM', 'response_mode' => 'SINGLE_CHOICE',
+                'name' => 'Main Section', 'section_type' => 'OBJECTIVE', 'response_mode' => 'SINGLE_CHOICE',
                 'sort_order' => 1, 'is_required' => 1,
             ]);
             $sectionId = (int) $db->insertID();
