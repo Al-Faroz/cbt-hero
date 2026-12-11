@@ -163,3 +163,20 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 - Unit test mengompilasi predicate untuk cursor nomor peserta NULL dan non-NULL, serta memeriksa tie-breaker ID pointer.
 - Belum ada benchmark EXPLAIN/time comparison pada data produksi representatif. Keyset menghindari OFFSET, tetapi sort berdasarkan kolom Attempt snapshot tetap dapat memerlukan filesort; indeks tambahan tidak ditambahkan tanpa EXPLAIN.
 - Perubahan data selama export tetap dikendalikan oleh transaksi REPEATABLE READ dan asumsi tabel InnoDB.
+
+
+## Audit kesetaraan output CSV dan XLSX (11 Desember 2026)
+
+### Pemeriksaan
+- Kedua format membaca Jadwal, official pointer, Attempt, snapshot, versi instrumen, status FINAL/provisional, payload normalisasi, dan skor dimensi melalui validasi yang sama.
+- Urutan peserta sama: rombel, nomor peserta, lalu ID official pointer. CSV menampilkan skor dimensi sebagai empat kelompok kolom; sheet Dimensi XLSX menampilkan dimensi sebagai baris. Keduanya merujuk snapshot dan daftar dimensi versi instrumen yang sama.
+- Ringkasan kedua format menggunakan status scoring yang sama, fallback `SCORE_MISSING`, label status yang sama, dan syarat normalisasi yang sama. Sheet Dimensi XLSX menulis angka sebagai numeric cell; CSV menulis representasi tekstual CSV. Nilai kosong tetap kosong pada kedua format.
+- Kedua sheet XLSX memulai cursor sendiri dan membaca dalam transaksi REPEATABLE READ yang sama. CSV memakai cursor satu traversal dan transaksi REPEATABLE READ tersendiri.
+
+### Gap yang ditemukan dan diperbaiki
+- CI sebelumnya gagal pada assertion test yang mengharapkan identifier ber-backtick, padahal Query Builder sengaja menulis ekspresi `IS NULL/IS NOT NULL` sebagai raw SQL tanpa quoting. Assertion diperbaiki agar memeriksa SQL aktual yang dihasilkan.
+- Ditemukan guard halaman kosong ganda pada generator XLSX setelah migrasi keyset; duplikasi dihapus. Satu guard tetap menghentikan traversal saat tidak ada baris berikutnya.
+
+### Batas verifikasi
+- Pemeriksaan source memastikan pemetaan field dan aturan status konsisten, tetapi belum merupakan perbandingan byte-for-byte file CSV dan XLSX dari dataset database yang sama.
+- Belum ada fixture integrasi MariaDB berisi peserta lintas rombel, nomor peserta NULL/duplikat, dimensi lengkap/tidak lengkap, snapshot FINAL/provisional, dan hasil Susulan. Uji end-to-end dua format tetap perlu dilakukan pada DB lokal dengan data uji representatif.
