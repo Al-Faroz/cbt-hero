@@ -343,3 +343,41 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 - Unit regression ditambahkan pada `PsychologyAnswerMatrixGridTest`.
 - CI dan lint harus selesai pada head terbaru sebelum status test dinyatakan PASS.
 - Belum ada uji end-to-end scoring lintas MATRIX, MANUAL, SINGLE_CHOICE, MULTIPLE_CHOICE, MOST_LEAST, dan TEXT dengan data instrumen nyata pada MariaDB lokal.
+
+
+## Audit kesetaraan scoring peserta, koreksi manual, rescore, dan finalisasi (11 Desember 2026)
+
+### Hasil penelusuran jalur snapshot
+| Jalur | Pembentuk snapshot | Hasil |
+|---|---|---|
+| Peserta menyelesaikan Attempt | `AttemptFinalizeService` → `PsychologyScoringService::snapshot()` | Satu sumber scoring |
+| Force finish oleh manager | `AttemptFinalizeService::forceFinishLocked()` → `PsychologyScoringService::snapshot()` | Satu sumber scoring |
+| Koreksi nilai manual | `ManualOverrideService` → `PsychologyScoringService::snapshot()` | Satu sumber scoring |
+| Rescore | `RescoreService` → `PsychologyScoringService::snapshot()` | Satu sumber scoring |
+| Finalisasi hasil manager | `ResultFinalizationService` → `PsychologyScoringService::snapshot()` | Menghitung ulang melalui sumber yang sama |
+
+Semua jalur menyimpan hasil melalui `ResultSnapshotService::create()`, termasuk baris item, dimensi, versi snapshot, dan official result pointer. Dengan demikian, tidak ada implementasi rumus snapshot paralel yang berpotensi berbeda antarjalur.
+
+### Perbandingan skor saat jawaban diterima dan snapshot resmi
+- `PsychologyAnswerService` menghitung skor sementara untuk ACK jawaban.
+- `PsychologyScoringService` menghitung ulang dari jawaban tersimpan dan matriks pada revision yang dipatok Prepared Assignment.
+- SINGLE_CHOICE: keduanya menggunakan maksimum per dimensi dari opsi SELECT, peran REVERSE, serta pembalikan skor tingkat item.
+- MULTIPLE_CHOICE: keduanya menjumlahkan kontribusi SELECT; REVERSE tidak diperbolehkan.
+- MOST_LEAST: keduanya menggunakan kontribusi Most ditambah selisih maksimum dimensi dan nilai opsi Least; skor snapshot juga membagi hasil per dimensi.
+- MANUAL dan TEXT: snapshot memakai `effective_score` yang telah divalidasi terhadap maksimum butir dan dialokasikan menurut `dimension_map`.
+- Normalisasi dan norma diterapkan ketika snapshot dihitung, bukan dari skor ACK peserta.
+
+### Pengamanan yang sudah ada
+- Matrix contract memeriksa grid opsi × dimensi, peran, nilai, maksimum teoretis, dan kesesuaian `max_point` saat jawaban diterima.
+- Snapshot menghitung ulang dari jawaban tersimpan dan memeriksa grid serta maksimum teoretis lagi.
+- Koreksi manual menolak MATRIX yang tidak memakai model MANUAL dan menolak respons kosong.
+- Rescore dan finalisasi menolak campuran domain atau versi instrumen pada grup Jadwal root–Susulan.
+- Finalisasi menghitung ulang semua Attempt FINISHED dan menolak jika masih ada scoring IN_PROCESS.
+
+### Kesimpulan audit
+Tidak ditemukan jalur snapshot dengan rumus berbeda. Perbedaan skor sementara dan skor resmi memang disengaja: skor ACK bukan sumber hasil resmi; snapshot menghitung ulang dari data jawaban dan versi instrumen immutable. Tidak dilakukan perubahan rumus pada tahap ini karena tidak ada bukti ketidaksesuaian yang dapat dibenarkan.
+
+### Batas verifikasi
+- Penelusuran source dilakukan pada semua jalur di atas.
+- Belum ada pengujian integrasi MariaDB dengan fixture instrumen nyata yang menjalankan input identik melalui ACK peserta, koreksi manual, rescore, dan finalisasi, lalu membandingkan seluruh kolom snapshot dan `psych_dimension_result`.
+- Oleh karena itu, kesimpulan ini adalah PASS pada kesamaan jalur implementasi/source, bukan klaim PASS untuk uji integrasi runtime.
