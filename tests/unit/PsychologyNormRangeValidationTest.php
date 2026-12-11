@@ -25,7 +25,7 @@ final class PsychologyNormRangeValidationTest extends CIUnitTestCase
         ];
     }
 
-    public function testOpenEndedAndSeparatedRangesAreValid(): void
+    public function testOpenEndedSeparatedRangesAreValidAndReportGaps(): void
     {
         $result = $this->validate([
             $this->row(1, null, 20),
@@ -34,7 +34,7 @@ final class PsychologyNormRangeValidationTest extends CIUnitTestCase
         ]);
 
         $this->assertSame([], $result['errors']);
-        $this->assertSame([], $result['warnings']);
+        $this->assertCount(2, $result['warnings']);
     }
 
     public function testGapsAreWarningsRatherThanErrors(): void
