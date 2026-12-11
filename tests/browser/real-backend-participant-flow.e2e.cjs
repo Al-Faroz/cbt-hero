@@ -1,0 +1,195 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {chromium} = require('playwright');
+
+const baseUrl = process.env.CBT_HERO_E2E_BASE_URL || 'http://127.0.0.1:8080';
+const fixturePath = process.env.CBT_HERO_BROWSER_E2E_FIXTURE || '/tmp/cbt-hero-browser-fixture.json';
+const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
+
+(async () => {
+    const browser = await chromium.launch({headless: true});
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const failedRequests = [];
+
+    try {
+        page.on('requestfailed', request => failedRequests.push({
+            url: request.url(),
+            error: request.failure()?.errorText || 'unknown'
+        }));
+
+        // Real participant portal and real CI4 login/session cookie.
+        await page.goto(baseUrl + '/', {waitUntil: 'networkidle'});
+        assert.equal(await page.locator('[data-participant-login-form]').count(), 1);
+        await page.locator('[name="username"]').fill(fixture.username);
+        await page.locator('[name="password"]').fill(fixture.password);
+        await Promise.all([
+            page.waitForURL('**/ujian', {timeout: 15000}),
+            page.locator('[data-participant-login-form] button[type="submit"]').click()
+        ]);
+
+        const session = await page.evaluate(async () => {
+            const response = await fetch('/api/auth/session', {
+                credentials: 'same-origin',
+                headers: {'Accept': 'application/json'}
+            });
+            return {status: response.status, body: await response.json()};
+        });
+        assert.equal(session.status, 200, 'real participant session endpoint must accept the login cookie');
+        assert.equal(session.body?.ok, true);
+        assert.equal(session.body?.data?.logged_in, true);
+        assert.equal(session.body?.data?.username, fixture.username);
+
+        const mutation = {
+            mutation_id: 'chromium-real-backend-' + fixture.attempt_id,
+            item_id: fixture.item_id,
+            client_revision: 1,
+            answer_payload: fixture.answer_payload,
+            is_flagged: false,
+            answered_at_client: new Date().toISOString(),
+            client_elapsed_ms: 1250
+        };
+        const syncBody = {
+            base_server_revision: 0,
+            mutations: [mutation]
+        };
+
+        // Simulate a dropped network request. The browser retries the exact same
+        // durable mutation ID against the real Answer Sync endpoint.
+        let abortFirstSync = true;
+        await page.route('**/api/attempt/' + fixture.attempt_id + '/sync', async route => {
+            if (abortFirstSync) {
+                abortFirstSync = false;
+                await route.abort('failed');
+                return;
+            }
+            await route.continue();
+        });
+
+        const firstAttempt = await page.evaluate(async ({attemptId, body, clientId, generation}) => {
+            try {
+                const response = await fetch('/api/attempt/' + attemptId + '/sync', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                        'X-CBT-Client-Id': clientId,
+                        'X-CBT-Client-Generation': String(generation)
+                    },
+                    body: JSON.stringify(body)
+                });
+                return {reachedServer: true, status: response.status, body: await response.json()};
+            } catch (error) {
+                return {reachedServer: false, error: String(error)};
+            }
+        }, {
+            attemptId: fixture.attempt_id,
+            body: syncBody,
+            clientId: fixture.client_uuid,
+            generation: fixture.client_generation
+        });
+        assert.equal(firstAttempt.reachedServer, false, 'first browser sync request must be interrupted');
+
+        const sync = await page.evaluate(async ({attemptId, body, clientId, generation}) => {
+            const response = await fetch('/api/attempt/' + attemptId + '/sync', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                    'X-CBT-Client-Id': clientId,
+                    'X-CBT-Client-Generation': String(generation)
+                },
+                body: JSON.stringify(body)
+            });
+            return {status: response.status, body: await response.json()};
+        }, {
+            attemptId: fixture.attempt_id,
+            body: syncBody,
+            clientId: fixture.client_uuid,
+            generation: fixture.client_generation
+        });
+
+        assert.equal(sync.status, 200, 'real MariaDB Answer Sync must return HTTP 200');
+        assert.equal(sync.body?.ok, true, JSON.stringify(sync.body));
+        assert.equal(sync.body?.data?.acks?.length, 1);
+        assert.equal(sync.body.data.acks[0].accepted, true, JSON.stringify(sync.body.data.acks[0]));
+        assert.equal(sync.body.data.acks[0].mutation_id, mutation.mutation_id);
+        assert.equal(Number(sync.body.data.server_sync_revision), 1);
+
+        // FINALIZE uses the same authenticated browser session, CSRF token,
+        // client identity and server revision produced by the real sync request.
+        const finishKey = 'chromium-finalize-' + fixture.attempt_id;
+        const finalized = await page.evaluate(async ({attemptId, revision, clientId, generation, key}) => {
+            const response = await fetch('/api/attempt/' + attemptId + '/finalize', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                    'Idempotency-Key': key,
+                    'X-CBT-Client-Id': clientId,
+                    'X-CBT-Client-Generation': String(generation)
+                },
+                body: JSON.stringify({
+                    finish_reason: 'SUBMIT',
+                    last_server_revision: revision
+                })
+            });
+            return {status: response.status, body: await response.json()};
+        }, {
+            attemptId: fixture.attempt_id,
+            revision: sync.body.data.server_sync_revision,
+            clientId: fixture.client_uuid,
+            generation: fixture.client_generation,
+            key: finishKey
+        });
+
+        assert.equal(finalized.status, 200, 'real MariaDB FINALIZE must return HTTP 200');
+        assert.equal(finalized.body?.ok, true, JSON.stringify(finalized.body));
+        assert.ok(finalized.body?.data?.redirect, 'FINALIZE must return the real result redirect');
+
+        const replay = await page.evaluate(async ({attemptId, revision, clientId, generation, key}) => {
+            const response = await fetch('/api/attempt/' + attemptId + '/finalize', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+                    'Idempotency-Key': key,
+                    'X-CBT-Client-Id': clientId,
+                    'X-CBT-Client-Generation': String(generation)
+                },
+                body: JSON.stringify({
+                    finish_reason: 'SUBMIT',
+                    last_server_revision: revision
+                })
+            });
+            return {status: response.status, body: await response.json()};
+        }, {
+            attemptId: fixture.attempt_id,
+            revision: sync.body.data.server_sync_revision,
+            clientId: fixture.client_uuid,
+            generation: fixture.client_generation,
+            key: finishKey
+        });
+
+        assert.equal(replay.status, 200, 'FINALIZE idempotency replay must succeed');
+        assert.equal(replay.body?.ok, true, JSON.stringify(replay.body));
+
+        console.log('PASS: Chromium real CI4 participant login/session + interrupted sync retry + MariaDB Answer Sync + FINALIZE + idempotent FINALIZE replay');
+    } finally {
+        await context.close();
+        await browser.close();
+    }
+})().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});
