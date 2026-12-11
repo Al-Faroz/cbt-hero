@@ -68,12 +68,16 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $method = new ReflectionMethod($service, 'hasCompleteDimensionResultCoverage');
         $dimensions = [['id' => 11], ['id' => 12]];
         $rows = [
-            ['result_snapshot_id' => 101, 'psych_dimension_id' => 11, 'raw_score' => '30.0000'],
-            ['result_snapshot_id' => 101, 'psych_dimension_id' => 12, 'raw_score' => '50.0000'],
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 11, 'dimension_code_snapshot' => 'D11', 'dimension_name_snapshot' => 'Dimensi 11', 'sort_order' => 1, 'raw_score' => '30.0000', 'normalized_score' => null, 'category' => null, 'interpretation' => null],
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 12, 'dimension_code_snapshot' => 'D12', 'dimension_name_snapshot' => 'Dimensi 12', 'sort_order' => 2, 'raw_score' => '50.0000', 'normalized_score' => null, 'category' => null, 'interpretation' => null],
         ];
         $snapshot = [[
             'result_snapshot_id' => 101, 'scoring_status' => 'COMPLETE',
             'final_score' => '80.0000', 'total_raw_score' => '80.0000', 'total_max_score' => '100.0000',
+            'dimensions_json' => json_encode([
+                ['psych_dimension_id' => 11, 'code' => 'D11', 'name' => 'Dimensi 11', 'raw_score' => 30, 'normalized_score' => null, 'category' => null, 'interpretation' => null, 'sort_order' => 1],
+                ['psych_dimension_id' => 12, 'code' => 'D12', 'name' => 'Dimensi 12', 'raw_score' => 50, 'normalized_score' => null, 'category' => null, 'interpretation' => null, 'sort_order' => 2],
+            ]),
             'normalization_status' => 'NOT_CONFIGURED', 'normalization_formula' => null,
             'total_normalized_score' => null, 'norm_status' => 'NO_MATCH',
             'population_key_snapshot' => 'GRADE_7', 'total_norm_category' => null,
@@ -103,12 +107,16 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $method = new ReflectionMethod($service, 'hasCompleteDimensionResultCoverage');
         $dimensions = [['id' => 11], ['id' => 12]];
         $rows = [
-            ['result_snapshot_id' => 101, 'psych_dimension_id' => 11, 'raw_score' => 30, 'normalized_score' => 60, 'category' => 'SEDANG'],
-            ['result_snapshot_id' => 101, 'psych_dimension_id' => 12, 'raw_score' => 20, 'normalized_score' => null, 'category' => null],
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 11, 'dimension_code_snapshot' => 'D11', 'dimension_name_snapshot' => 'Dimensi 11', 'sort_order' => 1, 'raw_score' => 30, 'normalized_score' => 60, 'category' => 'SEDANG', 'interpretation' => 'Interpretasi sedang'],
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 12, 'dimension_code_snapshot' => 'D12', 'dimension_name_snapshot' => 'Dimensi 12', 'sort_order' => 2, 'raw_score' => 20, 'normalized_score' => null, 'category' => null, 'interpretation' => null],
         ];
         $snapshot = [
             'result_snapshot_id' => 101, 'scoring_status' => 'COMPLETE',
             'final_score' => 50, 'total_raw_score' => 50, 'total_max_score' => 100,
+            'dimensions_json' => json_encode([
+                ['psych_dimension_id' => 11, 'code' => 'D11', 'name' => 'Dimensi 11', 'raw_score' => 30, 'normalized_score' => 60, 'category' => 'SEDANG', 'interpretation' => 'Interpretasi sedang', 'sort_order' => 1],
+                ['psych_dimension_id' => 12, 'code' => 'D12', 'name' => 'Dimensi 12', 'raw_score' => 20, 'normalized_score' => null, 'category' => null, 'interpretation' => null, 'sort_order' => 2],
+            ]),
             'normalization_status' => 'APPLIED', 'normalization_formula' => 'PERCENT_OF_MAX',
             'total_normalized_score' => 50, 'norm_status' => 'PARTIAL',
             'population_key_snapshot' => 'GRADE_7', 'total_norm_category' => null,
@@ -121,6 +129,13 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertFalse($method->invoke($service, [101], $dimensions, [
             array_replace($rows[0], ['normalized_score' => 101]), $rows[1],
         ], [$snapshot]));
+        $mismatchedPayload = array_replace($snapshot, [
+            'dimensions_json' => json_encode([
+                ['psych_dimension_id' => 11, 'code' => 'D11', 'name' => 'Dimensi 11', 'raw_score' => 29, 'normalized_score' => 60, 'category' => 'SEDANG', 'interpretation' => 'Interpretasi sedang', 'sort_order' => 1],
+                ['psych_dimension_id' => 12, 'code' => 'D12', 'name' => 'Dimensi 12', 'raw_score' => 20, 'normalized_score' => null, 'category' => null, 'interpretation' => null, 'sort_order' => 2],
+            ]),
+        ]);
+        $this->assertFalse($method->invoke($service, [101], $dimensions, $rows, [$mismatchedPayload]));
         $this->assertFalse($method->invoke($service, [101], $dimensions, $rows, [
             array_replace($snapshot, ['normalization_status' => 'NOT_CONFIGURED']),
         ]));
