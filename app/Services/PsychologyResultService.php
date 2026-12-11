@@ -171,18 +171,9 @@ class PsychologyResultService
             $row['pointer_relation_consistent'] && $row['membership_consistent'] && $row['version_consistent'] && $row['schedule_link_consistent'] && $row['attempt_status_consistent'] && $row['finalization_consistent'] && $row['attempt_pointer_latest'] && $row['snapshot_pointer_latest']
             && (string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] !== null
         ));
-        $rawScores = array_map(static fn(array $row): float => (float) $row['final_score'], $completeRows);
+        $rawScores = [];
         $normalizedScores = [];
         $normalizationStatuses = [];
-        foreach ($completeRows as $completeRow) {
-            $snapshotPayload = json_decode((string) ($completeRow['payload_json'] ?? ''), true);
-            $snapshotPayload = is_array($snapshotPayload) ? $snapshotPayload : [];
-            $normalizationStatuses[] = (string) ($snapshotPayload['normalization_status'] ?? 'NOT_CONFIGURED');
-            if ($this->isNormalizationApplied($snapshotPayload)) {
-                $normalizedTotal = $this->normalizedScoreOrNull($snapshotPayload['total_normalized_score'] ?? null);
-                if ($normalizedTotal !== null) $normalizedScores[] = $normalizedTotal;
-            }
-        }
         $summaryDimensions = [];
         $normalizationAppliedSnapshotIds = [];
         foreach ($completeRows as $completeRow) {
@@ -202,9 +193,44 @@ class PsychologyResultService
             foreach (array_chunk($completeSnapshotIds, 500) as $snapshotIdChunk) {
                 $dimensionRows = $db->table('psych_dimension_result AS dr')
                     ->select('dr.result_snapshot_id, dr.psych_dimension_id, dr.dimension_code_snapshot AS code, '
-                        . 'dr.dimension_name_snapshot AS name, dr.raw_score, dr.normalized_score')
+                        . 'dr.dimension_name_snapshot AS name, dr.sort_order, dr.raw_score, dr.normalized_score, dr.category, dr.interpretation')
                     ->whereIn('dr.result_snapshot_id', $snapshotIdChunk)
                     ->orderBy('dr.sort_order', 'ASC')->get()->getResultArray();
+                $chunkSnapshots = [];
+                foreach ($completeRows as $completeRow) {
+                    if (!in_array((int) $completeRow['result_snapshot_id'], $snapshotIdChunk, true)) continue;
+                    $payload = json_decode((string) ($completeRow['payload_json'] ?? ''), true);
+                    $payload = is_array($payload) ? $payload : [];
+                    $chunkSnapshots[] = [
+                        'result_snapshot_id' => (int) $completeRow['result_snapshot_id'],
+                        'scoring_status' => $completeRow['scoring_status'],
+                        'final_score' => $completeRow['final_score'],
+                        'total_raw_score' => $payload['total_raw_score'] ?? null,
+                        'total_max_score' => $payload['total_max_score'] ?? null,
+                        'total_normalized_score' => $payload['total_normalized_score'] ?? null,
+                        'normalization_status' => $payload['normalization_status'] ?? null,
+                        'normalization_formula' => $payload['normalization_formula'] ?? null,
+                        'norm_status' => $payload['norm_status'] ?? null,
+                        'population_key_snapshot' => $payload['population_key_snapshot'] ?? null,
+                        'total_norm_category' => $payload['total_norm']['category'] ?? null,
+                        'dimensions_json' => json_encode($payload['dimensions'] ?? null),
+                    ];
+                }
+                $versionDimensions = $db->table('psych_version_dimension')
+                    ->select('psych_dimension_id AS id')
+                    ->where('psych_instrument_version_id', $expectedVersionId)->get()->getResultArray();
+                if (!$this->hasCompleteDimensionResultCoverage($snapshotIdChunk, $versionDimensions, $dimensionRows, $chunkSnapshots)) {
+                    $badIds = array_fill_keys($snapshotIdChunk, true);
+                    foreach ($rows as &$reportRow) {
+                        if (isset($badIds[(int) $reportRow['result_snapshot_id']])
+                            && (string) $reportRow['scoring_status'] === 'COMPLETE') {
+                            $reportRow['final_score'] = null;
+                            $reportRow['scoring_status'] = 'SNAPSHOT_NORMALIZATION_MISMATCH';
+                            $reportRow['report_status'] = 'SNAPSHOT_NORMALIZATION_MISMATCH';
+                        }
+                    }
+                    unset($reportRow);
+                }
                 foreach ($dimensionRows as $dimensionRow) {
                     $dimensionId = (int) $dimensionRow['psych_dimension_id'];
                     $byDimension[$dimensionId]['code'] = (string) $dimensionRow['code'];
@@ -225,6 +251,22 @@ class PsychologyResultService
                     'raw_score' => $this->descriptiveStatistics($dimension['scores']),
                     'normalized_score' => $this->descriptiveStatistics($dimension['normalized_scores'] ?? []),
                 ];
+            }
+        }
+        $completeRows = array_values(array_filter($rows, static fn(array $row): bool =>
+            $row['pointer_relation_consistent'] && $row['membership_consistent'] && $row['version_consistent']
+            && $row['schedule_link_consistent'] && $row['attempt_status_consistent'] && $row['finalization_consistent']
+            && $row['attempt_pointer_latest'] && $row['snapshot_pointer_latest']
+            && (string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] !== null
+        ));
+        $rawScores = array_map(static fn(array $row): float => (float) $row['final_score'], $completeRows);
+        foreach ($completeRows as $completeRow) {
+            $payload = json_decode((string) ($completeRow['payload_json'] ?? ''), true);
+            $payload = is_array($payload) ? $payload : [];
+            $normalizationStatuses[] = (string) ($payload['normalization_status'] ?? 'NOT_CONFIGURED');
+            if ($this->isNormalizationApplied($payload)) {
+                $value = $this->normalizedScoreOrNull($payload['total_normalized_score'] ?? null);
+                if ($value !== null) $normalizedScores[] = $value;
             }
         }
         $summary = [
@@ -1211,6 +1253,26 @@ class PsychologyResultService
             ->get()->getResultArray();
         $payload = $header['payload_json'] ? json_decode((string) $header['payload_json'], true) : null;
         if (!is_array($payload)) $payload = [];
+        $versionDimensions = $db->table('psych_version_dimension')
+            ->select('psych_dimension_id AS id')
+            ->where('psych_instrument_version_id', (int) $header['root_version_id'])->get()->getResultArray();
+        $detailSnapshot = [
+            'result_snapshot_id' => $snapshotId, 'scoring_status' => $header['scoring_status'],
+            'final_score' => $header['final_score'],
+            'total_raw_score' => $payload['total_raw_score'] ?? null,
+            'total_max_score' => $payload['total_max_score'] ?? null,
+            'total_normalized_score' => $payload['total_normalized_score'] ?? null,
+            'normalization_status' => $payload['normalization_status'] ?? null,
+            'normalization_formula' => $payload['normalization_formula'] ?? null,
+            'norm_status' => $payload['norm_status'] ?? null,
+            'population_key_snapshot' => $payload['population_key_snapshot'] ?? null,
+            'total_norm_category' => $payload['total_norm']['category'] ?? null,
+            'dimensions_json' => json_encode($payload['dimensions'] ?? null),
+        ];
+        if (!$this->hasCompleteDimensionResultCoverage([$snapshotId], $versionDimensions, $dimensions, [$detailSnapshot])) {
+            return $this->error(409, 'PSYCHOLOGY_SNAPSHOT_NORMALIZATION_MISMATCH',
+                'Detail hasil tidak dapat ditampilkan karena skor, normalisasi, atau norma tidak konsisten dengan snapshot FINAL.');
+        }
         $normalizationApplied = $this->isNormalizationApplied($payload);
         $payload['total_normalized_score'] = $normalizationApplied
             ? $this->normalizedScoreOrNull($payload['total_normalized_score'] ?? null) : null;
