@@ -217,9 +217,22 @@ jobs:
           app.baseURL: http://127.0.0.1:8080/
         run: |
           set -euo pipefail
-          # This repository keeps its CI4 front controller at the repository root, not public/index.php.
-          # Use the root front controller as the PHP built-in server router.
-          php -S 127.0.0.1:8080 -t . index.php > /tmp/cbt-hero-ci4-server.log 2>&1 &
+          # Preserve real static assets while routing application paths through CI4.
+          cat > /tmp/cbt-hero-router.php <<'PHP'
+          <?php
+          $root = getenv('CBT_HERO_APP_ROOT');
+          $path = rawurldecode(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');
+          $candidate = realpath($root . DIRECTORY_SEPARATOR . ltrim($path, '/'));
+          $rootReal = realpath($root);
+          if ($candidate !== false && $rootReal !== false
+              && str_starts_with($candidate, $rootReal . DIRECTORY_SEPARATOR)
+              && is_file($candidate)) {
+              return false;
+          }
+          require $rootReal . DIRECTORY_SEPARATOR . 'index.php';
+          PHP
+          export CBT_HERO_APP_ROOT="$PWD"
+          php -S 127.0.0.1:8080 -t . /tmp/cbt-hero-router.php > /tmp/cbt-hero-ci4-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 40); do
