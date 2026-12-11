@@ -84,7 +84,8 @@
             channel = null;
         }
     };
-    window.addEventListener('beforeunload', () => release(true), {once: true});
+    // pagehide also fires for ordinary navigation/unload, so a beforeunload
+    // listener is unnecessary and can make BFCache eligibility browser-dependent.
     // Close BroadcastChannel on pagehide so Chromium can place the page in BFCache.
     // A persisted pageshow will recreate the channel only after lease validation.
     window.addEventListener('pagehide', () => release(true));
