@@ -219,4 +219,4 @@ class Database extends Config
             $this->tests['foreignKeys'] = true;
         }
     }
-}}
+}
