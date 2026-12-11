@@ -219,11 +219,24 @@ class PsychologyResultService
                 $versionDimensions = $db->table('psych_version_dimension')
                     ->select('psych_dimension_id AS id')
                     ->where('psych_instrument_version_id', $expectedVersionId)->get()->getResultArray();
-                if (!$this->hasCompleteDimensionResultCoverage($snapshotIdChunk, $versionDimensions, $dimensionRows, $chunkSnapshots)) {
-                    $badIds = array_fill_keys($snapshotIdChunk, true);
-                    foreach ($snapshotIdChunk as $badSnapshotId) unset($normalizationAppliedSnapshotIds[$badSnapshotId]);
+                $dimensionRowsBySnapshot = [];
+                foreach ($dimensionRows as $dimensionRow) {
+                    $dimensionRowsBySnapshot[(int) $dimensionRow['result_snapshot_id']][] = $dimensionRow;
+                }
+                $invalidSnapshotIds = [];
+                foreach ($chunkSnapshots as $chunkSnapshot) {
+                    $snapshotId = (int) $chunkSnapshot['result_snapshot_id'];
+                    if (!$this->hasCompleteDimensionResultCoverage(
+                        [$snapshotId], $versionDimensions,
+                        $dimensionRowsBySnapshot[$snapshotId] ?? [], [$chunkSnapshot]
+                    )) {
+                        $invalidSnapshotIds[$snapshotId] = true;
+                        unset($normalizationAppliedSnapshotIds[$snapshotId]);
+                    }
+                }
+                if ($invalidSnapshotIds !== []) {
                     foreach ($rows as &$reportRow) {
-                        if (isset($badIds[(int) $reportRow['result_snapshot_id']])
+                        if (isset($invalidSnapshotIds[(int) $reportRow['result_snapshot_id']])
                             && (string) $reportRow['scoring_status'] === 'COMPLETE') {
                             $reportRow['final_score'] = null;
                             $reportRow['scoring_status'] = 'SNAPSHOT_NORMALIZATION_MISMATCH';
