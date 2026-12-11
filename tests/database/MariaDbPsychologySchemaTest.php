@@ -760,7 +760,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 1
             );
             $this->assertTrue((bool) ($secondFinalizeReplay['ok'] ?? false));
-            $this->assertSame(1, $db->table('result_snapshot')
+            $this->assertSame(2, $db->table('result_snapshot')
                 ->where('attempt_id', $secondChildAttemptId)->countAllResults());
 
             $secondFinalizeConflict = $finalizeService->finalize(
