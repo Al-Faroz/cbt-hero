@@ -8,7 +8,7 @@ use Throwable;
 
 class AttemptResumeService
 {
-    public function resume(int $participantId, int $attemptId, array $payload, string $idempotencyKey, ?string $sessionLoginAt): array
+    public function resume(int $participantId, int $attemptId, array $payload, string $idempotencyKey, ?string $sessionLoginAt, ?int $credentialRevision = null): array
     {
         $ops = new ParticipantOperationService();
         $ownership = new AttemptOwnershipService();
@@ -34,7 +34,11 @@ class AttemptResumeService
 
         $db = Database::connect(); $db->transBegin();
         try {
-            $db->query('SELECT id FROM peserta WHERE id = ? FOR UPDATE', [$participantId])->getRowArray();
+            $sessionError = (new ParticipantSessionGuardService())->lockActive($db, $participantId, $credentialRevision);
+            if ($sessionError !== null) {
+                $db->transRollback();
+                return $this->error($sessionError['status'], $sessionError['code'], $sessionError['message']);
+            }
 
             // Match START/finalization lock order: participant -> root -> child -> Attempt.
             // This also closes legacy/inconsistent states where an ACTIVE Susulan
