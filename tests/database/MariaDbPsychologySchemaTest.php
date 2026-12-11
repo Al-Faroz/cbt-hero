@@ -147,6 +147,17 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 'metadata_json' => '{}', 'change_kind' => 'INITIAL',
             ]);
             $textRevisionId = (int) $db->insertID();
+            $db->table('psych_item')->insert([
+                'psych_instrument_id' => $instrumentId, 'stable_key' => 'ci-most-least-' . bin2hex(random_bytes(5)),
+                'current_revision_no' => 1, 'status' => 'ACTIVE', 'sort_order' => 3,
+            ]);
+            $mostLeastItemId = (int) $db->insertID();
+            $db->table('psych_item_revision')->insert([
+                'psych_item_id' => $mostLeastItemId, 'revision_no' => 1, 'item_type' => 'MOST_LEAST',
+                'content_html' => '<p>Most/Least fixture</p>', 'reverse_scoring' => 0,
+                'metadata_json' => '{}', 'change_kind' => 'INITIAL',
+            ]);
+            $mostLeastRevisionId = (int) $db->insertID();
 
             $db->table('psych_option')->insertBatch([
                 ['psych_item_revision_id' => $revisionId, 'option_key' => 'A', 'content_html' => 'A', 'sort_order' => 1],
@@ -160,6 +171,15 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ['psych_item_revision_id' => $revisionId, 'psych_option_id' => (int) $options[1]['id'], 'psych_dimension_id' => $dimensionOne, 'response_role' => 'SELECT', 'points' => 0],
                 ['psych_item_revision_id' => $revisionId, 'psych_option_id' => (int) $options[1]['id'], 'psych_dimension_id' => $dimensionTwo, 'response_role' => 'SELECT', 'points' => 1],
             ]);
+
+            $db->table('psych_option')->insertBatch([
+                ['psych_item_revision_id' => $mostLeastRevisionId, 'option_key' => 'A', 'content_html' => 'A', 'sort_order' => 1],
+                ['psych_item_revision_id' => $mostLeastRevisionId, 'option_key' => 'B', 'content_html' => 'B', 'sort_order' => 2],
+                ['psych_item_revision_id' => $mostLeastRevisionId, 'option_key' => 'C', 'content_html' => 'C', 'sort_order' => 3],
+            ]);
+            $mlOptions = $db->table('psych_option')->where('psych_item_revision_id', $mostLeastRevisionId)->get()->getResultArray();
+            $mlIds = [];
+            foreach ($mlOptions as $option) $mlIds[(string) $option['option_key']] = (int) $option['id'];
 
             $db->table('psych_version_dimension')->insertBatch([
                 ['psych_instrument_version_id' => $versionId, 'psych_dimension_id' => $dimensionOne, 'dimension_code_snapshot' => 'D1', 'dimension_name_snapshot' => 'Dimension One', 'sort_order' => 1],
@@ -176,6 +196,19 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                     'psych_item_id' => $textItemId, 'psych_item_revision_id' => $textRevisionId,
                     'sequence_no' => 2, 'max_point' => 2, 'metadata_json' => '{}',
                 ],
+                [
+                    'psych_instrument_version_id' => $versionId, 'psych_section_id' => $sectionId,
+                    'psych_item_id' => $mostLeastItemId, 'psych_item_revision_id' => $mostLeastRevisionId,
+                    'sequence_no' => 3, 'max_point' => 4, 'metadata_json' => '{}',
+                ],
+            ]);
+            $db->table('psych_scoring_matrix')->insertBatch([
+                ['psych_item_revision_id' => $mostLeastRevisionId, 'psych_option_id' => $mlIds['A'], 'psych_dimension_id' => $dimensionOne, 'response_role' => 'SELECT', 'points' => 1],
+                ['psych_item_revision_id' => $mostLeastRevisionId, 'psych_option_id' => $mlIds['A'], 'psych_dimension_id' => $dimensionTwo, 'response_role' => 'SELECT', 'points' => 0],
+                ['psych_item_revision_id' => $mostLeastRevisionId, 'psych_option_id' => $mlIds['B'], 'psych_dimension_id' => $dimensionOne, 'response_role' => 'SELECT', 'points' => 1],
+                ['psych_item_revision_id' => $mostLeastRevisionId, 'psych_option_id' => $mlIds['B'], 'psych_dimension_id' => $dimensionTwo, 'response_role' => 'SELECT', 'points' => 0],
+                ['psych_item_revision_id' => $mostLeastRevisionId, 'psych_option_id' => $mlIds['C'], 'psych_dimension_id' => $dimensionOne, 'response_role' => 'SELECT', 'points' => 0],
+                ['psych_item_revision_id' => $mostLeastRevisionId, 'psych_option_id' => $mlIds['C'], 'psych_dimension_id' => $dimensionTwo, 'response_role' => 'SELECT', 'points' => 1],
             ]);
 
             $db->table('jadwal')->insert([
@@ -210,6 +243,12 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ]),
             ]);
             $textAssignmentItemId = (int) $db->insertID();
+            $db->table('prepared_assignment_item')->insert([
+                'prepared_assignment_id' => $assignmentId, 'sequence_no' => 3,
+                'psych_item_id' => $mostLeastItemId, 'psych_item_revision_id' => $mostLeastRevisionId,
+                'metadata_json' => json_encode(['response_mode' => 'MOST_LEAST', 'max_point' => 4, 'section_type' => 'ITEM']),
+            ]);
+            $mostLeastAssignmentItemId = (int) $db->insertID();
 
             $db->table('attempt')->insert([
                 'peserta_id' => $pesertaId, 'peserta_kegiatan_id' => $membershipId,
@@ -232,6 +271,11 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $db->table('attempt_response')->insert([
                 'attempt_id' => $attemptId, 'prepared_assignment_item_id' => $textAssignmentItemId,
                 'answer_payload' => json_encode(['text' => 'Jawaban tertulis fixture']),
+                'client_revision' => 1, 'server_revision' => 1, 'scoring_state' => 'PENDING',
+            ]);
+            $db->table('attempt_response')->insert([
+                'attempt_id' => $attemptId, 'prepared_assignment_item_id' => $mostLeastAssignmentItemId,
+                'answer_payload' => json_encode(['most' => 'A']),
                 'client_revision' => 1, 'server_revision' => 1, 'scoring_state' => 'PENDING',
             ]);
 
@@ -277,18 +321,25 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertEquals(2.0, (float) $manualPayload['total_raw_score']);
             $this->assertEquals(3.0, (float) $manualPayload['total_max_score']);
 
+            $partialPair = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt, true);
+            $this->assertSame('IN_PROCESS', $partialPair['scoring_status']);
+            $this->assertNull($partialPair['final_score']);
+            $db->table('attempt_response')->where('attempt_id', $attemptId)
+                ->where('prepared_assignment_item_id', $mostLeastAssignmentItemId)
+                ->update(['answer_payload' => json_encode(['most' => 'A', 'least' => 'B'])]);
+
             $snapshot = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt, true);
             $this->assertSame('COMPLETE', $snapshot['scoring_status']);
-            $this->assertEquals(2.0, (float) $snapshot['final_score']);
-            $this->assertEquals(2.0, (float) $snapshot['payload']['total_raw_score']);
-            $this->assertEquals(3.0, (float) $snapshot['payload']['total_max_score']);
+            $this->assertEquals(4.0, (float) $snapshot['final_score']);
+            $this->assertEquals(4.0, (float) $snapshot['payload']['total_raw_score']);
+            $this->assertEquals(7.0, (float) $snapshot['payload']['total_max_score']);
             $this->assertSame('APPLIED', $snapshot['payload']['normalization_status']);
-            $this->assertEquals(66.6667, (float) $snapshot['payload']['total_normalized_score']);
+            $this->assertEquals(57.1429, (float) $snapshot['payload']['total_normalized_score']);
             $this->assertCount(2, $snapshot['dimensions']);
-            $this->assertEquals(1.0, (float) $snapshot['dimensions'][0]['raw_score']);
-            $this->assertEquals(1.0, (float) $snapshot['dimensions'][1]['raw_score']);
-            $this->assertEquals(100.0, (float) $snapshot['dimensions'][0]['normalized_score']);
-            $this->assertEquals(33.3333, (float) $snapshot['dimensions'][1]['normalized_score']);
+            $this->assertEquals(2.0, (float) $snapshot['dimensions'][0]['raw_score']);
+            $this->assertEquals(2.0, (float) $snapshot['dimensions'][1]['raw_score']);
+            $this->assertEquals(66.6667, (float) $snapshot['dimensions'][0]['normalized_score']);
+            $this->assertEquals(40.0, (float) $snapshot['dimensions'][1]['normalized_score']);
 
             $snapshotService = new \App\Services\ResultSnapshotService();
             $firstSnapshotId = $snapshotService->create($db, $attempt, $snapshot, false);
