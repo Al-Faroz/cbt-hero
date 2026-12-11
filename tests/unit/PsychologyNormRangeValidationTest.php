@@ -105,6 +105,32 @@ final class PsychologyNormRangeValidationTest extends CIUnitTestCase
         $this->assertCount(3, $result['errors']);
     }
 
+    public function testZeroDimensionIdentifierIsRejectedWhenPersistedAsNonNull(): void
+    {
+        $result = $this->validate([
+            array_replace($this->row(1, 0, 10), ['psych_dimension_id' => 0]),
+        ]);
+
+        $this->assertNotSame([], $result['errors']);
+    }
+
+    public function testSaveNormRejectsNegativeDimensionInsteadOfTreatingItAsTotal(): void
+    {
+        $service = new PsychologyInstrumentService();
+        $result = $service->saveNorm(1, [
+            'dimension_id' => -1,
+            'norm_group' => 'GRADE_7',
+            'category' => 'SEDANG',
+            'interpretation' => 'Interpretasi',
+            'min_score' => 0,
+            'max_score' => 10,
+            'sort_order' => 1,
+        ]);
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame(422, $result['status']);
+    }
+
     public function testInvalidSortOrderAndCategoryMetadataAreRejected(): void
     {
         $result = $this->validate([
