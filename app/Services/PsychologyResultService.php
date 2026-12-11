@@ -402,6 +402,7 @@ class PsychologyResultService
 
                 $dimensionScoreMap = [];
                 foreach (array_chunk(array_values(array_unique($snapshotIds)), 500) as $snapshotIdChunk) {
+                    if ($dimensions === []) break;
                     $dimensionRows = $db->table('psych_dimension_result')
                         ->whereIn('result_snapshot_id', $snapshotIdChunk)
                         ->whereIn('psych_dimension_id', array_column($dimensions, 'id'))
@@ -596,6 +597,7 @@ class PsychologyResultService
 
                 $scoreMap = [];
                 foreach (array_chunk(array_values(array_unique($snapshotIds)), 500) as $snapshotChunk) {
+                    if ($dimensions === []) break;
                     $dimensionRows = $db->table('psych_dimension_result')
                         ->whereIn('result_snapshot_id', $snapshotChunk)
                         ->whereIn('psych_dimension_id', array_column($dimensions, 'id'))
