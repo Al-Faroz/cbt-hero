@@ -514,3 +514,32 @@ Tidak ditemukan jalur snapshot dengan rumus berbeda. Perbedaan skor sementara da
 ### Batas verifikasi
 - Jalur START aktual untuk replacement Susulan sudah diuji bersama Preparation aktual.
 - Finalisasi Attempt Susulan pertama masih memakai perubahan status fixture langsung sebelum pengujian replacement kedua. End-to-end START → Answer Sync → Finalize untuk Attempt Susulan belum dinyatakan PASS.
+
+
+## Audit End-to-End START → Answer Sync → Finalize Susulan Psikologi (11 Desember 2026)
+
+### Implementasi pengujian
+- Jalur Susulan pertama menggunakan `PsychologyPreparationService::prepare()` dan `AttemptStartService::start()` aktual.
+- Jawaban untuk setiap item Prepared Assignment dikirim melalui `AnswerSyncService::sync()`, dengan payload dibentuk dari metadata item yang benar (pilihan tunggal, teks, dan MOST_LEAST).
+- Tiga mutasi jawaban diterima dan dicatat dalam `attempt_answer_mutations`; server revision bertambah sesuai jumlah mutasi.
+- Replay mutasi dengan ID dan payload yang sama menghasilkan `DUPLICATE_ACK` tanpa menaikkan server revision.
+- Penggunaan ulang mutation ID dengan payload berbeda ditolak sebagai `IDEMPOTENCY_CONFLICT`.
+- `AttemptFinalizeService::finalize()` aktual berhasil setelah revision sinkronisasi cocok. Attempt berubah menjadi `FINISHED`, active lock dilepas, dan snapshot PSYCHOLOGY provisional tercipta.
+- Replay Finalize dengan idempotency key dan payload yang sama berhasil tanpa membuat snapshot duplikat. Penggunaan ulang key dengan request berbeda ditolak sebagai `IDEMPOTENCY_CONFLICT`.
+- Ketika Attempt Susulan pertama kemudian digantikan Susulan kedua, snapshot provisional historisnya tetap tersimpan; official pointer tidak lagi menunjuk Attempt yang sudah SUPERSEDED.
+- Fixture diperbaiki agar item tertulis berada di section `WRITTEN/TEXT`, item objektif berada di section `OBJECTIVE/SINGLE_CHOICE`, dan item tertulis memiliki alokasi dimensi 100%.
+
+### Perbaikan lingkungan integrasi CI
+- Job MariaDB Psychology sebelumnya belum menerapkan dua upgrade Answer Sync Phase 6D sehingga tabel mutation ledger/payload hash tidak tersedia.
+- Workflow kini menerapkan `CBT-HERO_PHASE_6D_ANSWER_SYNC_IDEMPOTENCY_UPGRADE.sql` dan `CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql` pada database MariaDB sementara sebelum PHPUnit.
+- Tidak ada perubahan pada database lokal pengguna.
+
+### Hasil CI terverifikasi
+- Commit pengujian: `3f324f4060c09b1277ddf9c2f607f5d8b50fa600`.
+- Quality Gate run #? pada commit tersebut: seluruh job PHP 8.2, PHP 8.3, JavaScript, MariaDB Phase 9, dan MariaDB Psychology PASS.
+- MariaDB Psychology integration: **3 tests, 142 assertions PASS**.
+
+### Batas cakupan
+- START → Answer Sync → Finalize untuk Susulan pertama sudah diuji melalui service aktual, termasuk idempotency replay/conflict.
+- Pembuatan Susulan kedua dan rangkaian Rescore/replacement berikutnya masih menggunakan Attempt fixture untuk Susulan kedua. Pengujian START → Answer Sync → Finalize aktual untuk setiap generasi Susulan belum seluruhnya dilakukan.
+- Finalisasi Hasil Manager dan official pointer root–Susulan tetap diverifikasi oleh pengujian integrasi yang ada, tetapi pengujian ini tidak menggantikan uji operasional browser peserta.
