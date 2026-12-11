@@ -67,6 +67,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
         $this->requireMariaDbIntegration();
         $db = Database::connect('tests');
         $db->transBegin();
+        $browserFixtureExported = false;
 
         try {
             $db->table('manager_users')->insert([
@@ -487,6 +488,45 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame(1, $db->table('attempt')->where('jadwal_id', $firstSusulanId)
                 ->where('peserta_kegiatan_id', $membershipId)->countAllResults());
 
+            // Optional durable fixture for a separate real CI4 + Chromium process.
+            // This is enabled only in the isolated MariaDB browser-E2E CI job.
+            $browserFixturePath = getenv('CBT_HERO_BROWSER_E2E_FIXTURE');
+            if (is_string($browserFixturePath) && $browserFixturePath !== '') {
+                $firstPreparedItem = $db->table('prepared_assignment_item')
+                    ->where('prepared_assignment_id', (int) $startedAttempt['prepared_assignment_id'])
+                    ->orderBy('sequence_no')->get()->getRowArray();
+                $this->assertIsArray($firstPreparedItem, 'Browser E2E requires at least one prepared item.');
+                $firstMeta = json_decode((string) $firstPreparedItem['metadata_json'], true);
+                $firstMeta = is_array($firstMeta) ? $firstMeta : [];
+                $firstType = (string) ($firstMeta['item_type'] ?? '');
+                $firstResponseMode = (string) ($firstMeta['response_mode'] ?? '');
+                $firstPayload = $firstType === 'MOST_LEAST'
+                    ? ['most' => 'A', 'least' => 'B']
+                    : ($firstResponseMode === 'TEXT'
+                        ? ['text' => 'Jawaban tertulis Chromium CI']
+                        : ['selected' => 'A']);
+                $browserFixture = [
+                    'username' => (string) $db->table('peserta')->select('username')
+                        ->where('id', $pesertaId)->get()->getRowArray()['username'],
+                    'password' => 'ci-start-password',
+                    'attempt_id' => $firstChildAttemptId,
+                    'client_uuid' => (string) $startedAttempt['client_uuid'],
+                    'client_generation' => (int) $startedAttempt['client_generation'],
+                    'item_id' => (int) $firstPreparedItem['id'],
+                    'answer_payload' => $firstPayload,
+                ];
+                $written = file_put_contents(
+                    $browserFixturePath,
+                    json_encode($browserFixture, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+                    LOCK_EX
+                );
+                $this->assertNotFalse($written, 'Could not write the isolated browser fixture.');
+                $this->assertSame(0, $db->transStatus() ? 0 : 1, 'Fixture transaction must remain healthy.');
+                $this->assertTrue($db->transCommit(), 'Could not commit the isolated browser fixture.');
+                $browserFixtureExported = true;
+                return;
+            }
+
             // Send all Psychology responses through the real Answer Sync service.
             $startedAssignmentId = (int) $startedAttempt['prepared_assignment_id'];
             $startedItems = $db->table('prepared_assignment_item')
@@ -880,7 +920,9 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame((int) $latestSusulanSnapshot['id'], (int) $finalPointer['result_snapshot_id']);
             $this->assertSame((int) $finalSnapshot['id'], (int) $finalPointer['result_snapshot_id']);
         } finally {
-            $db->transRollback();
+            if (! $browserFixtureExported) {
+                $db->transRollback();
+            }
         }
     }
 
