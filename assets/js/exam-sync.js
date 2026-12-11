@@ -400,9 +400,11 @@
     };
 
     const drain = async (timeoutMs = 12000, allowRejected = false) => {
+        // null means queue work remains; false means the queue is empty but has
+        // unresolved permanent rejections; true means finalization may proceed.
         const drained = async () => {
             const count = await db.sync_queue.where('attempt_id').equals(runtime.attemptId).count();
-            if (count > 0) return false;
+            if (count > 0) return null;
             if (allowRejected) return true;
             const state = await db.runtime_state.get(runtime.attemptId);
             return unresolvedRejectedMutations(state).length === 0;
@@ -410,12 +412,13 @@
 
         const start = Date.now();
         while (Date.now() - start < timeoutMs) {
-            if (await drained()) return true;
+            const status = await drained();
+            if (status !== null) return status;
             if (!navigator.onLine) return false;
             await syncOnce();
             await new Promise(resolve => setTimeout(resolve, 120));
         }
-        return drained();
+        return (await drained()) === true;
     };
 
     const postEvent = async (eventType, metadata = {}) => {
