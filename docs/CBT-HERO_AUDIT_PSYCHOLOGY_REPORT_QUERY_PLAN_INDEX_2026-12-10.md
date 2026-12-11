@@ -315,3 +315,31 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 
 ### Batas
 - Perhitungan unit-level memeriksa algoritme akumulasi dan aturan rentang. Data instrumen nyata di MariaDB tetap diperlukan untuk memverifikasi hasil preflight end-to-end, khususnya kombinasi matriks dan bobot MANUAL.
+
+
+## Audit konsistensi scoring runtime dan normalisasi dimensi (11 Desember 2026)
+
+### Temuan
+- Scoring per butir sudah membatasi nilai terhadap `max_point`, dan model MANUAL membagi skor melalui bobot dimensi 100%.
+- Namun, sebelum snapshot dibentuk belum ada satu pemeriksaan akhir yang mengikat hasil akumulasi total, maksimum total, skor raw per dimensi, dan maksimum teoretis tiap dimensi.
+- Normalisasi total dan dimensi dihitung sebagai persentase maksimum, tetapi hasil persentase belum diperiksa kembali sebagai nilai finite dalam rentang 0–100.
+
+### Perbaikan source
+- `PsychologyScoringService` kini menjalankan postcondition snapshot setelah seluruh butir dihitung, untuk semua model scoring.
+- Total wajib finite, tidak negatif, dan tidak melampaui jumlah maksimum butir.
+- Setiap skor raw dimensi wajib finite, tidak negatif, dan tidak melampaui maksimum teoretis dimensi yang dihitung dari alokasi MANUAL atau matriks MATRIX/MOST_LEAST.
+- Jumlah skor raw seluruh dimensi wajib sama dengan skor total (toleransi 0,0001).
+- Skor normalisasi total dan dimensi yang dihitung dengan `PERCENT_OF_MAX` wajib finite dan berada pada 0–100.
+- Snapshot ditolak dengan exception jika salah satu invariant gagal; hasil yang tidak konsisten tidak diteruskan sebagai snapshot resmi.
+
+### Regression tests
+- Agregat valid diterima.
+- Skor dimensi di atas maksimum teoretis ditolak.
+- Skor total di atas maksimum teoretis ditolak.
+- Jumlah skor dimensi yang tidak sama dengan total ditolak.
+- Maksimum dimensi non-finite ditolak.
+
+### Batas verifikasi
+- Unit regression ditambahkan pada `PsychologyAnswerMatrixGridTest`.
+- CI dan lint harus selesai pada head terbaru sebelum status test dinyatakan PASS.
+- Belum ada uji end-to-end scoring lintas MATRIX, MANUAL, SINGLE_CHOICE, MULTIPLE_CHOICE, MOST_LEAST, dan TEXT dengan data instrumen nyata pada MariaDB lokal.
