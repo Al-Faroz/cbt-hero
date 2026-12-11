@@ -245,6 +245,39 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
                 ->get()->getRowArray();
             $this->assertSame($secondSnapshotId, (int) $latestPointer['result_snapshot_id']);
+
+            $rescore = (new \App\Services\RescoreService())->execute(
+                $jadwalId,
+                'ci-rescore-' . bin2hex(random_bytes(6)),
+                ['role' => 'ADMIN', 'user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit']
+            );
+            $this->assertTrue((bool) ($rescore['ok'] ?? false), 'Rescore service must complete: ' . json_encode($rescore));
+            $this->assertSame(1, (int) $rescore['data']['rescored_count']);
+
+            $afterRescore = $db->table('result_snapshot')->where('attempt_id', $attemptId)
+                ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
+            $this->assertSame(3, (int) $afterRescore['snapshot_version']);
+            $this->assertSame(0, (int) $afterRescore['is_final']);
+
+            $finalized = (new \App\Services\ResultFinalizationService())->finalize(
+                $jadwalId,
+                'ci-finalize-' . bin2hex(random_bytes(6)),
+                ['role' => 'ADMIN', 'user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit']
+            );
+            $this->assertTrue((bool) ($finalized['ok'] ?? false), 'Manager finalization must complete: ' . json_encode($finalized));
+            $this->assertTrue((bool) $finalized['data']['final']);
+
+            $finalSnapshot = $db->table('result_snapshot')->where('attempt_id', $attemptId)
+                ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
+            $this->assertSame(4, (int) $finalSnapshot['snapshot_version']);
+            $this->assertSame(1, (int) $finalSnapshot['is_final']);
+            $this->assertSame('COMPLETE', $finalSnapshot['scoring_status']);
+
+            $finalPointer = $db->table('official_result_pointer')
+                ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
+                ->get()->getRowArray();
+            $this->assertSame($attemptId, (int) $finalPointer['attempt_id']);
+            $this->assertSame((int) $finalSnapshot['id'], (int) $finalPointer['result_snapshot_id']);
         } finally {
             $db->transRollback();
         }
