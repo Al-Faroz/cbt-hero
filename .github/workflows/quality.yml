@@ -197,6 +197,13 @@ jobs:
 
       - name: Start isolated CI4 server and run real-backend Chromium E2E
         env:
+          # Explicit, opt-in web DB override targets only this isolated CI service.
+          CBT_HERO_WEB_DB_DRIVER: MySQLi
+          CBT_HERO_WEB_DB_HOST: 127.0.0.1
+          CBT_HERO_WEB_DB_PORT: 3306
+          CBT_HERO_WEB_DB_USER: root
+          CBT_HERO_WEB_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_WEB_DB_NAME: cbt_hero_psychology_test
           # Run the web app in development mode; PHPUnit-only SUPPORTPATH is not needed.
           CI_ENVIRONMENT: development
           CBT_HERO_TEST_DB_DRIVER: MySQLi
