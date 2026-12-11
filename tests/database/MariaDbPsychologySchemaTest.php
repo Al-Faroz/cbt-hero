@@ -187,9 +187,10 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 'peserta_id' => $pesertaId, 'peserta_kegiatan_id' => $membershipId,
                 'jadwal_id' => $jadwalId, 'root_jadwal_id' => $jadwalId,
                 'prepared_assignment_id' => $assignmentId, 'attempt_no' => 1,
-                'status' => 'FINISHED', 'finish_reason' => 'SUBMIT',
-                'start_at' => date('Y-m-d H:i:s'), 'finish_at' => date('Y-m-d H:i:s'),
-                'deadline_at' => date('Y-m-d H:i:s'), 'duration_seconds_snapshot' => 3600,
+                'status' => 'ACTIVE', 'client_uuid' => 'ci-client-' . bin2hex(random_bytes(8)),
+                'server_sync_revision' => 1,
+                'start_at' => date('Y-m-d H:i:s'), 'finish_at' => null,
+                'deadline_at' => date('Y-m-d H:i:s', time() + 3600), 'duration_seconds_snapshot' => 3600,
                 'nama_snapshot' => 'Psychology CI Fixture', 'rombel_snapshot' => '7-CI',
             ]);
             $attemptId = (int) $db->insertID();
@@ -201,7 +202,21 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 'effective_score' => 1, 'auto_score' => 1, 'scoring_state' => 'AUTO',
             ]);
 
+            $clientUuid = (string) $db->table('attempt')->select('client_uuid')
+                ->where('id', $attemptId)->get()->getRowArray()['client_uuid'];
+            $participantFinish = (new \App\Services\AttemptFinalizeService())->finalize(
+                $pesertaId,
+                $attemptId,
+                ['finish_reason' => 'SUBMIT', 'last_server_revision' => 1],
+                'ci-participant-finish-' . bin2hex(random_bytes(5)),
+                $clientUuid,
+                1
+            );
+            $this->assertTrue((bool) ($participantFinish['ok'] ?? false),
+                'Participant Attempt completion must complete: ' . json_encode($participantFinish));
+
             $attempt = $db->table('attempt')->where('id', $attemptId)->get()->getRowArray();
+            $this->assertSame('FINISHED', $attempt['status']);
             $attempt['psych_instrument_id'] = $instrumentId;
             $snapshot = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt, true);
 
@@ -220,7 +235,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $snapshotService = new \App\Services\ResultSnapshotService();
             $firstSnapshotId = $snapshotService->create($db, $attempt, $snapshot, false);
             $firstStored = $db->table('result_snapshot')->where('id', $firstSnapshotId)->get()->getRowArray();
-            $this->assertSame(1, (int) $firstStored['snapshot_version']);
+            $this->assertSame(2, (int) $firstStored['snapshot_version']);
             $this->assertSame('PSYCHOLOGY', $firstStored['result_type']);
             $this->assertSame(0, (int) $firstStored['is_final']);
 
@@ -240,7 +255,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
             $secondSnapshotId = $snapshotService->create($db, $attempt, $snapshot, false);
             $secondStored = $db->table('result_snapshot')->where('id', $secondSnapshotId)->get()->getRowArray();
-            $this->assertSame(2, (int) $secondStored['snapshot_version']);
+            $this->assertSame(3, (int) $secondStored['snapshot_version']);
             $latestPointer = $db->table('official_result_pointer')
                 ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
                 ->get()->getRowArray();
@@ -256,7 +271,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
             $afterRescore = $db->table('result_snapshot')->where('attempt_id', $attemptId)
                 ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
-            $this->assertSame(3, (int) $afterRescore['snapshot_version']);
+            $this->assertSame(4, (int) $afterRescore['snapshot_version']);
             $this->assertSame(0, (int) $afterRescore['is_final']);
 
             $finalized = (new \App\Services\ResultFinalizationService())->finalize(
@@ -269,7 +284,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
             $finalSnapshot = $db->table('result_snapshot')->where('attempt_id', $attemptId)
                 ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
-            $this->assertSame(4, (int) $finalSnapshot['snapshot_version']);
+            $this->assertSame(5, (int) $finalSnapshot['snapshot_version']);
             $this->assertSame(1, (int) $finalSnapshot['is_final']);
             $this->assertSame('COMPLETE', $finalSnapshot['scoring_status']);
 
