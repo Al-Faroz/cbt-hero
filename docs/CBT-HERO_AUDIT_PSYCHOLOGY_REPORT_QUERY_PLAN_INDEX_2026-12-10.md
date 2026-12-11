@@ -493,3 +493,24 @@ Tidak ditemukan jalur snapshot dengan rumus berbeda. Perbedaan skor sementara da
 - **PASS:** pembuatan dua Jadwal SUSULAN melalui `SusulanService::create()`, idempotency replay, pending-target exclusion, replacement terhadap Attempt FINISHED terbaru, penolakan referensi replacement usang, rescore/finalisasi root, dan official pointer ke Attempt pengganti terbaru.
 - **Belum diuji end-to-end:** `AttemptStartService::start()` untuk memulai replacement sungguhan, konsumsi target, pembuatan Attempt ACTIVE, finalisasi peserta, lalu Susulan berikutnya.
 - **Belum diuji:** race condition multi-connection antara START Susulan dengan finalisasi MAIN, serta dua transaksi rescore/finalisasi bersamaan.
+
+
+## Audit integrasi AttemptStartService untuk Susulan Psikologi (11 Desember 2026)
+
+### Perbaikan fixture dan cakupan uji
+- Fixture MariaDB kini menyiapkan kredensial peserta READY, nomor peserta, dan konfigurasi token nonaktif agar memenuhi preflight START tanpa mengandalkan token yang tidak relevan.
+- Susulan pertama dipersiapkan melalui `PsychologyPreparationService::prepare()`, bukan dengan menyisipkan Prepared Assignment buatan.
+- Attempt Susulan pertama dimulai melalui `AttemptStartService::start()` dengan idempotency key dan client UUID yang valid.
+- Assertion memverifikasi Attempt baru berstatus ACTIVE, menunjuk Attempt MAIN yang diganti, Attempt MAIN berubah menjadi SUPERSEDED, official pointer MAIN terhapus, dan active lock menunjuk Attempt Susulan.
+- Status target Susulan tetap `TARGETED` setelah START; target tidak diubah menjadi status `CONSUMED`. Keberadaan Attempt pada Jadwal Susulan menjadi penentu bahwa target tersebut sudah dimulai dan tidak lagi pending.
+- Setelah START, fixture mengubah Attempt menjadi FINISHED secara langsung agar rangkaian pengujian replacement berikutnya dapat berjalan. Perubahan ini adalah seeded state transition, **bukan** pengujian `AttemptFinalizeService` untuk Attempt Susulan. Pengujian finalisasi yang sudah ada tetap terpisah.
+
+### Hasil CI
+- Commit: `d179d4856c74b2e6d76a7c38c2cae9af712001e6`.
+- Quality Gate run #515: seluruh lima job PASS, termasuk PHP 8.2, PHP 8.3, JavaScript syntax, MariaDB 10.4 Phase 9 migration, dan MariaDB 10.4 Psychology integration.
+- MariaDB Psychology integration: **3 tests, 114 assertions PASS**.
+- Tidak ada perubahan pada database lokal pengguna; seluruh integrasi berjalan pada database MariaDB sementara di CI.
+
+### Batas verifikasi
+- Jalur START aktual untuk replacement Susulan sudah diuji bersama Preparation aktual.
+- Finalisasi Attempt Susulan pertama masih memakai perubahan status fixture langsung sebelum pengujian replacement kedua. End-to-end START → Answer Sync → Finalize untuk Attempt Susulan belum dinyatakan PASS.
