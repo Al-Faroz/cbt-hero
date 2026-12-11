@@ -9,7 +9,7 @@ use Throwable;
 
 class AttemptStartService
 {
-    public function start(int $participantId, int $jadwalId, array $payload, string $idempotencyKey): array
+    public function start(int $participantId, int $jadwalId, array $payload, string $idempotencyKey, ?int $credentialRevision = null): array
     {
         $ops = new ParticipantOperationService();
         $ownership = new AttemptOwnershipService();
@@ -44,6 +44,10 @@ class AttemptStartService
             if ($participant === null || $participant['status'] !== 'ACTIVE') {
                 $db->transRollback();
                 return $this->error(401, 'AUTH_REQUIRED', 'Peserta tidak aktif.');
+            }
+            if ($credentialRevision !== null && (int) $participant['credential_revision'] !== $credentialRevision) {
+                $db->transRollback();
+                return $this->error(401, 'SESSION_REVOKED', 'Sesi Peserta sudah tidak berlaku. Silakan login kembali.');
             }
 
             $operation = $ops->begin($db, $idempotencyKey, $participantId, 'START_ATTEMPT', $jadwalId, $hash);
