@@ -20,6 +20,27 @@
 
     const unresolvedRejectedMutations = state => (Array.isArray(state?.rejected_mutations)
         ? state.rejected_mutations : []).filter(row => String(row.status || 'REJECTED') !== 'RESOLVED');
+
+    const resolveRejectedMutations = (state, ack) => {
+        const rejected = Array.isArray(state?.rejected_mutations) ? state.rejected_mutations : [];
+        let resolved = false;
+        for (const row of rejected) {
+            const sameItem = Number(row.item_id) === Number(ack.item_id);
+            const coveredRevision = Number(ack.client_revision) >= Number(row.client_revision || 0);
+            if (sameItem && coveredRevision
+                && String(row.status || '') !== 'RESOLVED'
+                && String(row.reason || '') !== 'TIME_EXPIRED') {
+                row.status = 'RESOLVED';
+                row.resolved_at = Date.now();
+                resolved = true;
+            }
+        }
+        if (resolved) {
+            state.rejected_mutations = rejected;
+            state.updated_at = Date.now();
+        }
+        return resolved;
+    };
     let statusChecking = false;
 
     const applyRevisionChanges = async changes => {
@@ -315,26 +336,9 @@
                             await db.answer_store.put(answer);
                         }
 
-                        // A newer accepted answer resolves the earlier local rejection for this item.
+                        // An accepted answer resolves the earlier local rejection for this item.
                         const state = await db.runtime_state.get(runtime.attemptId) || {attempt_id: runtime.attemptId};
-                        const rejected = Array.isArray(state.rejected_mutations) ? state.rejected_mutations : [];
-                        let resolved = false;
-                        for (const row of rejected) {
-                            const sameItem = Number(row.item_id) === Number(ack.item_id);
-                            const coveredRevision = Number(ack.client_revision) >= Number(row.client_revision || 0);
-                            if (sameItem && coveredRevision
-                                && String(row.status || '') !== 'RESOLVED'
-                                && String(row.reason || '') !== 'TIME_EXPIRED') {
-                                row.status = 'RESOLVED';
-                                row.resolved_at = Date.now();
-                                resolved = true;
-                            }
-                        }
-                        if (resolved) {
-                            state.rejected_mutations = rejected;
-                            state.updated_at = Date.now();
-                            await db.runtime_state.put(state);
-                        }
+                        if (resolveRejectedMutations(state, ack)) await db.runtime_state.put(state);
                     }
                     if (ack.reason === 'TIME_EXPIRED') runtime.emit('cbt:timeout-authority');
                 }
@@ -485,5 +489,5 @@
 
     setOnlineState();
     setInterval(checkStatus, 30000);
-    window.CbtExamSync = {syncOnce, drain, postEvent, checkStatus, applyRevisionChanges, unresolvedRejectedMutations};
+    window.CbtExamSync = {syncOnce, drain, postEvent, checkStatus, applyRevisionChanges, unresolvedRejectedMutations, resolveRejectedMutations};
 })();
