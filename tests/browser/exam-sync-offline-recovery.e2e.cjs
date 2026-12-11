@@ -9,7 +9,8 @@ const html = `<!doctype html><html><head><meta name="csrf-token" content="ci"></
 </body></html>`;
 
 async function boot(page) {
-    await page.setContent(html);
+    await page.route('https://cbt-hero.test/e2e', route => route.fulfill({status: 200, contentType: 'text/html', body: html}));
+    await page.goto('https://cbt-hero.test/e2e');
     await page.addScriptTag({path: 'assets/vendor/dexie/dexie.min.js'});
     await page.addScriptTag({path: 'assets/js/exam-db.js'});
     await page.evaluate(id => {
