@@ -199,9 +199,9 @@ jobs:
           CBT_HERO_TEST_DB_NAME: cbt_hero_psychology_test
           CBT_HERO_BROWSER_E2E_FIXTURE: /tmp/cbt-hero-browser-fixture.json
           CBT_HERO_E2E_BASE_URL: http://127.0.0.1:8080
+          app.baseURL: http://127.0.0.1:8080/
         run: |
           set -euo pipefail
-          export 'app.baseURL=http://127.0.0.1:8080/'
           php spark serve --host 127.0.0.1 --port 8080 > /tmp/cbt-hero-ci4-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
