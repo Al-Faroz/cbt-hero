@@ -581,7 +581,6 @@ class PsychologyResultService
                 $results = $query->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
                     ->orderBy('op.id', 'ASC')->limit($pageSize)->get()->getResultArray();
                 if ($results === []) break;
-                if ($results === []) break;
 
                 $snapshotIds = [];
                 foreach ($results as $result) {
