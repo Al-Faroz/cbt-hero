@@ -207,3 +207,32 @@ Job browser dipatok ke `ubuntu-24.04` karena runner `ubuntu-latest` yang tersedi
 - Test berjalan pada Chromium headless CI dan tidak membuktikan perilaku semua browser/perangkat.
 - Race BroadcastChannel dan storage event diuji lewat startup browser nyata, tetapi belum dilakukan stress test multi-proses/perangkat.
 - Answer Sync dan FINALIZE tetap menggunakan endpoint mock pada browser E2E; integrasi alur browser sampai CI4 controller/service dan MariaDB belum dijalankan.
+
+## Pengujian lanjutan — refresh Sync, kegagalan IndexedDB, dan batas BFCache (11 Desember 2026)
+
+### Refresh saat Answer Sync berlangsung
+- Browser Chromium memutus request `/sync` setelah mutation dikirim tetapi sebelum ACK diterima.
+- Setelah halaman ditutup dan dibuka kembali, mutation tetap ada pada IndexedDB.
+- Retry mengirim `mutation_id` yang persis sama; ACK diterima dan mutation dihapus dari antrean.
+- Hasil: PASS. Pengujian menggunakan endpoint mock; bukan endpoint CI4/MariaDB.
+
+### Kegagalan transaksi penyimpanan lokal
+- Browser E2E memaksa transaksi Dexie/IndexedDB gagal dengan `QuotaExceededError`.
+- `CbtExamAnswerStore.save()` harus reject, mengunci input dan Attempt, mengeluarkan event `cbt:local-storage-error`, mengubah status menjadi `locked`, serta tidak meninggalkan answer atau mutation parsial.
+- Hasil: PASS pada Chromium E2E.
+
+### Pembukaan tab serentak
+- Dua tab dibuka hampir bersamaan untuk Attempt yang sama dan diulang 8 putaran.
+- Invariant: tidak boleh ada dua tab yang sama-sama aktif. Kondisi kedua tab terkunci tetap fail-closed.
+- Hasil: PASS pada Chromium E2E.
+
+### BFCache — batas pengujian
+- Implementasi tab lock diperbaiki agar kanal BroadcastChannel ditutup pada `pagehide`, kemudian dibuat kembali setelah `pageshow.persisted` lolos pemeriksaan lease. Listener `beforeunload` dihapus karena `pagehide` sudah menangani pelepasan lease dan listener tambahan dapat menghambat BFCache.
+- Unit test `a page restored from bfcache locks itself when another tab acquired the lease` PASS.
+- Browser E2E Chromium CI tidak benar-benar memulihkan halaman dari BFCache (event `pageshow.persisted` tidak terpenuhi pada harness). Karena itu navigasi BFCache browser nyata **belum dinyatakan PASS** dan tidak dimasukkan sebagai syarat browser E2E yang lulus. Perilaku lintas browser/perangkat tetap perlu diuji pada browser target.
+
+### Quality Gate
+- Commit terverifikasi: `d7c601263f8e65ca21472ffad197e23da9920358`.
+- Run `48808712603`: **5/5 job PASS** — PHP 8.2, PHP 8.3, JavaScript + Chromium E2E, MariaDB 10.4 Psychology integration, MariaDB 10.4 Phase 9 migration.
+- Browser log: `PASS: Chromium offline recovery + submit guard + FINALIZE + refresh retry + IndexedDB failure guard + sequential and simultaneous two-tab lock`.
+- Sync/FINALIZE masih memakai endpoint mock pada browser E2E. Belum ada klaim browser E2E terhadap controller/service CI4 dan MariaDB.
