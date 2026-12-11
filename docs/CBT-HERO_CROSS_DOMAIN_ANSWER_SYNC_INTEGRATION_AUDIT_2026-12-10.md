@@ -182,7 +182,8 @@ Pemeriksaan ini menutup celah antara filter dan transaksi pada jalur mutasi yang
 ### Batas verifikasi
 - Request Answer Sync memakai mock response; test ini tidak menjalankan CI4 controller/service atau MariaDB untuk mutation yang sama.
 - Test memverifikasi guard drain yang dipakai submit, tetapi belum mengklik UI Submit dan belum memverifikasi POST FINALIZE Attempt end-to-end.
-- Dua tab browser nyata, BroadcastChannel/localStorage lease race, BFCache pada browser, quota/transaction failure IndexedDB, dan refresh saat fetch sedang berlangsung masih belum diuji.
+- Konflik pembukaan Attempt dari dua tab Chromium nyata sudah diuji: tab pertama memperoleh lease dan tab kedua dikunci. Race ketika kedua tab dibuka hampir bersamaan, pertukaran BroadcastChannel saat timing bersamaan, serta BFCache pada browser nyata masih belum diuji.
+- Quota/transaction failure IndexedDB dan refresh ketika fetch Answer Sync sedang berlangsung masih belum diuji.
 - Dengan demikian, ini adalah browser E2E untuk pemulihan antrean offline, bukan full participant-exam E2E.
 
 ### Infrastruktur CI
