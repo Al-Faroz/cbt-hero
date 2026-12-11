@@ -455,3 +455,38 @@ Tidak ditemukan jalur snapshot dengan rumus berbeda. Perbedaan skor sementara da
 - **PASS runtime:** keempat entry point layanan peserta, koreksi manual, rescore, dan finalisasi manager sudah dipanggil pada MariaDB 10.4 dengan fixture deterministik.
 - Semua jalur menggunakan `PsychologyScoringService::snapshot()`; setelah koreksi manual, hasil rescore dan snapshot FINAL mempertahankan total/dimensi yang sama. Versi snapshot dan pointer resmi bergerak sesuai urutan dan berakhir pada FINAL.
 - Cakupan ini adalah fixture integrasi satu Attempt MATRIX + TEXT. Pengujian variasi MOST_LEAST, beberapa Attempt root–Susulan, serta concurrency antar-transaksi masih merupakan skenario terpisah dan belum diklaim lulus.
+
+
+## Integrasi Jadwal MAIN dengan beberapa Jadwal Susulan Psikologi (11 Desember 2026)
+
+### Skenario fixture MariaDB
+- Fixture transaksi rollback diperluas menjadi satu Jadwal MAIN dan dua Jadwal SUSULAN dengan relasi `parent_jadwal_id` ke MAIN yang sama.
+- Ketiga Attempt memakai peserta dan membership yang sama, versi instrumen Psikologi immutable yang sama, serta Prepared Assignment dan respons yang terpisah per Jadwal.
+- Urutan Attempt diuji sebagai MAIN (attempt_no 1), Susulan pertama (attempt_no 2), dan Susulan kedua (attempt_no 3).
+- Seluruh data uji tetap berada di database CI MariaDB 10.4 disposable dan di-rollback; database lokal tidak disentuh.
+
+### Hasil runtime
+- `RescoreService::execute(MAIN)` memproses **3 Attempt** dalam grup root, termasuk kedua Susulan.
+- Snapshot hasil rescore dibuat per Attempt: MAIN melanjutkan versi snapshot 4 → 5; masing-masing Attempt Susulan membuat snapshot provisional versi 1.
+- Setelah rescore grup, `official_result_pointer` tetap menunjuk Attempt Susulan kedua (Attempt terbaru), bukan kembali ke Attempt MAIN atau Susulan pertama.
+- `ResultFinalizationService::finalize(MAIN)` memfinalisasi grup root; snapshot terbaru ketiga Attempt menjadi `FINAL/COMPLETE`.
+- Kedua Jadwal SUSULAN ikut menerima `results_finalized_at` yang sama dengan finalisasi MAIN.
+- Rekonsiliasi akhir memeriksa pointer peserta menunjuk snapshot FINAL milik Attempt Susulan terbaru; snapshot MAIN dan Susulan sebelumnya tetap tersimpan sebagai riwayat FINAL masing-masing Attempt.
+- Pemeriksaan ini juga memastikan setiap snapshot tetap melekat pada Attempt dan `jadwal_id` miliknya, bukan tertukar antar Susulan.
+
+### MOST_LEAST pada fixture yang sama
+- Satu item MOST_LEAST dengan tiga opsi dan dua dimensi ditambahkan ke fixture.
+- Jawaban satu sisi (Most tanpa Least) diverifikasi tetap `IN_PROCESS`.
+- Setelah pasangan Most dan Least lengkap, scoring menghasilkan total raw 4/7 dan normalized total 57.1429; kedua dimensi raw 2 dengan normalized 66.6667 dan 40.
+- Payload snapshot dan `psych_dimension_result` diverifikasi menggunakan kontribusi dimensi tersebut.
+
+### Verifikasi CI
+- Commit test `bde945155eefa35c960b099f215c5943e1d2ad7f`.
+- Workflow run #485: **MariaDB 10.4 — Psychology integration database PASS, 3 tests / 91 assertions**.
+- PHP 8.2 lint + PHPUnit PASS; PHP 8.3 lint + PHPUnit PASS; JavaScript syntax PASS; MariaDB Phase 9 idempotency migration PASS.
+- PR #15 tetap Draft/Open dan tidak di-merge.
+
+### Batas verifikasi
+- **PASS runtime:** satu MAIN → dua SUSULAN, tiga Attempt pada satu peserta, rescore grup, finalisasi grup, riwayat snapshot per Attempt, dan official pointer ke Attempt terbaru.
+- Pembuatan jadwal Susulan pada fixture skenario ini dilakukan dengan seed relasi database secara deterministik; belum merupakan uji end-to-end endpoint/`SusulanService::create()` beserta alur eligibility/target replacement.
+- Concurrency nyata multi-connection (START Susulan bersamaan dengan finalisasi MAIN, serta dua transaksi rescore/finalisasi) belum diuji dan tidak diklaim PASS.
