@@ -66,6 +66,13 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
         $db->transBegin();
 
         try {
+            $db->table('manager_users')->insert([
+                'username' => 'ci-psych-' . bin2hex(random_bytes(6)),
+                'nama' => 'Psychology CI Manager',
+                'password_hash' => password_hash('fixture-password', PASSWORD_DEFAULT),
+                'role' => 'ADMIN', 'status' => 'ACTIVE',
+            ]);
+            $managerUserId = (int) $db->insertID();
             $db->table('rombel')->insert([
                 'tingkat' => 7, 'kode_rombel' => 'CI' . random_int(1000, 9999),
                 'display_name' => 'CI Psychology Fixture', 'status' => 'ACTIVE',
@@ -303,7 +310,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 1,
                 'CI fixture manual scoring',
                 'ci-manual-' . bin2hex(random_bytes(6)),
-                ['role' => 'ADMIN', 'user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit']
+                ['role' => 'ADMIN', 'user_id' => $managerUserId, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit']
             );
             $this->assertTrue((bool) ($manualCorrection['ok'] ?? false),
                 'Manual scoring correction must complete: ' . json_encode($manualCorrection));
@@ -378,7 +385,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $sourceResponses = $db->table('attempt_response')->where('attempt_id', $attemptId)->get()->getResultArray();
             $sourceResponseByItem = [];
             foreach ($sourceResponses as $response) $sourceResponseByItem[(int) $response['prepared_assignment_item_id']] = $response;
-            $actor = ['role' => 'ADMIN', 'user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit'];
+            $actor = ['role' => 'ADMIN', 'user_id' => $managerUserId, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit'];
             $susulanService = new \App\Services\SusulanService();
             $susulanPayload = static fn(int $targetAttemptId): array => [
                 'mulai_at' => date('Y-m-d H:i:s', time() - 3600),
