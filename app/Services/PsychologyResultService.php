@@ -358,6 +358,7 @@ class PsychologyResultService
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.normalization_status\')) ELSE NULL END AS normalization_status, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.normalization_formula\')) ELSE NULL END AS normalization_formula, '
                 . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.norm_status\')) ELSE NULL END AS norm_status, '
+                . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_EXTRACT(rs.payload_json, \'$.dimensions\') ELSE NULL END AS dimensions_json, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_raw_score\')) ELSE NULL END AS total_raw_score, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_max_score\')) ELSE NULL END AS total_max_score, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_normalized_score\')) ELSE NULL END AS total_normalized_score, '
@@ -574,6 +575,7 @@ class PsychologyResultService
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.normalization_status\')) ELSE NULL END AS normalization_status, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.normalization_formula\')) ELSE NULL END AS normalization_formula, '
                 . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.norm_status\')) ELSE NULL END AS norm_status, '
+                . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_EXTRACT(rs.payload_json, \'$.dimensions\') ELSE NULL END AS dimensions_json, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_raw_score\')) ELSE NULL END AS total_raw_score, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_max_score\')) ELSE NULL END AS total_max_score, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_normalized_score\')) ELSE NULL END AS total_normalized_score, '
@@ -756,6 +758,30 @@ class PsychologyResultService
         foreach ($snapshots as $snapshot) {
             if ((string) ($snapshot['scoring_status'] ?? '') !== 'COMPLETE'
                 || ($snapshot['final_score'] ?? null) === null) continue;
+            $snapshotId = (int) ($snapshot['result_snapshot_id'] ?? 0);
+            $payloadDimensions = json_decode((string) ($snapshot['dimensions_json'] ?? ''), true);
+            if (!is_array($payloadDimensions) || count($payloadDimensions) !== count($expected)) return false;
+            $payloadByDimension = [];
+            foreach ($payloadDimensions as $payloadDimension) {
+                $dimensionId = (int) ($payloadDimension['psych_dimension_id'] ?? 0);
+                if (!isset($expected[$dimensionId]) || isset($payloadByDimension[$dimensionId])) return false;
+                $payloadByDimension[$dimensionId] = $payloadDimension;
+            }
+            if (count($payloadByDimension) !== count($expected)) return false;
+            foreach ($rowsBySnapshot[$snapshotId] ?? [] as $dimensionRow) {
+                $dimensionId = (int) ($dimensionRow['psych_dimension_id'] ?? 0);
+                $payloadDimension = $payloadByDimension[$dimensionId] ?? null;
+                if (!is_array($payloadDimension)
+                    || (string) ($payloadDimension['code'] ?? '') !== (string) ($dimensionRow['dimension_code_snapshot'] ?? '')
+                    || (string) ($payloadDimension['name'] ?? '') !== (string) ($dimensionRow['dimension_name_snapshot'] ?? '')
+                    || (int) ($payloadDimension['sort_order'] ?? -1) !== (int) ($dimensionRow['sort_order'] ?? -2)
+                    || !$this->sameNullableNumericValue($payloadDimension['raw_score'] ?? null, $dimensionRow['raw_score'] ?? null)
+                    || !$this->sameNullableNumericValue($payloadDimension['normalized_score'] ?? null, $dimensionRow['normalized_score'] ?? null)
+                    || !$this->sameNullableStringValue($payloadDimension['category'] ?? null, $dimensionRow['category'] ?? null)
+                    || !$this->sameNullableStringValue($payloadDimension['interpretation'] ?? null, $dimensionRow['interpretation'] ?? null)) {
+                    return false;
+                }
+            }
             $finalScore = $this->finiteNumericValue($snapshot['final_score']);
             $payloadTotal = $this->finiteNumericValue($snapshot['total_raw_score'] ?? null);
             $maximum = $this->finiteNumericValue($snapshot['total_max_score'] ?? null);
@@ -823,6 +849,22 @@ class PsychologyResultService
         if (!is_numeric($value)) return null;
         $number = (float) $value;
         return is_finite($number) ? $number : null;
+    }
+
+    private function sameNullableNumericValue(mixed $left, mixed $right): bool
+    {
+        $leftMissing = $left === null || $left === '';
+        $rightMissing = $right === null || $right === '';
+        if ($leftMissing || $rightMissing) return $leftMissing && $rightMissing;
+        $leftNumber = $this->finiteNumericValue($left);
+        $rightNumber = $this->finiteNumericValue($right);
+        return $leftNumber !== null && $rightNumber !== null && abs($leftNumber - $rightNumber) <= 0.0001;
+    }
+
+    private function sameNullableStringValue(mixed $left, mixed $right): bool
+    {
+        if ($left === null || $right === null) return $left === null && $right === null;
+        return (string) $left === (string) $right;
     }
 
     private function applyPsychologyExportCursor($query, ?array $cursor): void
