@@ -143,6 +143,16 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             ]);
             $sectionId = (int) $db->insertID();
 
+            // Written-response items must belong to a WRITTEN/TEXT section;
+            // keeping them in the objective SINGLE_CHOICE section makes the
+            // actual preparation metadata reject valid text answers at runtime.
+            $db->table('psych_section')->insert([
+                'psych_instrument_version_id' => $versionId, 'section_key' => 'WRITTEN',
+                'name' => 'Written Section', 'section_type' => 'WRITTEN', 'response_mode' => 'TEXT',
+                'sort_order' => 2, 'is_required' => 1,
+            ]);
+            $writtenSectionId = (int) $db->insertID();
+
             $db->table('psych_item')->insert([
                 'psych_instrument_id' => $instrumentId, 'stable_key' => 'ci-' . bin2hex(random_bytes(5)),
                 'current_revision_no' => 1, 'status' => 'ACTIVE', 'sort_order' => 1,
@@ -212,7 +222,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                     'sequence_no' => 1, 'max_point' => 1, 'metadata_json' => '{}',
                 ],
                 [
-                    'psych_instrument_version_id' => $versionId, 'psych_section_id' => $sectionId,
+                    'psych_instrument_version_id' => $versionId, 'psych_section_id' => $writtenSectionId,
                     'psych_item_id' => $textItemId, 'psych_item_revision_id' => $textRevisionId,
                     'sequence_no' => 2, 'max_point' => 2, 'metadata_json' => '{}',
                 ],
