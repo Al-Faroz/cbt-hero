@@ -543,3 +543,28 @@ Tidak ditemukan jalur snapshot dengan rumus berbeda. Perbedaan skor sementara da
 - START → Answer Sync → Finalize untuk Susulan pertama sudah diuji melalui service aktual, termasuk idempotency replay/conflict.
 - Pembuatan Susulan kedua dan rangkaian Rescore/replacement berikutnya masih menggunakan Attempt fixture untuk Susulan kedua. Pengujian START → Answer Sync → Finalize aktual untuk setiap generasi Susulan belum seluruhnya dilakukan.
 - Finalisasi Hasil Manager dan official pointer root–Susulan tetap diverifikasi oleh pengujian integrasi yang ada, tetapi pengujian ini tidak menggantikan uji operasional browser peserta.
+
+
+## Verifikasi integrasi MAIN → dua Susulan (11 Desember 2026)
+
+### Cakupan yang dijalankan pada MariaDB 10.4 CI terisolasi
+- Susulan pertama dan kedua dibuat melalui `SusulanService::create()`; Susulan kedua menargetkan Attempt Susulan pertama.
+- Susulan kedua menjalani `PsychologyPreparationService::prepare()` dan `AttemptStartService::start()`, bukan fixture Attempt selesai yang di-seed langsung.
+- Transisi supersede diverifikasi: Attempt MAIN dan Susulan pertama tidak lagi menjadi Attempt aktif; official pointer lama dilepas dan active lock mengarah ke Attempt Susulan kedua.
+- Answer Sync Susulan kedua mengirim tiga tipe jawaban: single choice, teks tertulis, dan MOST_LEAST. Jalur idempotensi serta konflik payload tetap diuji.
+- Finalize peserta menghasilkan snapshot provisional dan melepas active lock. Replay finalize yang sama tidak menggandakan snapshot; replay dengan payload berbeda ditolak.
+- Jawaban teks tertulis dilanjutkan melalui `ManualOverrideService::apply()`, sehingga scoring dapat lengkap sebelum finalisasi manager.
+- Rescore dan finalisasi manager dijalankan; snapshot final dan `official_result_pointer` diverifikasi menunjuk Attempt serta snapshot Susulan kedua. Snapshot historis MAIN dan Susulan pertama tetap tersimpan dan tidak ditandai FINAL.
+
+### Hasil CI
+- Workflow commit `69b658c00b8a4366938999d1d384325f1b0d92f8` selesai dengan seluruh 5 job PASS.
+- MariaDB 10.4 Psychology integration: **3 tests, 169 assertions, PASS**.
+- MariaDB 10.4 Phase 9 idempotency migration: PASS.
+- PHP 8.2 lint/PHPUnit: PASS.
+- PHP 8.3 lint/PHPUnit: PASS.
+- JavaScript syntax: PASS.
+
+### Batas klaim
+- Ini adalah integrasi service-level pada MariaDB 10.4 CI terisolasi, bukan browser/UI participant end-to-end.
+- Hasil ini tidak menjalankan migrasi atau perubahan apa pun pada database MariaDB lokal pengguna.
+- Hasil CI ini tidak menggantikan verifikasi EXPLAIN pada dump lokal yang datanya representatif, uji beban, atau pengukuran peak memory export.
