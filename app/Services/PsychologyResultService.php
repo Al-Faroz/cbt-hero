@@ -13,6 +13,8 @@ class PsychologyResultService
     private const MAX_EXPORT_ROWS = 50000;
     private const MAX_EXCEL_ROWS = 1048576;
     private const MAX_XLSX_DIMENSION_ROWS = 100000;
+    private const MAX_EXPORT_DIMENSION_SCORE_ROWS_PER_PAGE = 10000;
+    private const MAX_CSV_COLUMNS = 16384;
 
     public function index(int $jadwalId, array $actor): array
     {
@@ -315,6 +317,11 @@ class PsychologyResultService
                 ->select('vd.psych_dimension_id AS id, vd.dimension_code_snapshot AS code, vd.dimension_name_snapshot AS name')
                 ->where('vd.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
                 ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
+            $csvColumnCount = 13 + (4 * count($dimensions));
+            if ($csvColumnCount > self::MAX_CSV_COLUMNS) {
+                return $this->error(413, 'EXPORT_TOO_WIDE',
+                    'Jumlah dimensi menghasilkan lebih dari 16.384 kolom CSV yang didukung Excel. Kurangi jumlah dimensi atau gunakan laporan terpisah.');
+            }
 
             $tmp = tempnam(sys_get_temp_dir(), 'cbt_psych_csv_');
             if ($tmp === false) throw new RuntimeException('File sementara CSV tidak dapat dibuat.');
@@ -331,7 +338,7 @@ class PsychologyResultService
             foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name'] . ' (Interpretasi)');
             if (fputcsv($handle, $header) === false) throw new RuntimeException('Header CSV gagal ditulis.');
 
-            $pageSize = 200;
+            $pageSize = $this->exportPageSize(count($dimensions));
             for ($offset = 0; $offset < $participantCount; $offset += $pageSize) {
                 $results = $db->table('official_result_pointer AS op')
                     ->select('op.id AS pointer_id, op.result_snapshot_id, op.attempt_id, a.id AS matched_attempt_id, '
@@ -397,7 +404,9 @@ class PsychologyResultService
                 $dimensionScoreMap = [];
                 foreach (array_chunk(array_values(array_unique($snapshotIds)), 500) as $snapshotIdChunk) {
                     $dimensionRows = $db->table('psych_dimension_result')
-                        ->whereIn('result_snapshot_id', $snapshotIdChunk)->get()->getResultArray();
+                        ->whereIn('result_snapshot_id', $snapshotIdChunk)
+                        ->whereIn('psych_dimension_id', array_column($dimensions, 'id'))
+                        ->get()->getResultArray();
                     foreach ($dimensionRows as $dimensionRow) {
                         $dimensionScoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']] = [
                             'raw_score' => $dimensionRow['raw_score'],
@@ -529,7 +538,7 @@ class PsychologyResultService
             $db, $jadwalId, $schedule, $dimensions, $summaryHeaders, $dimensionHeaders
         ): \Generator {
             yield $dimensionSheet ? $dimensionHeaders : $summaryHeaders;
-            $pageSize = 200;
+            $pageSize = $this->exportPageSize(count($dimensions));
             $offset = 0;
             while (true) {
                 $results = $db->table('official_result_pointer AS op')
@@ -589,7 +598,9 @@ class PsychologyResultService
                 $scoreMap = [];
                 foreach (array_chunk(array_values(array_unique($snapshotIds)), 500) as $snapshotChunk) {
                     $dimensionRows = $db->table('psych_dimension_result')
-                        ->whereIn('result_snapshot_id', $snapshotChunk)->get()->getResultArray();
+                        ->whereIn('result_snapshot_id', $snapshotChunk)
+                        ->whereIn('psych_dimension_id', array_column($dimensions, 'id'))
+                        ->get()->getResultArray();
                     foreach ($dimensionRows as $dimensionRow) {
                         $scoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']] = $dimensionRow;
                     }
@@ -689,6 +700,12 @@ class PsychologyResultService
               )";
         $row = Database::connect()->query($sql, [$jadwalId])->getRowArray();
         return (int) ($row['missing_count'] ?? 0);
+    }
+
+    private function exportPageSize(int $dimensionCount): int
+    {
+        if ($dimensionCount < 1) return 200;
+        return max(1, min(200, intdiv(self::MAX_EXPORT_DIMENSION_SCORE_ROWS_PER_PAGE, $dimensionCount)));
     }
 
     private function excelDimensionRowCountFits(int $participantCount, int $dimensionCount): bool
