@@ -145,3 +145,21 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 ### Batas
 - Database tetap harus membaca dokumen JSON untuk mengekstrak path yang diminta; optimasi ini mengurangi data yang dikirim ke PHP, bukan biaya baca fisik seluruh dokumen di storage.
 - Belum ada pengukuran byte transfer, peak memory, atau EXPLAIN aktual pada MariaDB lokal dengan data representatif. Belum boleh menyimpulkan angka penghematan RAM/performa sebelum pengukuran.
+
+
+## Audit pagination export CSV/XLSX (11 Desember 2026)
+
+### Temuan
+- Export CSV dan dua worksheet XLSX sebelumnya menggunakan `LIMIT page_size OFFSET n`. Pada halaman akhir, database tetap harus melewati baris yang sudah dilewati sehingga biaya paging membesar seiring bertambahnya jumlah peserta.
+- Urutan resmi laporan adalah `rombel_snapshot ASC, nomor_peserta_snapshot ASC, official_result_pointer.id ASC`. Nomor peserta bersifat nullable; keyset harus mempertahankan urutan NULL lebih dahulu sesuai perilaku MariaDB ASC dan memakai ID pointer sebagai tie-breaker.
+
+### Perbaikan
+- CSV dan XLSX sekarang memakai keyset cursor dengan tiga komponen urutan yang sama: rombel, nomor peserta, dan ID pointer.
+- Predicate menangani nomor peserta NULL secara eksplisit: setelah cursor NULL, baris nomor peserta non-NULL dilanjutkan, sedangkan baris NULL dilanjutkan berdasarkan ID pointer. Setelah cursor non-NULL, perbandingan nomor peserta dan ID pointer dipakai sebagai tie-breaker.
+- Kedua export tetap membaca dalam transaksi REPEATABLE READ, mempertahankan ukuran halaman adaptif dan batas 50.000 peserta. Dua worksheet XLSX menjalankan generator secara terpisah dengan cursor awal masing-masing, sehingga keduanya membaca urutan snapshot yang sama.
+- Tidak ada perubahan pada urutan, header, atau isi baris laporan.
+
+### Pengujian dan batas
+- Unit test mengompilasi predicate untuk cursor nomor peserta NULL dan non-NULL, serta memeriksa tie-breaker ID pointer.
+- Belum ada benchmark EXPLAIN/time comparison pada data produksi representatif. Keyset menghindari OFFSET, tetapi sort berdasarkan kolom Attempt snapshot tetap dapat memerlukan filesort; indeks tambahan tidak ditambahkan tanpa EXPLAIN.
+- Perubahan data selama export tetap dikendalikan oleh transaksi REPEATABLE READ dan asumsi tabel InnoDB.
