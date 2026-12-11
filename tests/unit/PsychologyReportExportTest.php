@@ -37,6 +37,28 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertFalse($fits->invoke($service, -1, 1));
     }
 
+    public function testExportKeysetCursorPreservesNullAndNonNullParticipantNumberOrder(): void
+    {
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'applyPsychologyExportCursor');
+        $db = \Config\Database::connect();
+
+        $nullCursor = $db->table('official_result_pointer AS op')
+            ->join('attempt AS a', 'a.id = op.attempt_id', 'left');
+        $method->invoke($service, $nullCursor, ['rombel' => 'VII-A', 'nomor_peserta' => null, 'pointer_id' => 100]);
+        $nullSql = $nullCursor->getCompiledSelect();
+        $this->assertStringContainsString('a`.`nomor_peserta_snapshot` IS NOT NULL', $nullSql);
+        $this->assertStringContainsString('op`.`id` > 100', $nullSql);
+        $this->assertStringContainsString('a`.`rombel_snapshot` >', $nullSql);
+
+        $numberCursor = $db->table('official_result_pointer AS op')
+            ->join('attempt AS a', 'a.id = op.attempt_id', 'left');
+        $method->invoke($service, $numberCursor, ['rombel' => 'VII-A', 'nomor_peserta' => '007', 'pointer_id' => 101]);
+        $numberSql = $numberCursor->getCompiledSelect();
+        $this->assertStringContainsString('a`.`nomor_peserta_snapshot` >', $numberSql);
+        $this->assertStringContainsString('op`.`id` > 101', $numberSql);
+    }
+
     public function testNumericOrBlankKeepsNullAndNumericTypesDistinct(): void
     {
         $service = new PsychologyResultService();
