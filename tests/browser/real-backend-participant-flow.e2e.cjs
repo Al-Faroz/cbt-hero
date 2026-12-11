@@ -36,8 +36,23 @@ const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
         assert.equal(session.body?.data?.logged_in, true);
         assert.equal(session.body?.data?.username, fixture.username);
 
+        // Rehydrate the same client identity that the real confirmation/start
+        // flow persists in localStorage before redirecting to the workspace.
+        await page.evaluate(({attemptId, clientUuid, generation}) => {
+            localStorage.setItem('cbtHeroAttempt:' + attemptId, JSON.stringify({
+                attempt_id: attemptId,
+                client_uuid: clientUuid,
+                client_generation: Number(generation),
+                saved_at: new Date().toISOString()
+            }));
+        }, {
+            attemptId: fixture.attempt_id,
+            clientUuid: fixture.client_uuid,
+            generation: fixture.client_generation
+        });
+
         // Load the real protected workspace and let its bootstrap use the same
-        // CI4 session, attempt ownership checks and MariaDB-backed assignment.
+        // CI4 session, client identity, attempt ownership checks and MariaDB assignment.
         await page.goto(baseUrl + '/attempt/' + fixture.attempt_id, {waitUntil: 'networkidle'});
         assert.equal(await page.locator('#examWorkspace').count(), 1,
             'authenticated participant must reach the real protected Attempt workspace');
