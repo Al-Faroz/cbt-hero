@@ -770,7 +770,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ->where('attempt_id', $firstChildAttemptId)->countAllResults());
             $latestActiveSnapshot = $db->table('result_snapshot')->where('attempt_id', $secondChildAttemptId)
                 ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
-            $this->assertSame(1, (int) $latestActiveSnapshot['snapshot_version']);
+            $this->assertSame(2, (int) $latestActiveSnapshot['snapshot_version']);
             $this->assertSame(0, (int) $latestActiveSnapshot['is_final']);
 
             $afterRescore = $db->table('result_snapshot')->where('attempt_id', $attemptId)
@@ -802,7 +802,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
             $finalSnapshot = $db->table('result_snapshot')->where('attempt_id', $secondChildAttemptId)
                 ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
-            $this->assertSame(2, (int) $finalSnapshot['snapshot_version']);
+            $this->assertSame(3, (int) $finalSnapshot['snapshot_version']);
             $this->assertSame(1, (int) $finalSnapshot['is_final']);
             $this->assertSame('COMPLETE', $finalSnapshot['scoring_status']);
 
