@@ -42,6 +42,16 @@ const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
         assert.equal(session.body?.data?.logged_in, true);
         assert.equal(session.body?.data?.username, fixture.username);
 
+        // Load the real protected workspace and let its bootstrap use the same
+        // CI4 session, attempt ownership checks and MariaDB-backed assignment.
+        await page.goto(baseUrl + '/attempt/' + fixture.attempt_id, {waitUntil: 'networkidle'});
+        assert.equal(await page.locator('#examWorkspace').count(), 1,
+            'authenticated participant must reach the real protected Attempt workspace');
+        await page.waitForFunction(() =>
+            Boolean(window.CbtExamRuntime?.bootstrap?.package?.items?.length),
+        {timeout: 15000});
+        assert.equal(Number(await page.locator('#examWorkspace').getAttribute('data-attempt-id')), fixture.attempt_id);
+
         const mutation = {
             mutation_id: 'chromium-real-backend-' + fixture.attempt_id,
             item_id: fixture.item_id,
