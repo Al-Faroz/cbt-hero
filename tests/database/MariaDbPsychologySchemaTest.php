@@ -465,15 +465,100 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame(1, $db->table('attempt')->where('jadwal_id', $firstSusulanId)
                 ->where('peserta_kegiatan_id', $membershipId)->countAllResults());
 
-            // Advance the test fixture to FINISHED so the next replacement can be
-            // created. This is a seeded state transition, not a FinalizeService test.
-            $db->table('attempt')->where('id', $firstChildAttemptId)->update([
-                'status' => 'FINISHED',
-                'finish_at' => date('Y-m-d H:i:s'),
-                'server_sync_revision' => 1,
-            ]);
-            $db->table('attempt_active_lock')->where('attempt_id', $firstChildAttemptId)->delete();
-            $this->assertSame('FINISHED', $db->table('attempt')->where('id', $firstChildAttemptId)->get()->getRowArray()['status']);
+            // Send all Psychology responses through the real Answer Sync service.
+            $startedAssignmentId = (int) $startedAttempt['prepared_assignment_id'];
+            $startedItems = $db->table('prepared_assignment_item')
+                ->where('prepared_assignment_id', $startedAssignmentId)
+                ->orderBy('sequence_no')->get()->getResultArray();
+            $payloadBySequence = [
+                1 => ['selected' => 'A'],
+                2 => ['text' => 'Jawaban tertulis Susulan CI'],
+                3 => ['most' => 'A', 'least' => 'B'],
+            ];
+            $mutations = [];
+            foreach ($startedItems as $startedItem) {
+                $sequence = (int) $startedItem['sequence_no'];
+                $mutations[] = [
+                    'mutation_id' => 'ci-susulan-mut-' . $sequence . '-' . bin2hex(random_bytes(4)),
+                    'item_id' => (int) $startedItem['id'],
+                    'client_revision' => 1,
+                    'answer_payload' => $payloadBySequence[$sequence],
+                    'is_flagged' => false,
+                    'answered_at_client' => date(DATE_ATOM),
+                    'client_elapsed_ms' => 12000,
+                ];
+            }
+            $syncService = new \\App\\Services\\AnswerSyncService();
+            $syncResult = $syncService->sync(
+                $pesertaId,
+                $firstChildAttemptId,
+                ['base_server_revision' => 0, 'mutations' => $mutations],
+                $clientUuid,
+                1
+            );
+            $this->assertTrue((bool) ($syncResult['ok'] ?? false),
+                'Susulan Answer Sync must succeed: ' . json_encode($syncResult));
+            $this->assertCount(3, $syncResult['data']['acks']);
+            foreach ($syncResult['data']['acks'] as $ack) {
+                $this->assertTrue((bool) $ack['accepted'], 'Every Susulan answer mutation must be accepted: ' . json_encode($ack));
+            }
+            $serverRevision = (int) $syncResult['data']['server_sync_revision'];
+            $this->assertSame(3, $serverRevision);
+            $this->assertSame(3, $db->table('attempt_answer_mutations')
+                ->where('attempt_id', $firstChildAttemptId)->countAllResults());
+
+            // Exact replay must return DUPLICATE_ACK without advancing the server revision.
+            $replay = $syncService->sync(
+                $pesertaId,
+                $firstChildAttemptId,
+                ['base_server_revision' => 0, 'mutations' => [$mutations[0]]],
+                $clientUuid,
+                1
+            );
+            $this->assertTrue((bool) ($replay['ok'] ?? false));
+            $this->assertTrue((bool) $replay['data']['acks'][0]['accepted']);
+            $this->assertSame('DUPLICATE_ACK', $replay['data']['acks'][0]['reason']);
+            $this->assertSame($serverRevision, (int) $replay['data']['server_sync_revision']);
+
+            // Reusing a mutation ID with a changed answer must fail closed.
+            $conflictMutation = $mutations[0];
+            $conflictMutation['answer_payload'] = ['selected' => 'B'];
+            $conflict = $syncService->sync(
+                $pesertaId,
+                $firstChildAttemptId,
+                ['base_server_revision' => $serverRevision, 'mutations' => [$conflictMutation]],
+                $clientUuid,
+                1
+            );
+            $this->assertTrue((bool) ($conflict['ok'] ?? false));
+            $this->assertFalse((bool) $conflict['data']['acks'][0]['accepted']);
+            $this->assertSame('IDEMPOTENCY_CONFLICT', $conflict['data']['acks'][0]['reason']);
+            $this->assertSame($serverRevision, (int) $conflict['data']['server_sync_revision']);
+
+            // Finalize through the participant service after all ACKs are durable.
+            $startedFinish = (new \\App\\Services\\AttemptFinalizeService())->finalize(
+                $pesertaId,
+                $firstChildAttemptId,
+                ['finish_reason' => 'SUBMIT', 'last_server_revision' => $serverRevision],
+                'ci-finish-susulan-' . bin2hex(random_bytes(5)),
+                $clientUuid,
+                1
+            );
+            $this->assertTrue((bool) ($startedFinish['ok'] ?? false),
+                'Started Susulan Attempt must finalize: ' . json_encode($startedFinish));
+            $finishedAttempt = $db->table('attempt')->where('id', $firstChildAttemptId)->get()->getRowArray();
+            $this->assertSame('FINISHED', $finishedAttempt['status']);
+            $this->assertSame(0, $db->table('attempt_active_lock')
+                ->where('attempt_id', $firstChildAttemptId)->countAllResults());
+            $susulanSnapshot = $db->table('result_snapshot')->where('attempt_id', $firstChildAttemptId)
+                ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
+            $this->assertNotNull($susulanSnapshot);
+            $this->assertSame('PSYCHOLOGY', $susulanSnapshot['result_type']);
+            $this->assertSame(0, (int) $susulanSnapshot['is_final']);
+            $this->assertSame(0, $db->table('official_result_pointer')
+                ->where('attempt_id', $attemptId)->countAllResults());
+
+
 
             // Seed only the second completed Susulan Attempt; the first is now a real START/finalize flow.
             $makeFinishedSusulanAttempt = function (int $childScheduleId, int $attemptNo, ?int $supersedes) use (
