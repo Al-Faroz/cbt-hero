@@ -44,6 +44,7 @@ async function boot(page, id = attemptId) {
     }, id);
     await page.addScriptTag({path: 'assets/js/exam-sync.js'});
     await page.evaluate(() => window.CbtExamDb.open());
+    await page.addScriptTag({path: 'assets/js/exam-answer-store.js'});
 }
 
 async function bootTab(page, id) {
@@ -332,6 +333,51 @@ async function waitForState(page, predicate) {
         // Repeat near-simultaneous startup with fresh Attempt IDs. The safety
         // invariant is that at most one tab may remain active for an Attempt.
         // Both tabs may fail closed during a collision; neither may both proceed.
+        // IndexedDB transaction failure must fail closed and must not claim save.
+        const storageFailureId = attemptId + 150;
+        const storageFailurePage = await context.newPage();
+        await boot(storageFailurePage, storageFailureId);
+        await storageFailurePage.evaluate(() => {
+            window.__hardLockCalled = false;
+            window.__inputsLocked = false;
+            window.__syncState = null;
+            window.CbtExamRuntime.lockInputs = () => { window.__inputsLocked = true; };
+            window.CbtExamRuntime.hardLock = () => { window.__hardLockCalled = true; };
+            window.CbtExamRuntime.setSyncState = (label, state) => {
+                window.__syncState = {label, state};
+            };
+            window.CbtExamRuntime.emit = (name) => {
+                if (name === 'cbt:local-storage-error') window.__storageErrorEmitted = true;
+            };
+            window.CbtExamDb.transaction = () => Promise.reject(new Error('QuotaExceededError'));
+        });
+        const storageFailure = await storageFailurePage.evaluate(async id => {
+            try {
+                await window.CbtExamAnswerStore.save(22, {selected: 'B'}, false);
+                return {rejected: false};
+            } catch (error) {
+                return {
+                    rejected: true,
+                    message: error.message,
+                    hardLock: window.__hardLockCalled,
+                    inputsLocked: window.__inputsLocked,
+                    syncState: window.__syncState,
+                    eventEmitted: window.__storageErrorEmitted,
+                    answerCount: await window.CbtExamDb.answer_store.where('attempt_id').equals(id).count(),
+                    queueCount: await window.CbtExamDb.sync_queue.where('attempt_id').equals(id).count()
+                };
+            }
+        }, storageFailureId);
+        assert.equal(storageFailure.rejected, true, 'failed local transaction must reject save');
+        assert.equal(storageFailure.message, 'QuotaExceededError');
+        assert.equal(storageFailure.hardLock, true, 'storage failure must hard-lock the Attempt');
+        assert.equal(storageFailure.inputsLocked, true, 'storage failure must lock answer inputs');
+        assert.equal(storageFailure.syncState.state, 'locked');
+        assert.equal(storageFailure.eventEmitted, true);
+        assert.equal(storageFailure.answerCount, 0, 'failed transaction must not persist a partial answer');
+        assert.equal(storageFailure.queueCount, 0, 'failed transaction must not enqueue a partial mutation');
+        await storageFailurePage.close();
+
         // BFCache restore: tab A releases on pagehide, tab B acquires the
         // same Attempt while A is frozen, and A must hard-lock on persisted pageshow.
         const bfcacheAttemptId = attemptId + 200;
@@ -371,7 +417,7 @@ async function waitForState(page, predicate) {
             await right.close();
         }
 
-        process.stdout.write('PASS: Chromium offline recovery + submit guard + FINALIZE + refresh retry + BFCache restore + sequential and simultaneous two-tab lock\\n');
+        process.stdout.write('PASS: Chromium offline recovery + submit guard + FINALIZE + refresh retry + IndexedDB failure guard + BFCache restore + sequential and simultaneous two-tab lock\\n');
     } finally {
         await context.close();
         await browser.close();
