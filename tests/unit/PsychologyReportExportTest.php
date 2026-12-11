@@ -62,6 +62,38 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertTrue($method->invoke($service, [101], [], []));
     }
 
+    public function testCompleteSnapshotTotalsMustMatchDimensionRawScoreSum(): void
+    {
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'hasCompleteDimensionResultCoverage');
+        $dimensions = [['id' => 11], ['id' => 12]];
+        $rows = [
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 11, 'raw_score' => '30.0000'],
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 12, 'raw_score' => '50.0000'],
+        ];
+        $snapshot = [[
+            'result_snapshot_id' => 101, 'scoring_status' => 'COMPLETE',
+            'final_score' => '80.0000', 'total_raw_score' => '80.0000', 'total_max_score' => '100.0000',
+        ]];
+
+        $this->assertTrue($method->invoke($service, [101], $dimensions, $rows, $snapshot));
+        $this->assertFalse($method->invoke($service, [101], $dimensions, $rows, [
+            array_replace($snapshot[0], ['final_score' => '81.0000']),
+        ]));
+        $this->assertFalse($method->invoke($service, [101], $dimensions, $rows, [
+            array_replace($snapshot[0], ['total_raw_score' => null]),
+        ]));
+        $this->assertFalse($method->invoke($service, [101], $dimensions, $rows, [
+            array_replace($snapshot[0], ['total_max_score' => '70.0000']),
+        ]));
+        $this->assertFalse($method->invoke($service, [101], $dimensions, [
+            array_replace($rows[0], ['raw_score' => '29.0000']), $rows[1],
+        ], $snapshot));
+        $this->assertTrue($method->invoke($service, [101], $dimensions, $rows, [[
+            'result_snapshot_id' => 101, 'scoring_status' => 'IN_PROCESS', 'final_score' => null,
+        ]]));
+    }
+
     public function testExportKeysetCursorPreservesNullAndNonNullParticipantNumberOrder(): void
     {
         $service = new PsychologyResultService();
