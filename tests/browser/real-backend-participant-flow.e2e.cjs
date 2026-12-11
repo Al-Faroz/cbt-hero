@@ -51,9 +51,21 @@ const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
             generation: fixture.client_generation
         });
 
+        // The real workspace immediately pauses if the browser is not in
+        // fullscreen. Activate DOM fullscreen from a genuine browser click so
+        // the E2E exercises the same participant runtime guard as production.
+        await page.addInitScript(() => {
+            document.addEventListener('click', () => {
+                if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                    document.documentElement.requestFullscreen().catch(() => {});
+                }
+            }, {once: true, capture: true});
+        });
+
         // Load the real protected workspace and let its bootstrap use the same
         // CI4 session, client identity, attempt ownership checks and MariaDB assignment.
         await page.goto(baseUrl + '/attempt/' + fixture.attempt_id, {waitUntil: 'domcontentloaded'});
+        await page.locator('body').click({position: {x: 8, y: 8}});
         assert.equal(await page.locator('#examWorkspace').count(), 1,
             'authenticated participant must reach the real protected Attempt workspace');
         await page.waitForFunction(() =>
