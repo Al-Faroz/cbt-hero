@@ -598,7 +598,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                     'finish_reason' => 'SUBMIT',
                     'last_server_revision' => $serverRevision,
                 ]);
-            $finishHttp->assertOK();
+            $this->assertTrue($finishHttp->isOK(), 'Susulan FINALIZE HTTP response (' . $finishHttp->response()->getStatusCode() . '): ' . $finishHttp->response()->getBody());
             $finishEnvelope = json_decode($finishHttp->response()->getBody(), true, 512, JSON_THROW_ON_ERROR);
             $startedFinish = [
                 'ok' => (bool) ($finishEnvelope['ok'] ?? false),
