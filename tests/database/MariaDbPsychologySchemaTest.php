@@ -1,6 +1,7 @@
 <?php
 
 use CodeIgniter\Test\CIUnitTestCase;
+use CodeIgniter\Test\FeatureTestTrait;
 use Config\Database;
 
 /**
@@ -9,6 +10,8 @@ use Config\Database;
  */
 final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 {
+    use FeatureTestTrait;
+
     private function requireMariaDbIntegration(): void
     {
         if (getenv('CBT_HERO_TEST_DB_DRIVER') !== 'MySQLi') {
@@ -511,13 +514,28 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ];
             }
             $syncService = new \App\Services\AnswerSyncService();
-            $syncResult = $syncService->sync(
-                $pesertaId,
-                $firstChildAttemptId,
-                ['base_server_revision' => 0, 'mutations' => $mutations],
-                $clientUuid,
-                1
-            );
+            $syncHttp = $this->withFilters()
+                ->withSession(['participant_auth' => [
+                    'logged_in' => true,
+                    'peserta_id' => $pesertaId,
+                    'username' => (string) $db->table('peserta')->select('username')
+                        ->where('id', $pesertaId)->get()->getRowArray()['username'],
+                    'credential_revision' => 1,
+                ]])
+                ->withHeaders([
+                    'X-CBT-Client-Id' => $clientUuid,
+                    'X-CBT-Client-Generation' => '1',
+                ])
+                ->post('/api/attempt/' . $firstChildAttemptId . '/sync', [
+                    'base_server_revision' => 0,
+                    'mutations' => $mutations,
+                ]);
+            $syncHttp->assertOK();
+            $syncEnvelope = $syncHttp->response()->getJSON(true);
+            $syncResult = [
+                'ok' => (bool) ($syncEnvelope['ok'] ?? false),
+                'data' => $syncEnvelope['data'] ?? [],
+            ];
             $this->assertTrue((bool) ($syncResult['ok'] ?? false),
                 'Susulan Answer Sync must succeed: ' . json_encode($syncResult));
             $this->assertCount(3, $syncResult['data']['acks']);
@@ -560,14 +578,29 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             // Finalize through the participant service after all ACKs are durable.
             $finalizeKey = 'ci-finish-susulan-' . bin2hex(random_bytes(5));
             $finalizeService = new \App\Services\AttemptFinalizeService();
-            $startedFinish = $finalizeService->finalize(
-                $pesertaId,
-                $firstChildAttemptId,
-                ['finish_reason' => 'SUBMIT', 'last_server_revision' => $serverRevision],
-                $finalizeKey,
-                $clientUuid,
-                1
-            );
+            $finishHttp = $this->withFilters()
+                ->withSession(['participant_auth' => [
+                    'logged_in' => true,
+                    'peserta_id' => $pesertaId,
+                    'username' => (string) $db->table('peserta')->select('username')
+                        ->where('id', $pesertaId)->get()->getRowArray()['username'],
+                    'credential_revision' => 1,
+                ]])
+                ->withHeaders([
+                    'X-CBT-Client-Id' => $clientUuid,
+                    'X-CBT-Client-Generation' => '1',
+                    'Idempotency-Key' => $finalizeKey,
+                ])
+                ->post('/api/attempt/' . $firstChildAttemptId . '/finalize', [
+                    'finish_reason' => 'SUBMIT',
+                    'last_server_revision' => $serverRevision,
+                ]);
+            $finishHttp->assertOK();
+            $finishEnvelope = $finishHttp->response()->getJSON(true);
+            $startedFinish = [
+                'ok' => (bool) ($finishEnvelope['ok'] ?? false),
+                'data' => $finishEnvelope['data'] ?? [],
+            ];
             $this->assertTrue((bool) ($startedFinish['ok'] ?? false),
                 'Started Susulan Attempt must finalize: ' . json_encode($startedFinish));
             $finishedAttempt = $db->table('attempt')->where('id', $firstChildAttemptId)->get()->getRowArray();
