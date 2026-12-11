@@ -73,7 +73,8 @@ class AttemptController extends BaseController
             $payload,
             $this->clientUuid(),
             $this->clientGeneration(),
-            $key
+            $key,
+            is_scalar($auth['credential_revision'] ?? null) ? (int) $auth['credential_revision'] : null
         ));
     }
 
