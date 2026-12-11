@@ -144,3 +144,19 @@ Dua cacat source-level ditemukan dan diperbaiki pada audit ini: alasan penolakan
 - Belum ada Playwright/Cypress browser acceptance untuk offline → reconnect → rejection → re-answer → accepted ACK → submit.
 - Belum diuji pagehide/pageshow pada browser nyata, IndexedDB quota/transaction failure, multi-tab race timing, maupun dua tab yang menulis bersamaan.
 - Karena itu hasil ini adalah regression test client-side dan CI, bukan klaim browser E2E.
+
+
+## Audit keamanan sesi peserta — revocation race (11 Desember 2026)
+
+### Temuan
+Filter `participant-auth:api` memvalidasi status akun dan `credential_revision` sebelum controller berjalan. Beberapa operasi mutasi kemudian memulai transaksi dan mengunci baris peserta, tetapi tidak memeriksa ulang nilai otoritatif tersebut di dalam transaksi. Perubahan status akun atau reset kredensial yang terjadi di antara kedua tahap itu dapat membuat satu request yang membawa sesi lama tetap melanjutkan operasi.
+
+### Perbaikan
+- Menambahkan `ParticipantSessionGuardService::lockActive()`: mengunci baris `peserta`, memastikan status `ACTIVE`, dan membandingkan `credential_revision` sesi dengan nilai database.
+- Menerapkan pemeriksaan transaksional untuk START, RESUME, Answer Sync, FINALIZE Attempt, Fullscreen Pause, dan Fullscreen Resume.
+- Controller meneruskan `credential_revision` dari sesi yang telah divalidasi filter.
+- Request yang tertinggal setelah reset kredensial ditolak dengan `SESSION_REVOKED`; akun yang tidak aktif/tidak ditemukan ditolak dengan `AUTH_REQUIRED`.
+- Menambahkan 4 unit test untuk sesi cocok, revision berubah, akun nonaktif, dan peserta tidak ditemukan.
+
+### Batas verifikasi
+Pemeriksaan ini menutup celah antara filter dan transaksi pada jalur mutasi yang disebutkan. Endpoint baca seperti bootstrap/status/media masih mengandalkan filter request-level; tidak diklaim sebagai transaksi yang mengunci sesi sepanjang pembacaan. Uji race paralel yang benar-benar mengubah kredensial bersamaan dengan request masih memerlukan integrasi MariaDB terisolasi.
