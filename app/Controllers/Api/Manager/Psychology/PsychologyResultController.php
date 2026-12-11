@@ -27,11 +27,19 @@ class PsychologyResultController extends BaseController
         $result = (new PsychologyResultService())->exportCsv((int) $jadwalId, $this->actor());
         if (!($result['ok'] ?? false))
             return $this->apiError($result['code'], $result['message'], $result['status']);
-        return $this->response->setStatusCode(200)
+        $path = (string) ($result['data']['csv_path'] ?? '');
+        if ($path === '' || !is_file($path)) {
+            return $this->apiError('EXPORT_FAILED', 'File CSV sementara tidak ditemukan.', 500);
+        }
+        $response = $this->response->download($path, null)
+            ->setFileName((string) $result['data']['filename'])
             ->setHeader('Content-Type', 'text/csv; charset=UTF-8')
-            ->setHeader('Content-Disposition', 'attachment; filename="' . $result['data']['filename'] . '"')
-            ->setHeader('X-Content-Type-Options', 'nosniff')
-            ->setBody($result['data']['csv']);
+            ->setHeader('Cache-Control', 'no-store, private')
+            ->setHeader('X-Content-Type-Options', 'nosniff');
+        register_shutdown_function(static function () use ($path): void {
+            if (is_file($path)) @unlink($path);
+        });
+        return $response;
     }
 
     public function exportXlsx(string $jadwalId)
