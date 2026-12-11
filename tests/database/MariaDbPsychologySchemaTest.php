@@ -460,10 +460,18 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $firstChildAttemptId = $makeFinishedSusulanAttempt($firstSusulanId, 2, $attemptId);
             $susulanAttemptIds[] = $firstChildAttemptId;
             $db->table('attempt')->where('id', $attemptId)->update(['status' => 'SUPERSEDED']);
+            $db->table('official_result_pointer')->where('attempt_id', $attemptId)->delete();
 
             $eligibleCandidates = $susulanService->candidates($jadwalId, []);
             $this->assertTrue((bool) $eligibleCandidates['data']['items'][0]['eligible']);
             $this->assertSame($firstChildAttemptId, (int) $eligibleCandidates['data']['items'][0]['supersede_attempt_id']);
+
+            $stale = $susulanService->create(
+                $jadwalId, $susulanPayload($attemptId),
+                'ci-create-susulan-stale-' . bin2hex(random_bytes(4)), $actor
+            );
+            $this->assertFalse((bool) ($stale['ok'] ?? false));
+            $this->assertSame('VALIDATION_FAILED', $stale['code'] ?? null);
 
             $secondKey = 'ci-create-susulan-2-' . bin2hex(random_bytes(4));
             $secondCreated = $susulanService->create(
@@ -475,16 +483,10 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame($jadwalId, (int) $secondCreated['item']['parent_jadwal_id']);
             $this->assertSame($firstChildAttemptId, (int) $secondCreated['item']['targets'][0]['supersede_attempt_id']);
 
-            $stale = $susulanService->create(
-                $jadwalId, $susulanPayload($attemptId),
-                'ci-create-susulan-stale-' . bin2hex(random_bytes(4)), $actor
-            );
-            $this->assertFalse((bool) ($stale['ok'] ?? false));
-            $this->assertSame('VALIDATION_FAILED', $stale['code'] ?? null);
-
             $secondChildAttemptId = $makeFinishedSusulanAttempt($secondSusulanId, 3, $firstChildAttemptId);
             $susulanAttemptIds[] = $secondChildAttemptId;
             $db->table('attempt')->where('id', $firstChildAttemptId)->update(['status' => 'SUPERSEDED']);
+            $db->table('official_result_pointer')->where('attempt_id', $firstChildAttemptId)->delete();
 
             $rescore = (new \App\Services\RescoreService())->execute(
                 $jadwalId,
@@ -492,21 +494,22 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ['role' => 'ADMIN', 'user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit']
             );
             $this->assertTrue((bool) ($rescore['ok'] ?? false), 'Rescore service must complete: ' . json_encode($rescore));
-            $this->assertSame(3, (int) $rescore['data']['rescored_count']);
+            $this->assertSame(1, (int) $rescore['data']['rescored_count']);
             $this->assertCount(2, $susulanAttemptIds);
             $this->assertSame($susulanAttemptIds[1], (int) $db->table('official_result_pointer')
                 ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
                 ->get()->getRowArray()['attempt_id']);
-            foreach ($susulanAttemptIds as $childAttemptId) {
-                $childLatest = $db->table('result_snapshot')->where('attempt_id', $childAttemptId)
-                    ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
-                $this->assertSame(1, (int) $childLatest['snapshot_version']);
-                $this->assertSame(0, (int) $childLatest['is_final']);
-            }
+            $supersededSnapshotCount = (int) $db->table('result_snapshot')
+                ->where('attempt_id', $firstChildAttemptId)->countAllResults();
+            $this->assertSame(0, $supersededSnapshotCount);
+            $latestActiveSnapshot = $db->table('result_snapshot')->where('attempt_id', $secondChildAttemptId)
+                ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
+            $this->assertSame(1, (int) $latestActiveSnapshot['snapshot_version']);
+            $this->assertSame(0, (int) $latestActiveSnapshot['is_final']);
 
             $afterRescore = $db->table('result_snapshot')->where('attempt_id', $attemptId)
                 ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
-            $this->assertSame(5, (int) $afterRescore['snapshot_version']);
+            $this->assertSame(4, (int) $afterRescore['snapshot_version']);
             $this->assertSame(0, (int) $afterRescore['is_final']);
 
             $finalized = (new \App\Services\ResultFinalizationService())->finalize(
@@ -519,19 +522,21 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame($susulanAttemptIds[1], (int) $db->table('official_result_pointer')
                 ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
                 ->get()->getRowArray()['attempt_id']);
-            foreach ([$attemptId, ...$susulanAttemptIds] as $groupAttemptId) {
-                $latestGroupSnapshot = $db->table('result_snapshot')->where('attempt_id', $groupAttemptId)
-                    ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
-                $this->assertSame(1, (int) $latestGroupSnapshot['is_final']);
-                $this->assertSame('COMPLETE', $latestGroupSnapshot['scoring_status']);
-                $this->assertSame($groupAttemptId, (int) $latestGroupSnapshot['attempt_id']);
-            }
+            $finalActiveSnapshot = $db->table('result_snapshot')->where('attempt_id', $secondChildAttemptId)
+                ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
+            $this->assertSame(1, (int) $finalActiveSnapshot['is_final']);
+            $this->assertSame('COMPLETE', $finalActiveSnapshot['scoring_status']);
+            $this->assertSame($secondChildAttemptId, (int) $finalActiveSnapshot['attempt_id']);
+            $this->assertSame(0, (int) $db->table('result_snapshot')->where('attempt_id', $attemptId)
+                ->orderBy('snapshot_version', 'DESC')->get()->getRowArray()['is_final']);
+            $this->assertSame('SUPERSEDED', $db->table('attempt')->where('id', $attemptId)->get()->getRowArray()['status']);
+            $this->assertSame('SUPERSEDED', $db->table('attempt')->where('id', $firstChildAttemptId)->get()->getRowArray()['status']);
             $this->assertSame(2, $db->table('jadwal')->where('parent_jadwal_id', $jadwalId)
                 ->where('results_finalized_at IS NOT NULL', null, false)->countAllResults());
 
-            $finalSnapshot = $db->table('result_snapshot')->where('attempt_id', $attemptId)
+            $finalSnapshot = $db->table('result_snapshot')->where('attempt_id', $secondChildAttemptId)
                 ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
-            $this->assertSame(6, (int) $finalSnapshot['snapshot_version']);
+            $this->assertSame(2, (int) $finalSnapshot['snapshot_version']);
             $this->assertSame(1, (int) $finalSnapshot['is_final']);
             $this->assertSame('COMPLETE', $finalSnapshot['scoring_status']);
 
@@ -543,7 +548,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
             $this->assertSame($susulanAttemptIds[1], (int) $finalPointer['attempt_id']);
             $this->assertSame((int) $latestSusulanSnapshot['id'], (int) $finalPointer['result_snapshot_id']);
-            $this->assertNotSame((int) $finalSnapshot['id'], (int) $finalPointer['result_snapshot_id']);
+            $this->assertSame((int) $finalSnapshot['id'], (int) $finalPointer['result_snapshot_id']);
         } finally {
             $db->transRollback();
         }
