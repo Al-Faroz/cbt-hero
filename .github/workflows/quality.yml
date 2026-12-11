@@ -160,6 +160,16 @@ jobs:
       - name: Verify MariaDB Psychology integration connection and schema
         env:
           CI_ENVIRONMENT: testing
+          # PHPUnit fixture export uses CBT_HERO_TEST_DB_*; the real web request
+          # uses CI4's normal database.default.* environment overrides.
+          database.default.DBDriver: MySQLi
+          database.default.hostname: 127.0.0.1
+          database.default.port: 3306
+          database.default.username: root
+          database.default.password: cbt-hero-ci
+          database.default.database: cbt_hero_psychology_test
+          database.default.charset: utf8mb4
+          database.default.DBCollat: utf8mb4_unicode_ci
           CBT_HERO_TEST_DB_DRIVER: MySQLi
           CBT_HERO_TEST_DB_HOST: 127.0.0.1
           CBT_HERO_TEST_DB_PORT: 3306
