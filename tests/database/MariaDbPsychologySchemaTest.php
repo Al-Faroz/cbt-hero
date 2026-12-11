@@ -232,6 +232,15 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                     'sequence_no' => 3, 'max_point' => 4, 'metadata_json' => '{}',
                 ],
             ]);
+            $writtenVersionItem = $db->table('psych_version_item')
+                ->select('id')->where('psych_instrument_version_id', $versionId)
+                ->where('psych_item_id', $textItemId)->get()->getRowArray();
+            $db->table('psych_version_item_dimension')->insert([
+                'psych_version_item_id' => (int) $writtenVersionItem['id'],
+                'psych_dimension_id' => $dimensionTwo,
+                'weight_percent' => 100,
+            ]);
+
             $db->table('psych_scoring_matrix')->insertBatch([
                 ['psych_item_revision_id' => $mostLeastRevisionId, 'psych_option_id' => $mlIds['A'], 'psych_dimension_id' => $dimensionOne, 'response_role' => 'SELECT', 'points' => 1],
                 ['psych_item_revision_id' => $mostLeastRevisionId, 'psych_option_id' => $mlIds['A'], 'psych_dimension_id' => $dimensionTwo, 'response_role' => 'SELECT', 'points' => 0],
