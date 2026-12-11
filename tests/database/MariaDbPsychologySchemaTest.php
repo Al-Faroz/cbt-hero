@@ -533,7 +533,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ], JSON_THROW_ON_ERROR))
                 ->post('/api/attempt/' . $firstChildAttemptId . '/sync');
             $this->assertTrue($syncHttp->isOK(), 'Susulan Answer Sync HTTP response: ' . $syncHttp->response()->getBody());
-            $syncEnvelope = $syncHttp->response()->getJSON(true);
+            $syncEnvelope = json_decode($syncHttp->response()->getBody(), true, 512, JSON_THROW_ON_ERROR);
             $syncResult = [
                 'ok' => (bool) ($syncEnvelope['ok'] ?? false),
                 'data' => $syncEnvelope['data'] ?? [],
@@ -599,7 +599,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                     'last_server_revision' => $serverRevision,
                 ]);
             $finishHttp->assertOK();
-            $finishEnvelope = $finishHttp->response()->getJSON(true);
+            $finishEnvelope = json_decode($finishHttp->response()->getBody(), true, 512, JSON_THROW_ON_ERROR);
             $startedFinish = [
                 'ok' => (bool) ($finishEnvelope['ok'] ?? false),
                 'data' => $finishEnvelope['data'] ?? [],
