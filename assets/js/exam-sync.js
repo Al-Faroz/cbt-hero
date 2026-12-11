@@ -253,7 +253,7 @@
         const queue = await db.sync_queue.where('attempt_id').equals(runtime.attemptId).sortBy('queued_at');
         if (!queue.length) {
             const state = await db.runtime_state.get(runtime.attemptId);
-            const rejectedCount = Array.isArray(state?.rejected_mutations) ? state.rejected_mutations.length : 0;
+            const rejectedCount = unresolvedRejectedMutations(state).length;
             runtime.setSyncState(
                 rejectedCount ? `Tersinkron · ${rejectedCount} jawaban ditolak` : 'Tersinkron',
                 rejectedCount ? 'rejected' : 'synced'
@@ -360,8 +360,7 @@
 
             const remaining = await db.sync_queue.where('attempt_id').equals(runtime.attemptId).count();
             const persistedState = await db.runtime_state.get(runtime.attemptId);
-            const rejectedCount = Array.isArray(persistedState?.rejected_mutations)
-                ? persistedState.rejected_mutations.length : 0;
+            const rejectedCount = unresolvedRejectedMutations(persistedState).length;
             runtime.setSyncState(
                 remaining ? 'Belum sinkron'
                     : rejectedCount ? `Tersinkron · ${rejectedCount} jawaban ditolak` : 'Tersinkron',
