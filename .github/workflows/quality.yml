@@ -64,3 +64,35 @@ jobs:
           find assets/js public/assets/js -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do
             node --check "$file"
           done
+
+  mariadb-phase9:
+    name: MariaDB 10.4 — Phase 9 idempotency migration
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.4
+        env:
+          MYSQL_ROOT_PASSWORD: cbt-hero-ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+
+      - name: Verify Phase 9 additive migration and uniqueness
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: 3306
+          MYSQL_USER: root
+          MYSQL_PASSWORD: cbt-hero-ci
+        run: bash tests/database/phase9_manual_score_idempotency_mariadb.sh
