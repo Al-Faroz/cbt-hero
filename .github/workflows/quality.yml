@@ -167,3 +167,52 @@ jobs:
           CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
           CBT_HERO_TEST_DB_NAME: cbt_hero_psychology_test
         run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter MariaDbPsychologySchemaTest
+
+      - name: Export durable participant fixture for real-backend browser E2E
+        env:
+          CI_ENVIRONMENT: testing
+          CBT_HERO_TEST_DB_DRIVER: MySQLi
+          CBT_HERO_TEST_DB_HOST: 127.0.0.1
+          CBT_HERO_TEST_DB_PORT: 3306
+          CBT_HERO_TEST_DB_USER: root
+          CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_TEST_DB_NAME: cbt_hero_psychology_test
+          CBT_HERO_BROWSER_E2E_FIXTURE: /tmp/cbt-hero-browser-fixture.json
+        run: |
+          php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage \
+            --filter testMatrixScoringUsesImmutableMariaDbFixtureAndReconcilesDimensions
+          test -s /tmp/cbt-hero-browser-fixture.json
+
+      - name: Install Chromium for real-backend browser E2E
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+
+      - name: Start isolated CI4 server and run real-backend Chromium E2E
+        env:
+          CI_ENVIRONMENT: testing
+          CBT_HERO_TEST_DB_DRIVER: MySQLi
+          CBT_HERO_TEST_DB_HOST: 127.0.0.1
+          CBT_HERO_TEST_DB_PORT: 3306
+          CBT_HERO_TEST_DB_USER: root
+          CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_TEST_DB_NAME: cbt_hero_psychology_test
+          CBT_HERO_BROWSER_E2E_FIXTURE: /tmp/cbt-hero-browser-fixture.json
+          CBT_HERO_E2E_BASE_URL: http://127.0.0.1:8080
+        run: |
+          set -euo pipefail
+          export 'app.baseURL=http://127.0.0.1:8080/'
+          php spark serve --host 127.0.0.1 --port 8080 > /tmp/cbt-hero-ci4-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:8080/ >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:8080/ >/dev/null || {
+            cat /tmp/cbt-hero-ci4-server.log
+            exit 1
+          }
+          node tests/browser/real-backend-participant-flow.e2e.cjs
