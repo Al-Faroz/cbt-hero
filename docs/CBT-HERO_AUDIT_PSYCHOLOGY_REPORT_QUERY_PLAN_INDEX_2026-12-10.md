@@ -302,7 +302,7 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 ### Perbaikan
 - Preflight menghitung batas maksimum total sebagai jumlah `max_point` seluruh butir.
 - Model MANUAL menghitung maksimum tiap dimensi dari `max_point × weight_percent / 100` untuk seluruh butir.
-- Model MATRIX menghitung maksimum kontribusi dimensi sesuai response mode; MOST_LEAST memakai dua kontribusi maksimum (Sesuai dan Tidak Sesuai).
+- Model MATRIX menghitung maksimum kontribusi dimensi yang benar-benar dapat dicapai per opsi untuk SINGLE_CHOICE (termasuk pembalikan skor), menjumlahkan seluruh opsi untuk MULTIPLE_CHOICE, dan memakai dua kontribusi maksimum untuk MOST_LEAST (Sesuai dan Tidak Sesuai).
 - Rentang norma total dibandingkan dengan maksimum total; norma dimensi dibandingkan dengan maksimum dimensi terkait.
 - Batas eksplisit negatif atau melebihi maksimum teoretis ditolak. Batas null tetap didukung sebagai rentang terbuka; secara domain skor, batas bawah terbuka tidak mengizinkan skor negatif dan batas atas terbuka tidak membuat skor di atas maksimum menjadi mungkin.
 - Pemeriksaan ini berjalan pada `preflight()` yang menjadi syarat transisi versi ke READY. Detail instrumen hanya menyajikan data dan tidak menjalankan validasi READY.
