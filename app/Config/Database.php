@@ -190,6 +190,30 @@ class Database extends Config
         ],
     ];
 
+    /**
+     * The PHPUnit connection remains isolated from the application database.
+     * CI may opt into a dedicated MariaDB database for integration tests by
+     * setting CBT_HERO_TEST_DB_* environment variables.
+     */
+    public function __construct()
+    {
+        parent::__construct();
+
+        $driver = getenv('CBT_HERO_TEST_DB_DRIVER');
+        if (is_string($driver) && $driver !== '') {
+            $this->tests['DBDriver'] = $driver;
+            $this->tests['hostname'] = getenv('CBT_HERO_TEST_DB_HOST') ?: '127.0.0.1';
+            $this->tests['username'] = getenv('CBT_HERO_TEST_DB_USER') ?: '';
+            $this->tests['password'] = getenv('CBT_HERO_TEST_DB_PASSWORD') ?: '';
+            $this->tests['database'] = getenv('CBT_HERO_TEST_DB_NAME') ?: '';
+            $this->tests['port'] = (int) (getenv('CBT_HERO_TEST_DB_PORT') ?: 3306);
+            $this->tests['charset'] = 'utf8mb4';
+            $this->tests['DBCollat'] = 'utf8mb4_unicode_ci';
+            $this->tests['DBPrefix'] = '';
+            $this->tests['foreignKeys'] = true;
+        }
+    }
+
     public function __construct()
     {
         parent::__construct();
