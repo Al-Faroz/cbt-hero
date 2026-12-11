@@ -514,8 +514,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ];
             }
             $syncService = new \App\Services\AnswerSyncService();
-            $syncHttp = $this->withFilters()
-                ->withSession(['participant_auth' => [
+            $syncHttp = $this->withSession(['participant_auth' => [
                     'logged_in' => true,
                     'peserta_id' => $pesertaId,
                     'username' => (string) $db->table('peserta')->select('username')
@@ -578,8 +577,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             // Finalize through the participant service after all ACKs are durable.
             $finalizeKey = 'ci-finish-susulan-' . bin2hex(random_bytes(5));
             $finalizeService = new \App\Services\AttemptFinalizeService();
-            $finishHttp = $this->withFilters()
-                ->withSession(['participant_auth' => [
+            $finishHttp = $this->withSession(['participant_auth' => [
                     'logged_in' => true,
                     'peserta_id' => $pesertaId,
                     'username' => (string) $db->table('peserta')->select('username')
