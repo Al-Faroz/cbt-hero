@@ -96,3 +96,57 @@ jobs:
           MYSQL_USER: root
           MYSQL_PASSWORD: cbt-hero-ci
         run: bash tests/database/phase9_manual_score_idempotency_mariadb.sh
+
+  mariadb-psychology-integration:
+    name: MariaDB 10.4 — Psychology integration database
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.4
+        env:
+          MYSQL_ROOT_PASSWORD: cbt-hero-ci
+          MYSQL_DATABASE: cbt_hero_psychology_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: curl, fileinfo, gd, intl, mbstring, mysqli, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+
+      - name: Install CBT-HERO schema into isolated database
+        env:
+          MYSQL_PWD: cbt-hero-ci
+        run: |
+          mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_SCHEMA_v1.0.sql
+          mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_9_MANUAL_SCORE_IDEMPOTENCY_UPGRADE.sql
+
+      - name: Verify MariaDB Psychology integration connection and schema
+        env:
+          CI_ENVIRONMENT: testing
+          CBT_HERO_TEST_DB_DRIVER: MySQLi
+          CBT_HERO_TEST_DB_HOST: 127.0.0.1
+          CBT_HERO_TEST_DB_PORT: 3306
+          CBT_HERO_TEST_DB_USER: root
+          CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_TEST_DB_NAME: cbt_hero_psychology_test
+        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter MariaDbPsychologySchemaTest
