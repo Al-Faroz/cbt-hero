@@ -92,3 +92,32 @@ Kontrak yang terlihat konsisten pada source:
 ## Kesimpulan
 
 Dua cacat source-level ditemukan dan diperbaiki pada audit ini: alasan penolakan partial ACK yang hilang, serta pasangan MOST_LEAST parsial yang dapat membuat scoring dianggap lengkap. Jalur pemisahan domain Akademik/Psikologi, penggantian Attempt, snapshot, pointer resmi, dan finalisasi konsisten pada pembacaan source dalam cakupan ini. Status keseluruhan tetap **SOURCE AUDIT COMPLETE / RUNTIME VERIFICATION PENDING**.
+
+
+## Audit lanjutan — permanent rejection dan FINALIZE client (11 Desember 2026)
+
+### Temuan
+- `exam-sync.js` menghapus mutation dari `sync_queue` setelah server memberi permanent ACK rejection, lalu menyimpan payload dan alasan ke `runtime_state.rejected_mutations`.
+- `drain()` sebelumnya hanya memeriksa jumlah baris `sync_queue`. Ketika semua mutation mendapat permanent rejection, queue menjadi kosong dan `drain()` mengembalikan sukses.
+- Akibatnya `exam-submit.js` dapat meneruskan FINALIZE walaupun jawaban lokal ditolak server.
+- Ringkasan konfirmasi menghitung `answer_store` lokal tanpa mengecualikan item yang memiliki rejection belum terselesaikan. Jawaban yang belum pernah tersimpan di server dapat terlihat sebagai sudah dijawab.
+
+### Perbaikan source
+- Drain untuk submit normal sekarang mensyaratkan queue kosong **dan** tidak ada permanent rejection yang belum diselesaikan.
+- Drain untuk TIMEOUT tetap dapat selesai setelah seluruh queue memperoleh ACK terminal, termasuk `TIME_EXPIRED`; ini mempertahankan kewajiban menutup Attempt saat waktu habis.
+- Rejection disimpan sebagai riwayat. Jika mutation baru untuk item yang sama diterima server pada revision yang mencakup revision yang ditolak, rejection sebelumnya ditandai `RESOLVED`. `REANSWER_REQUIRED` dapat diselesaikan oleh mutation baru pada revision reset yang sama.
+- Ringkasan konfirmasi tidak lagi menghitung jawaban lokal pada item dengan rejection aktif; warning menjelaskan jumlah jawaban yang ditolak.
+- Drain berhenti segera jika queue sudah kosong tetapi masih ada rejection aktif; tidak menunggu timeout retry yang tidak akan menyelesaikan apa pun.
+
+### Regression test dan CI
+- Ditambahkan Node built-in test untuk: normal drain menolak unresolved rejection; timeout drain tetap dapat menutup Attempt; rejection RESOLVED tidak memblokir; accepted revision menyelesaikan rejection sebelumnya; dan `REANSWER_REQUIRED` dapat diselesaikan pada revision reset.
+- Workflow Quality Gate kini menjalankan `node --test tests/js/*.test.js` selain syntax check.
+- Commit source terakhir untuk perbaikan drain: `9d8e128c1626888e31e597ff3ba99fa42835f9f5`.
+- MariaDB integration baseline tetap: **3 tests / 169 assertions**.
+- Quality Gate run `48799717215` pada commit tersebut: seluruh 5 job PASS; JavaScript behavior test **5/5 PASS**.
+
+### Batas verifikasi
+- Node tests memakai mock minimal runtime/storage, bukan IndexedDB browser sesungguhnya.
+- Belum dilakukan browser acceptance offline → reconnect → rejected ACK → re-answer → accepted ACK → submit, termasuk refresh/pagehide dan dua tab.
+- Belum dilakukan stress/concurrency test Answer Sync vs Live Edit vs FINALIZE pada MariaDB.
+- TIMEOUT tetap mengikuti strict server deadline; client archive lokal dibersihkan setelah FINALIZE sukses sesuai cleanup lifecycle. Pengujian browser nyata untuk kondisi ini masih diperlukan.
