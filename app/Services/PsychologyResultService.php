@@ -317,8 +317,7 @@ class PsychologyResultService
                 ->select('vd.psych_dimension_id AS id, vd.dimension_code_snapshot AS code, vd.dimension_name_snapshot AS name')
                 ->where('vd.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
                 ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
-            $csvColumnCount = 13 + (4 * count($dimensions));
-            if ($csvColumnCount > self::MAX_CSV_COLUMNS) {
+            if (!$this->csvColumnCountFits(count($dimensions))) {
                 return $this->error(413, 'EXPORT_TOO_WIDE',
                     'Jumlah dimensi menghasilkan lebih dari 16.384 kolom CSV yang didukung Excel. Kurangi jumlah dimensi atau gunakan laporan terpisah.');
             }
@@ -700,6 +699,12 @@ class PsychologyResultService
               )";
         $row = Database::connect()->query($sql, [$jadwalId])->getRowArray();
         return (int) ($row['missing_count'] ?? 0);
+    }
+
+    private function csvColumnCountFits(int $dimensionCount): bool
+    {
+        if ($dimensionCount < 0) return false;
+        return 13 + (4 * $dimensionCount) <= self::MAX_CSV_COLUMNS;
     }
 
     private function exportPageSize(int $dimensionCount): int
