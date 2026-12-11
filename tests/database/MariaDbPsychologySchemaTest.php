@@ -558,11 +558,13 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame($serverRevision, (int) $conflict['data']['server_sync_revision']);
 
             // Finalize through the participant service after all ACKs are durable.
-            $startedFinish = (new \App\Services\AttemptFinalizeService())->finalize(
+            $finalizeKey = 'ci-finish-susulan-' . bin2hex(random_bytes(5));
+            $finalizeService = new \App\Services\AttemptFinalizeService();
+            $startedFinish = $finalizeService->finalize(
                 $pesertaId,
                 $firstChildAttemptId,
                 ['finish_reason' => 'SUBMIT', 'last_server_revision' => $serverRevision],
-                'ci-finish-susulan-' . bin2hex(random_bytes(5)),
+                $finalizeKey,
                 $clientUuid,
                 1
             );
@@ -579,6 +581,31 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame(0, (int) $susulanSnapshot['is_final']);
             $this->assertSame(0, $db->table('official_result_pointer')
                 ->where('attempt_id', $attemptId)->countAllResults());
+
+            // Finalize replay with the same key and payload must be idempotent.
+            $finalizeReplay = $finalizeService->finalize(
+                $pesertaId,
+                $firstChildAttemptId,
+                ['finish_reason' => 'SUBMIT', 'last_server_revision' => $serverRevision],
+                $finalizeKey,
+                $clientUuid,
+                1
+            );
+            $this->assertTrue((bool) ($finalizeReplay['ok'] ?? false));
+            $this->assertSame('FINISHED', $finalizeReplay['data']['attempt_status']);
+            $this->assertSame(1, $db->table('result_snapshot')->where('attempt_id', $firstChildAttemptId)->countAllResults());
+
+            // Reusing the completed key for a different finish request must be rejected.
+            $finalizeConflict = $finalizeService->finalize(
+                $pesertaId,
+                $firstChildAttemptId,
+                ['finish_reason' => 'TIMEOUT', 'last_server_revision' => $serverRevision],
+                $finalizeKey,
+                $clientUuid,
+                1
+            );
+            $this->assertFalse((bool) ($finalizeConflict['ok'] ?? false));
+            $this->assertSame('IDEMPOTENCY_CONFLICT', $finalizeConflict['code'] ?? null);
 
 
 
