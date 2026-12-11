@@ -197,3 +197,22 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 ### Pengujian
 - Unit test mencakup cakupan lengkap, dimensi hilang, dimensi asing, duplikasi, dan versi tanpa dimensi.
 - Integrasi database dengan baris yang sengaja dihapus/diubah belum dijalankan pada MariaDB lokal; CI menjalankan unit test dan lint.
+
+
+## Audit rekonsiliasi total snapshot dengan agregat skor dimensi (11 Desember 2026)
+
+### Temuan dan aturan integritas
+- Scoring Psikologi membentuk `final_score` dari total skor butir dan `total_raw_score` dari total yang sama.
+- Skor dimensi dialokasikan dari kontribusi setiap butir; seluruh alokasi dimensi harus menjumlah tepat ke total raw (toleransi desimal 0,0001).
+- `total_max_score` harus numerik, tidak negatif, dan tidak lebih kecil dari skor total. Snapshot COMPLETE juga wajib memiliki `total_raw_score` dan `final_score` yang sama.
+- Skor normalisasi dimensi tidak dijumlahkan untuk rekonsiliasi karena setiap dimensi dapat memiliki maksimum berbeda.
+
+### Perbaikan
+- CSV dan XLSX mengambil `total_raw_score` serta `total_max_score` dari payload snapshot.
+- Sebelum menulis hasil, validasi memastikan `final_score = total_raw_score = jumlah raw_score seluruh dimensi`, seluruh nilai numerik finite, dan total berada dalam rentang maksimum.
+- Ketidaksesuaian membatalkan export dengan HTTP 409; snapshot non-COMPLETE tetap mengikuti perilaku status/skor kosong yang sudah ada.
+- Pemeriksaan berjalan bersama validasi cakupan dimensi dalam batch yang sama dan transaksi REPEATABLE READ.
+
+### Pengujian
+- Unit test mencakup total cocok, final score berbeda, total payload hilang, maksimum lebih kecil dari skor, agregat dimensi berbeda, dan snapshot non-COMPLETE.
+- Uji integrasi MariaDB dengan data snapshot riil belum tersedia pada dump lokal yang diberikan.
