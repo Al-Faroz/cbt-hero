@@ -67,7 +67,7 @@ final class PsychologyNormRangeValidationTest extends CIUnitTestCase
         ]);
 
         $this->assertCount(2, $result['errors']);
-        $this->assertStringContainsString('rentang norma #3', implode(' ', $result['errors']));
+        $this->assertStringContainsString('Rentang norma #3', implode(' ', $result['errors']));
     }
 
     public function testDifferentPopulationOrDimensionScopesDoNotOverlap(): void
