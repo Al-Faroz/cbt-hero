@@ -203,7 +203,9 @@ jobs:
           app.baseURL: http://127.0.0.1:8080/
         run: |
           set -euo pipefail
-          php spark serve --host 127.0.0.1 --port 8080 > /tmp/cbt-hero-ci4-server.log 2>&1 &
+          # This repository keeps its CI4 front controller at the repository root, not public/index.php.
+          # Use the root front controller as the PHP built-in server router.
+          php -S 127.0.0.1:8080 -t . index.php > /tmp/cbt-hero-ci4-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 40); do
