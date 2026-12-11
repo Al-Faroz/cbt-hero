@@ -429,7 +429,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
             // Build a genuine Psychology Prepared Assignment and start the first Susulan
             // through the same service used by the participant endpoint.
-            $preparedSusulan = (new \\App\\Services\\PsychologyPreparationService())->prepare(
+            $preparedSusulan = (new \App\Services\PsychologyPreparationService())->prepare(
                 $firstSusulanId,
                 ['scope' => 'ALL', 'force_rebuild' => false],
                 'ci-psych-susulan-prepare-' . bin2hex(random_bytes(5)),
@@ -441,7 +441,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertTrue((bool) $preparedSusulan['data']['can_start']);
 
             $clientUuid = 'ci-start-client-' . bin2hex(random_bytes(8));
-            $startedSusulan = (new \\App\\Services\\AttemptStartService())->start(
+            $startedSusulan = (new \App\Services\AttemptStartService())->start(
                 $pesertaId,
                 $firstSusulanId,
                 ['agreement' => true, 'client_uuid' => $clientUuid, 'token' => ''],
@@ -490,7 +490,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ]);
             }
             $db->table('attempt')->where('id', $firstChildAttemptId)->update(['server_sync_revision' => 1]);
-            $startedFinish = (new \\App\\Services\\AttemptFinalizeService())->finalize(
+            $startedFinish = (new \App\Services\AttemptFinalizeService())->finalize(
                 $pesertaId,
                 $firstChildAttemptId,
                 ['finish_reason' => 'SUBMIT', 'last_server_revision' => 1],
