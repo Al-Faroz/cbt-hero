@@ -121,3 +121,26 @@ Dua cacat source-level ditemukan dan diperbaiki pada audit ini: alasan penolakan
 - Belum dilakukan browser acceptance offline → reconnect → rejected ACK → re-answer → accepted ACK → submit, termasuk refresh/pagehide dan dua tab.
 - Belum dilakukan stress/concurrency test Answer Sync vs Live Edit vs FINALIZE pada MariaDB.
 - TIMEOUT tetap mengikuti strict server deadline; client archive lokal dibersihkan setelah FINALIZE sukses sesuai cleanup lifecycle. Pengujian browser nyata untuk kondisi ini masih diperlukan.
+
+
+## Verifikasi lanjutan tab lease dan status rejection (11 Desember 2026)
+
+### Perubahan
+- Status sinkronisasi pada antrean kosong dan setelah ACK sekarang menghitung hanya rejection yang belum berstatus `RESOLVED`. Riwayat rejection yang sudah diperbaiki tidak lagi ditampilkan sebagai rejection aktif.
+- Regression test tab lease mencakup: tab kedua ditolak ketika lease pertama masih segar; lease kedaluwarsa dapat diambil alih; halaman lama yang kembali dari BFCache mengunci diri jika tab lain telah mengambil lease.
+- Test client dijalankan bersama test drain/rejection pada Quality Gate.
+
+### Hasil CI
+- Commit: `c0dd0b5f239704e7ea608b8ab49a65d4decf647c`.
+- JavaScript behavior tests: **8 tests, 8 PASS**.
+- PHP 8.2 lint/PHPUnit: PASS.
+- PHP 8.3 lint/PHPUnit: PASS.
+- MariaDB 10.4 Psychology integration: PASS.
+- MariaDB 10.4 Phase 9 idempotency migration: PASS.
+- Seluruh 5 job Quality Gate: PASS.
+
+### Batas verifikasi yang tetap berlaku
+- Tab lease tests menggunakan VM dan mock localStorage/window; belum menggunakan dua tab browser nyata atau menguji BroadcastChannel antar-tab di browser.
+- Belum ada Playwright/Cypress browser acceptance untuk offline → reconnect → rejection → re-answer → accepted ACK → submit.
+- Belum diuji pagehide/pageshow pada browser nyata, IndexedDB quota/transaction failure, multi-tab race timing, maupun dua tab yang menulis bersamaan.
+- Karena itu hasil ini adalah regression test client-side dan CI, bukan klaim browser E2E.
