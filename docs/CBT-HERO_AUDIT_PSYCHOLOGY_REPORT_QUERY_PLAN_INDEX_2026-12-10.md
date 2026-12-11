@@ -441,7 +441,17 @@ Tidak ditemukan jalur snapshot dengan rumus berbeda. Perbedaan skor sementara da
 - `official_result_pointer` menunjuk snapshot terbaru untuk root Jadwal + membership yang sama.
 - Test MariaDB: **3 tests / 50 assertions PASS** pada run CI #457; PHP 8.2, PHP 8.3, JavaScript, dan Phase 9 migration job juga PASS.
 
-### Batas cakupan saat ini
-- **PASS:** runtime MATRIX scoring dan persistensi snapshot/dimension/pointer pada MariaDB 10.4.
-- **BELUM DIUJI:** jalur orkestrasi `AttemptFinalizeService::finalize()` peserta, `ManualOverrideService::apply()`, `RescoreService::execute()`, dan `ResultFinalizationService::finalize()` dalam satu fixture operasional. Kesetaraan empat jalur belum boleh dinyatakan lulus.
-- Berikutnya: perluas fixture menjadi dua Attempt/instrumen (objective MATRIX dan respons TEXT yang memerlukan koreksi manual), lalu panggil keempat service publik dan bandingkan snapshot, dimensi, versi, serta pointer.
+### Hasil uji empat jalur layanan runtime
+- Fixture diperluas dengan satu Attempt yang memuat item MATRIX SINGLE_CHOICE dan respons TEXT yang memerlukan koreksi manual.
+- `AttemptFinalizeService::finalize()` peserta menyelesaikan Attempt dan menghasilkan snapshot provisional `IN_PROCESS` karena respons TEXT belum diberi nilai.
+- `ManualOverrideService::apply()` memberi nilai 1 pada respons TEXT, menghasilkan snapshot COMPLETE versi 2. Payload tersimpan diverifikasi: total raw 2, total maksimum 3.
+- `RescoreService::execute()` memproses Attempt yang sama dan menghasilkan snapshot provisional versi 5.
+- `ResultFinalizationService::finalize()` menghasilkan snapshot FINAL/COMPLETE versi 6 serta menandai Jadwal root FINAL.
+- Perhitungan resmi setelah koreksi: total raw 2/3, normalized total 66.6667; D1 raw 1/normalized 100; D2 raw 1/normalized 33.3333. Perbedaan maksimum dimensi mengikuti kontribusi matriks objective dan alokasi item TEXT.
+- Persistensi `psych_dimension_result`, payload JSON, urutan versi snapshot 1–6, serta `official_result_pointer` ke snapshot FINAL terbaru diperiksa dalam transaksi fixture.
+- MariaDB 10.4 CI run #473: **3 tests / 71 assertions PASS**. PHP 8.2, PHP 8.3, JavaScript syntax, dan Phase 9 migration job juga PASS.
+
+### Kesimpulan cakupan
+- **PASS runtime:** keempat entry point layanan peserta, koreksi manual, rescore, dan finalisasi manager sudah dipanggil pada MariaDB 10.4 dengan fixture deterministik.
+- Semua jalur menggunakan `PsychologyScoringService::snapshot()`; setelah koreksi manual, hasil rescore dan snapshot FINAL mempertahankan total/dimensi yang sama. Versi snapshot dan pointer resmi bergerak sesuai urutan dan berakhir pada FINAL.
+- Cakupan ini adalah fixture integrasi satu Attempt MATRIX + TEXT. Pengujian variasi MOST_LEAST, beberapa Attempt root–Susulan, serta concurrency antar-transaksi masih merupakan skenario terpisah dan belum diklaim lulus.
