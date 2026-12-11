@@ -176,6 +176,28 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertFalse($method->invoke($service, array_replace($final, ['scoring_status' => 'PENDING_MANUAL']), '2026-12-10 10:00:00'));
     }
 
+    public function testSnapshotExportPayloadUsesOnlySelectedReportFields(): void
+    {
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'snapshotExportPayload');
+        $payload = $method->invoke($service, [
+            'normalization_status' => 'APPLIED',
+            'normalization_formula' => 'PERCENT_OF_MAX',
+            'total_normalized_score' => '82.5',
+            'population_key_snapshot' => 'GRADE_7',
+            'total_norm_category' => 'HIGH',
+            'total_norm_interpretation' => 'Interpretasi total',
+        ]);
+
+        $this->assertSame('APPLIED', $payload['normalization_status']);
+        $this->assertSame('PERCENT_OF_MAX', $payload['normalization_formula']);
+        $this->assertSame('82.5', $payload['total_normalized_score']);
+        $this->assertSame('GRADE_7', $payload['population_key_snapshot']);
+        $this->assertSame('HIGH', $payload['total_norm']['category']);
+        $this->assertSame('Interpretasi total', $payload['total_norm']['interpretation']);
+        $this->assertNull($method->invoke($service, [])['normalization_status']);
+    }
+
     public function testDescriptiveStatisticsIgnoresMissingValuesInsteadOfCountingThemAsZero(): void
     {
         $service = new PsychologyResultService();
