@@ -94,6 +94,56 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         ]]));
     }
 
+    public function testExportValidatesNormalizationAndNormStatusWithoutRejectingLegitimateNulls(): void
+    {
+        $service = new PsychologyResultService();
+        $method = new ReflectionMethod($service, 'hasCompleteDimensionResultCoverage');
+        $dimensions = [['id' => 11], ['id' => 12]];
+        $rows = [
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 11, 'raw_score' => 30, 'normalized_score' => 60, 'category' => 'SEDANG'],
+            ['result_snapshot_id' => 101, 'psych_dimension_id' => 12, 'raw_score' => 20, 'normalized_score' => null, 'category' => null],
+        ];
+        $snapshot = [
+            'result_snapshot_id' => 101, 'scoring_status' => 'COMPLETE',
+            'final_score' => 50, 'total_raw_score' => 50, 'total_max_score' => 100,
+            'normalization_status' => 'APPLIED', 'normalization_formula' => 'PERCENT_OF_MAX',
+            'total_normalized_score' => 50, 'norm_status' => 'PARTIAL',
+            'population_key_snapshot' => 'GRADE_7', 'total_norm_category' => null,
+        ];
+
+        $this->assertTrue($method->invoke($service, [101], $dimensions, $rows, [$snapshot]));
+        $this->assertFalse($method->invoke($service, [101], $dimensions, $rows, [
+            array_replace($snapshot, ['total_normalized_score' => 49]),
+        ]));
+        $this->assertFalse($method->invoke($service, [101], $dimensions, [
+            array_replace($rows[0], ['normalized_score' => 101]), $rows[1],
+        ], [$snapshot]));
+        $this->assertFalse($method->invoke($service, [101], $dimensions, $rows, [
+            array_replace($snapshot, ['normalization_status' => 'NOT_CONFIGURED']),
+        ]));
+        $this->assertFalse($method->invoke($service, [101], $dimensions, $rows, [
+            array_replace($snapshot, ['norm_status' => 'NO_MATCH']),
+        ]));
+        $this->assertFalse($method->invoke($service, [101], $dimensions, $rows, [
+            array_replace($snapshot, ['norm_status' => 'POPULATION_KEY_MISSING']),
+        ]));
+
+        $noNormalization = array_replace($snapshot, [
+            'normalization_status' => 'NOT_CONFIGURED', 'normalization_formula' => null,
+            'total_normalized_score' => null, 'norm_status' => 'NO_MATCH',
+            'population_key_snapshot' => 'GRADE_7',
+        ]);
+        $unconfiguredRows = [
+            array_replace($rows[0], ['normalized_score' => null, 'category' => null]),
+            $rows[1],
+        ];
+        $this->assertTrue($method->invoke($service, [101], $dimensions, $unconfiguredRows, [$noNormalization]));
+        $missingPopulation = array_replace($noNormalization, [
+            'norm_status' => 'POPULATION_KEY_MISSING', 'population_key_snapshot' => null,
+        ]);
+        $this->assertTrue($method->invoke($service, [101], $dimensions, $unconfiguredRows, [$missingPopulation]));
+    }
+
     public function testExportKeysetCursorPreservesNullAndNonNullParticipantNumberOrder(): void
     {
         $service = new PsychologyResultService();
