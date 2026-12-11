@@ -160,3 +160,30 @@ Filter `participant-auth:api` memvalidasi status akun dan `credential_revision` 
 
 ### Batas verifikasi
 Pemeriksaan ini menutup celah antara filter dan transaksi pada jalur mutasi yang disebutkan. Endpoint baca seperti bootstrap/status/media masih mengandalkan filter request-level; tidak diklaim sebagai transaksi yang mengunci sesi sepanjang pembacaan. Uji race paralel yang benar-benar mengubah kredensial bersamaan dengan request masih memerlukan integrasi MariaDB terisolasi.
+
+
+## Browser E2E — IndexedDB offline recovery (11 Desember 2026)
+
+### Skenario yang benar-benar dijalankan
+- Chromium headless dengan IndexedDB browser nyata (Dexie).
+- Jawaban masuk antrean ketika browser offline.
+- Halaman ditutup dan dibuka kembali; antrean dan runtime state tetap tersedia.
+- Browser kembali online dan server mock memberi permanent rejection `ANSWER_INVALID`.
+- `drain()` normal tetap menolak finalisasi ketika rejection belum diselesaikan.
+- Peserta mengirim jawaban baru dengan revisi lebih tinggi; server mock memberi accepted ACK.
+- Riwayat rejection berubah menjadi `RESOLVED` dan `drain()` normal mengizinkan proses berikutnya.
+
+### Hasil
+- Workflow commit `abddfeefd0c5d2203721a6b008ecfe47203e7226`: **5/5 job PASS**.
+- Browser E2E: PASS pada Chromium + IndexedDB.
+- JavaScript behavior tests: 8/8 PASS.
+- PHP 8.2, PHP 8.3, MariaDB 10.4 Psychology integration, dan Phase 9: PASS.
+
+### Batas verifikasi
+- Request Answer Sync memakai mock response; test ini tidak menjalankan CI4 controller/service atau MariaDB untuk mutation yang sama.
+- Test memverifikasi guard drain yang dipakai submit, tetapi belum mengklik UI Submit dan belum memverifikasi POST FINALIZE Attempt end-to-end.
+- Dua tab browser nyata, BroadcastChannel/localStorage lease race, BFCache pada browser, quota/transaction failure IndexedDB, dan refresh saat fetch sedang berlangsung masih belum diuji.
+- Dengan demikian, ini adalah browser E2E untuk pemulihan antrean offline, bukan full participant-exam E2E.
+
+### Infrastruktur CI
+Job browser dipatok ke `ubuntu-24.04` karena runner `ubuntu-latest` yang tersedia pada percobaan awal memakai Ubuntu 26.04 yang belum didukung Playwright 1.56.1.
