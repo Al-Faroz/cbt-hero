@@ -190,7 +190,8 @@ jobs:
 
       - name: Start isolated CI4 server and run real-backend Chromium E2E
         env:
-          CI_ENVIRONMENT: testing
+          # Run the web app in development mode; PHPUnit-only SUPPORTPATH is not needed.
+          CI_ENVIRONMENT: development
           CBT_HERO_TEST_DB_DRIVER: MySQLi
           CBT_HERO_TEST_DB_HOST: 127.0.0.1
           CBT_HERO_TEST_DB_PORT: 3306
