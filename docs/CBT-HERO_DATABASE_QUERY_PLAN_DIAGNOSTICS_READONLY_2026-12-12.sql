@@ -6,6 +6,7 @@
 
 SET @jadwal_id := 1;
 SET @peserta_kegiatan_id := 1;
+SET @peserta_id := 1;
 SET @root_jadwal_id := 1;
 
 -- 1) Cek indeks aktual pada tabel kritis.
@@ -39,7 +40,7 @@ ORDER BY attempt_no DESC, id DESC;
 EXPLAIN FORMAT=JSON
 SELECT id
 FROM attempt
-WHERE peserta_id = @peserta_kegiatan_id
+WHERE peserta_id = @peserta_id
   AND status = 'ACTIVE'
 LIMIT 1;
 
