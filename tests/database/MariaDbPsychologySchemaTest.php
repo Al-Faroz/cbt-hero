@@ -492,6 +492,16 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             // This is enabled only in the isolated MariaDB browser-E2E CI job.
             $browserFixturePath = getenv('CBT_HERO_BROWSER_E2E_FIXTURE');
             if (is_string($browserFixturePath) && $browserFixturePath !== '') {
+                // The browser scenario validates Answer Sync and FINALIZE on an
+                // active, unpaused Attempt. Reset-access/pause behavior is covered
+                // by its own integration scenarios and must not leak into this fixture.
+                $db->table('attempt')->where('id', $firstChildAttemptId)
+                    ->update(['pause_started_at' => null]);
+                $startedAttempt = $db->table('attempt')
+                    ->where('id', $firstChildAttemptId)->get()->getRowArray();
+                $this->assertNull($startedAttempt['pause_started_at'],
+                    'Real-backend browser fixture must start without a manager reset pause.');
+
                 $firstPreparedItem = $db->table('prepared_assignment_item')
                     ->where('prepared_assignment_id', (int) $startedAttempt['prepared_assignment_id'])
                     ->orderBy('sequence_no')->get()->getRowArray();
