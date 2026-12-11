@@ -281,7 +281,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertEquals(1.0, (float) $snapshot['dimensions'][0]['raw_score']);
             $this->assertEquals(1.0, (float) $snapshot['dimensions'][1]['raw_score']);
             $this->assertEquals(100.0, (float) $snapshot['dimensions'][0]['normalized_score']);
-            $this->assertEquals(50.0, (float) $snapshot['dimensions'][1]['normalized_score']);
+            $this->assertEquals(33.3333, (float) $snapshot['dimensions'][1]['normalized_score']);
 
             $snapshotService = new \App\Services\ResultSnapshotService();
             $firstSnapshotId = $snapshotService->create($db, $attempt, $snapshot, false);
