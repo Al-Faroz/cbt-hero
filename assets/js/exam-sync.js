@@ -17,6 +17,9 @@
     };
 
     const permanentReject = new Set(['STALE_REVISION', 'ANSWER_INVALID', 'ITEM_NOT_ASSIGNED', 'INVALID_MUTATION', 'TIME_EXPIRED', 'IDEMPOTENCY_CONFLICT', 'REANSWER_REQUIRED']);
+
+    const unresolvedRejectedMutations = state => (Array.isArray(state?.rejected_mutations)
+        ? state.rejected_mutations : []).filter(row => String(row.status || 'REJECTED') !== 'RESOLVED');
     let statusChecking = false;
 
     const applyRevisionChanges = async changes => {
@@ -311,6 +314,27 @@
                             answer.updated_at = Date.now();
                             await db.answer_store.put(answer);
                         }
+
+                        // A newer accepted answer resolves the earlier local rejection for this item.
+                        const state = await db.runtime_state.get(runtime.attemptId) || {attempt_id: runtime.attemptId};
+                        const rejected = Array.isArray(state.rejected_mutations) ? state.rejected_mutations : [];
+                        let resolved = false;
+                        for (const row of rejected) {
+                            const sameItem = Number(row.item_id) === Number(ack.item_id);
+                            const coveredRevision = Number(ack.client_revision) >= Number(row.client_revision || 0);
+                            if (sameItem && coveredRevision
+                                && String(row.status || '') !== 'RESOLVED'
+                                && String(row.reason || '') !== 'TIME_EXPIRED') {
+                                row.status = 'RESOLVED';
+                                row.resolved_at = Date.now();
+                                resolved = true;
+                            }
+                        }
+                        if (resolved) {
+                            state.rejected_mutations = rejected;
+                            state.updated_at = Date.now();
+                            await db.runtime_state.put(state);
+                        }
                     }
                     if (ack.reason === 'TIME_EXPIRED') runtime.emit('cbt:timeout-authority');
                 }
@@ -371,16 +395,23 @@
         }
     };
 
-    const drain = async (timeoutMs = 12000) => {
+    const drain = async (timeoutMs = 12000, allowRejected = false) => {
+        const drained = async () => {
+            const count = await db.sync_queue.where('attempt_id').equals(runtime.attemptId).count();
+            if (count > 0) return false;
+            if (allowRejected) return true;
+            const state = await db.runtime_state.get(runtime.attemptId);
+            return unresolvedRejectedMutations(state).length === 0;
+        };
+
         const start = Date.now();
         while (Date.now() - start < timeoutMs) {
-            const count = await db.sync_queue.where('attempt_id').equals(runtime.attemptId).count();
-            if (count === 0) return true;
+            if (await drained()) return true;
             if (!navigator.onLine) return false;
             await syncOnce();
             await new Promise(resolve => setTimeout(resolve, 120));
         }
-        return (await db.sync_queue.where('attempt_id').equals(runtime.attemptId).count()) === 0;
+        return drained();
     };
 
     const postEvent = async (eventType, metadata = {}) => {
@@ -454,5 +485,5 @@
 
     setOnlineState();
     setInterval(checkStatus, 30000);
-    window.CbtExamSync = {syncOnce, drain, postEvent, checkStatus, applyRevisionChanges};
+    window.CbtExamSync = {syncOnce, drain, postEvent, checkStatus, applyRevisionChanges, unresolvedRejectedMutations};
 })();
