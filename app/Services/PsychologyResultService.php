@@ -193,7 +193,7 @@ class PsychologyResultService
             foreach (array_chunk($completeSnapshotIds, 500) as $snapshotIdChunk) {
                 $dimensionRows = $db->table('psych_dimension_result AS dr')
                     ->select('dr.result_snapshot_id, dr.psych_dimension_id, dr.dimension_code_snapshot AS code, '
-                        . 'dr.dimension_name_snapshot AS name, dr.sort_order, dr.raw_score, dr.normalized_score, dr.category, dr.interpretation')
+                        . 'dr.dimension_name_snapshot, dr.sort_order, dr.raw_score, dr.normalized_score, dr.category, dr.interpretation')
                     ->whereIn('dr.result_snapshot_id', $snapshotIdChunk)
                     ->orderBy('dr.sort_order', 'ASC')->get()->getResultArray();
                 $chunkSnapshots = [];
@@ -221,6 +221,7 @@ class PsychologyResultService
                     ->where('psych_instrument_version_id', $expectedVersionId)->get()->getResultArray();
                 if (!$this->hasCompleteDimensionResultCoverage($snapshotIdChunk, $versionDimensions, $dimensionRows, $chunkSnapshots)) {
                     $badIds = array_fill_keys($snapshotIdChunk, true);
+                    foreach ($snapshotIdChunk as $badSnapshotId) unset($normalizationAppliedSnapshotIds[$badSnapshotId]);
                     foreach ($rows as &$reportRow) {
                         if (isset($badIds[(int) $reportRow['result_snapshot_id']])
                             && (string) $reportRow['scoring_status'] === 'COMPLETE') {
@@ -233,8 +234,8 @@ class PsychologyResultService
                 }
                 foreach ($dimensionRows as $dimensionRow) {
                     $dimensionId = (int) $dimensionRow['psych_dimension_id'];
-                    $byDimension[$dimensionId]['code'] = (string) $dimensionRow['code'];
-                    $byDimension[$dimensionId]['name'] = (string) $dimensionRow['name'];
+                    $byDimension[$dimensionId]['code'] = (string) $dimensionRow['dimension_code_snapshot'];
+                    $byDimension[$dimensionId]['name'] = (string) $dimensionRow['dimension_name_snapshot'];
                     $byDimension[$dimensionId]['scores'][] = $dimensionRow['raw_score'];
                     $normalizedDimension = isset($normalizationAppliedSnapshotIds[(int) $dimensionRow['result_snapshot_id']])
                         ? $this->normalizedScoreOrNull($dimensionRow['normalized_score']) : null;
@@ -1224,6 +1225,7 @@ class PsychologyResultService
             return $this->error(409, 'PSYCHOLOGY_FINALIZATION_MISMATCH',
                 'Detail hasil tidak dapat ditampilkan karena status FINAL/provisional snapshot tidak cocok dengan finalisasi Jadwal utama.');
         }
+        $instrumentVersionId = (int) $header['root_version_id'];
         unset($header['attempt_schedule_id'], $header['attempt_parent_jadwal_id'],
             $header['root_schedule_id'], $header['root_kegiatan_id'], $header['attempt_version_id'], $header['root_version_id'],
             $header['attempt_participant_id'], $header['attempt_membership_id'], $header['pointer_membership_id'],
@@ -1255,7 +1257,7 @@ class PsychologyResultService
         if (!is_array($payload)) $payload = [];
         $versionDimensions = $db->table('psych_version_dimension')
             ->select('psych_dimension_id AS id')
-            ->where('psych_instrument_version_id', (int) $header['root_version_id'])->get()->getResultArray();
+            ->where('psych_instrument_version_id', $instrumentVersionId)->get()->getResultArray();
         $detailSnapshot = [
             'result_snapshot_id' => $snapshotId, 'scoring_status' => $header['scoring_status'],
             'final_score' => $header['final_score'],
