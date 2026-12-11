@@ -71,6 +71,18 @@ const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
         await page.waitForFunction(() =>
             Boolean(window.CbtExamRuntime?.bootstrap?.package?.items?.length),
         undefined, {timeout: 15000});
+
+        // Initial entry can trigger the production fullscreen pause guard.
+        // Once Chromium is fullscreen, use the real resume control/API.
+        const resumeButton = page.locator('#examFullscreenResumeButton');
+        if (await resumeButton.isVisible().catch(() => false)) {
+            await resumeButton.click();
+            await page.waitForFunction(() =>
+                window.CbtExamRuntime && window.CbtExamRuntime.paused === false
+                && window.CbtExamRuntime.inputLocked === false,
+            undefined, {timeout: 10000});
+        }
+
         assert.equal(Number(await page.locator('#examWorkspace').getAttribute('data-attempt-id')), fixture.attempt_id);
 
         const mutation = {
