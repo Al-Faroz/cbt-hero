@@ -125,10 +125,7 @@ class AttemptFinalizeService
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('error', 'Finalize Attempt gagal: {message}', ['message' => $e->getMessage()]);
-            $message = ENVIRONMENT === 'testing'
-                ? 'Finalize: ' . $e->getMessage() . ' @' . basename($e->getFile()) . ':' . $e->getLine()
-                : 'Ujian belum dapat diselesaikan. Sinkronkan jawaban lalu coba kembali.';
-            return $this->error(409, 'FINALIZE_FAILED', $message);
+            return $this->error(409, 'FINALIZE_FAILED', 'Ujian belum dapat diselesaikan. Sinkronkan jawaban lalu coba kembali.');
         }
     }
 
