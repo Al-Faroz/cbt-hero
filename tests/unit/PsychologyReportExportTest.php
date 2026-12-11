@@ -15,6 +15,20 @@ final class PsychologyReportExportTest extends CIUnitTestCase
         $this->assertSame(10000, $reflection->getConstant('MAX_INDEX_ROWS'));
         $this->assertSame(10000, $reflection->getConstant('MAX_PENDING_SCORING_ROWS'));
         $this->assertSame(50000, $reflection->getConstant('MAX_EXPORT_ROWS'));
+        $this->assertSame(10000, $reflection->getConstant('MAX_EXPORT_DIMENSION_SCORE_ROWS_PER_PAGE'));
+        $this->assertSame(16384, $reflection->getConstant('MAX_CSV_COLUMNS'));
+
+        $pageSize = new ReflectionMethod($service, 'exportPageSize');
+        $this->assertSame(200, $pageSize->invoke($service, 0));
+        $this->assertSame(200, $pageSize->invoke($service, 50));
+        $this->assertSame(100, $pageSize->invoke($service, 100));
+        $this->assertSame(1, $pageSize->invoke($service, 10000));
+        $this->assertSame(1, $pageSize->invoke($service, 20000));
+
+        $csvWidth = new ReflectionMethod($service, 'csvColumnCountFits');
+        $this->assertTrue($csvWidth->invoke($service, 4092));
+        $this->assertFalse($csvWidth->invoke($service, 4093));
+        $this->assertFalse($csvWidth->invoke($service, -1));
 
         $fits = new ReflectionMethod($service, 'excelDimensionRowCountFits');
         $this->assertTrue($fits->invoke($service, 4999, 20));
