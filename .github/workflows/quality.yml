@@ -143,6 +143,9 @@ jobs:
           mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql
           mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_5H_PSYCHOLOGY_POPULATION_NORM_UPGRADE.sql
           mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_5I_PSYCHOLOGY_IMPORT_STAGING_UPGRADE.sql
+          # Answer Sync requires the durable mutation ledger and payload fingerprint columns.
+          mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_6D_ANSWER_SYNC_IDEMPOTENCY_UPGRADE.sql
+          mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql
           mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_9_MANUAL_SCORE_IDEMPOTENCY_UPGRADE.sql
 
       - name: Verify MariaDB Psychology integration connection and schema
