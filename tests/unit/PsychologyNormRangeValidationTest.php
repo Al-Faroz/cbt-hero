@@ -8,11 +8,11 @@ use CodeIgniter\Test\CIUnitTestCase;
  */
 final class PsychologyNormRangeValidationTest extends CIUnitTestCase
 {
-    private function validate(array $rows, array $dimensionIds = [11, 12]): array
+    private function validate(array $rows, array $dimensionIds = [11, 12], array $scoreMaxima = []): array
     {
         $service = new PsychologyInstrumentService();
         $method = new ReflectionMethod($service, 'validateNormRangeRows');
-        return $method->invoke($service, $rows, $dimensionIds);
+        return $method->invoke($service, $rows, $dimensionIds, $scoreMaxima);
     }
 
     private function row(int $id, ?float $min, ?float $max, string $group = 'GRADE_7', ?int $dimensionId = null): array
@@ -129,6 +129,40 @@ final class PsychologyNormRangeValidationTest extends CIUnitTestCase
 
         $this->assertFalse($result['ok']);
         $this->assertSame(422, $result['status']);
+    }
+
+    public function testNormRangesMustStayWithinTotalAndDimensionTheoreticalMaxima(): void
+    {
+        $maxima = ['total' => 100.0, 'dimension:11' => 40.0, 'dimension:12' => 60.0];
+        $valid = $this->validate([
+            $this->row(1, 0, 100, 'GRADE_7'),
+            $this->row(2, 0, 40, 'GRADE_7', 11),
+            $this->row(3, 0, 60, 'GRADE_7', 12),
+        ], [11, 12], $maxima);
+        $this->assertSame([], $valid['errors']);
+
+        $invalid = $this->validate([
+            $this->row(4, 0, 101, 'GRADE_7'),
+            $this->row(5, 0, 41, 'GRADE_7', 11),
+        ], [11, 12], $maxima);
+        $this->assertCount(2, $invalid['errors']);
+        $this->assertStringContainsString('teoretis', implode(' ', $invalid['errors']));
+    }
+
+    public function testNegativeNormBoundsAreRejectedButOpenBoundsAreAllowed(): void
+    {
+        $maxima = ['total' => 100.0, 'dimension:11' => 40.0, 'dimension:12' => 60.0];
+        $valid = $this->validate([
+            $this->row(1, null, null, 'GRADE_7'),
+            $this->row(2, null, 40, 'GRADE_7', 11),
+        ], [11, 12], $maxima);
+        $this->assertSame([], $valid['errors']);
+
+        $invalid = $this->validate([
+            $this->row(3, -1, 10, 'GRADE_7'),
+            $this->row(4, 0, -0.5, 'GRADE_7', 11),
+        ], [11, 12], $maxima);
+        $this->assertCount(2, $invalid['errors']);
     }
 
     public function testInvalidSortOrderAndCategoryMetadataAreRejected(): void
