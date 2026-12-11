@@ -402,6 +402,9 @@ async function waitForState(page, predicate) {
         const bfcacheAttemptId = attemptId + 200;
         const cachedTab = await context.newPage();
         const competingTab = await context.newPage();
+        const cachedTabCdp = await context.newCDPSession(cachedTab);
+        await cachedTabCdp.send('Page.enable');
+        await cachedTabCdp.send('Page.setBackForwardCacheEnabled', {enabled: true});
         await bootTabOnServer(cachedTab, bfcacheAttemptId, origin);
         await cachedTab.evaluate(() => {
             window.__pageshowPersisted = false;
@@ -414,9 +417,11 @@ async function waitForState(page, predicate) {
         await cachedTab.goBack({waitUntil: 'load'});
         const bfcacheState = await cachedTab.evaluate(() => ({
             persisted: window.__pageshowPersisted,
-            blocked: window.CbtExamRuntime.tabBlocked
+            runtimeExists: Boolean(window.CbtExamRuntime),
+            blocked: window.CbtExamRuntime?.tabBlocked
         }));
         assert.equal(bfcacheState.persisted, true, 'return navigation must restore the page from BFCache');
+        assert.equal(bfcacheState.runtimeExists, true, 'BFCache restore must preserve the active page runtime');
         assert.equal(bfcacheState.blocked, true, 'BFCache restore must detect the competing tab lease');
         await cachedTab.close();
         await competingTab.close();
