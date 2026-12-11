@@ -138,6 +138,11 @@ jobs:
           MYSQL_PWD: cbt-hero-ci
         run: |
           mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_SCHEMA_v1.0.sql
+          # Apply only the ordered Psychology dependency chain to this disposable CI database.
+          mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_5F_PSYCHOLOGY_VERSIONING_UPGRADE.sql
+          mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql
+          mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_5H_PSYCHOLOGY_POPULATION_NORM_UPGRADE.sql
+          mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_5I_PSYCHOLOGY_IMPORT_STAGING_UPGRADE.sql
           mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_9_MANUAL_SCORE_IDEMPOTENCY_UPGRADE.sql
 
       - name: Verify MariaDB Psychology integration connection and schema
