@@ -379,7 +379,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $sourceResponseByItem = [];
             foreach ($sourceResponses as $response) $sourceResponseByItem[(int) $response['prepared_assignment_item_id']] = $response;
             $actor = ['role' => 'ADMIN', 'user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit'];
-            $susulanService = new \\App\\Services\\SusulanService();
+            $susulanService = new \App\Services\SusulanService();
             $susulanPayload = static fn(int $targetAttemptId): array => [
                 'mulai_at' => date('Y-m-d H:i:s', time() - 3600),
                 'batas_mulai_at' => date('Y-m-d H:i:s', time() + 86400),
