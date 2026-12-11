@@ -381,3 +381,27 @@ Tidak ditemukan jalur snapshot dengan rumus berbeda. Perbedaan skor sementara da
 - Penelusuran source dilakukan pada semua jalur di atas.
 - Belum ada pengujian integrasi MariaDB dengan fixture instrumen nyata yang menjalankan input identik melalui ACK peserta, koreksi manual, rescore, dan finalisasi, lalu membandingkan seluruh kolom snapshot dan `psych_dimension_result`.
 - Oleh karena itu, kesimpulan ini adalah PASS pada kesamaan jalur implementasi/source, bukan klaim PASS untuk uji integrasi runtime.
+
+
+## Pemeriksaan dump MariaDB lokal untuk fixture integrasi scoring (11 Desember 2026)
+
+### Sumber yang diperiksa
+- Berkas Library terbaru yang tersedia: `cbt_hero (3).sql`.
+- Dump memakai InnoDB dan `utf8mb4_unicode_ci`; struktur inti CBT-HERO dan FK psikologi/Attempt tersedia.
+- Database aplikasi tetap MariaDB/MySQLi. Konfigurasi PHPUnit `tests` saat ini memakai SQLite in-memory sebagai default isolasi unit test; ini bukan database aplikasi.
+
+### Data yang benar-benar tersedia pada dump
+- `psych_instrument`: hanya satu record, ID 1, status DRAFT, scoring MATRIX.
+- `psych_instrument_version`: hanya satu record, ID 1, status DRAFT, konfigurasi/fingerprint/locked_at NULL.
+- Tidak ada data item/revision/option/matrix/section/dimension/version-item/norm yang membentuk instrumen psikologi siap pakai.
+- Tidak ada fixture Attempt psikologi dan hasil: `attempt`, `attempt_response`, `result_snapshot`, `psych_dimension_result`, dan `official_result_pointer` tidak memiliki baris operasional untuk skenario ini (sesuai hitungan dump yang diperiksa pada audit sebelumnya).
+
+### Keputusan implementasi
+- Dump lokal **tidak boleh** dipakai sebagai fixture scoring langsung: instrumen yang tersedia masih DRAFT dan tidak memiliki struktur item/dimensi/matriks yang diperlukan.
+- Database lokal `cbt_hero` tidak disentuh. Fixture integrasi harus dibuat pada database CI terisolasi berbasis MariaDB 10.4, memakai DDL baseline CBT-HERO dan seed deterministik yang dibangun khusus pengujian.
+- Jangan mengalihkan koneksi aplikasi ke SQLite atau mengubah default PHPUnit unit test secara global. Tambahkan jalur MariaDB terpisah agar unit test yang ada tetap terisolasi.
+
+### Status
+- **FIXED:** sumber dump terbaru berhasil ditemukan dan diperiksa; asumsi bahwa berkas tidak tersedia dikoreksi.
+- **BLOCKED:** fixture end-to-end empat jalur belum dapat dinyatakan selesai hanya dari dump ini. Seed harus membangun graph FK lengkap: instrumen/version READY, section, dimension, item/revision/option/matrix, Jadwal + membership + Prepared Assignment + Attempt + responses, lalu jalankan layanan aktual dan bandingkan snapshot/pointer.
+- Tidak ada klaim runtime PASS pada tahap ini.
