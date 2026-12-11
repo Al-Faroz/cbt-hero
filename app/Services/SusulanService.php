@@ -229,7 +229,6 @@ class SusulanService
                 'created_by' => (int) ($actor['user_id'] ?? 0),
             ]);
             $susulanId = (int) $db->insertID();
-            if ($db->transStatus() === false) throw new RuntimeException('Transaction failed after inserting Susulan schedule: error=' . json_encode($db->error()) . '; id=' . $susulanId . '; query=' . (string) $db->getLastQuery());
 
             $selection = $db->table('jadwal_type_selection')
                 ->where('jadwal_id', $mainId)->get()->getResultArray();
@@ -240,7 +239,6 @@ class SusulanService
                     'selection_count' => $row['selection_count'],
                 ]);
             }
-            if ($db->transStatus() === false) throw new RuntimeException('Transaction failed after copying Jadwal type selection.');
             foreach ($validated['targets'] as $target) {
                 $db->table('jadwal_peserta_target')->insert([
                     'jadwal_id' => $susulanId,
@@ -252,25 +250,20 @@ class SusulanService
                 ]);
             }
 
-            if ($db->transStatus() === false) throw new RuntimeException('Transaction failed after inserting Susulan targets.');
             $db->table('jadwal_operations')->where('idempotency_key', $idempotencyKey)->update([
                 'result_jadwal_id' => $susulanId,
                 'status' => 'COMPLETED',
                 'finished_at' => date('Y-m-d H:i:s'),
             ]);
-            if ($db->transStatus() === false) throw new RuntimeException('Transaction failed after completing Susulan operation.');
             $after = $this->find($susulanId);
-            if ($db->transStatus() === false) throw new RuntimeException('Transaction failed while loading created Susulan.');
             $this->audit($susulanId, 'CREATE_SUSULAN', null, $after, $actor);
-            if ($db->transStatus() === false) throw new RuntimeException('Transaction failed while writing Susulan audit log.');
             if ($db->transStatus() === false || $db->transCommit() === false)
-                throw new RuntimeException('Commit Susulan gagal: ' . json_encode($db->error()));
+                throw new RuntimeException('Commit Susulan gagal.');
             return ['ok' => true, 'status' => 201, 'item' => $after, 'replayed' => false];
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('error', 'Buat Susulan gagal: {message}', ['message' => $e->getMessage()]);
-            return $this->error(409, 'STATE_CONFLICT',
-                ENVIRONMENT === 'testing' ? $e->getMessage() : 'Susulan tidak dapat dibuat.');
+            return $this->error(409, 'STATE_CONFLICT', 'Susulan tidak dapat dibuat.');
         }
     }
 
