@@ -589,15 +589,17 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                     'credential_revision' => 1,
                 ]])
                 ->withHeaders([
+                    'Content-Type' => 'application/json',
                     'X-CSRF-TOKEN' => csrf_hash(),
                     'X-CBT-Client-Id' => $clientUuid,
                     'X-CBT-Client-Generation' => '1',
                     'Idempotency-Key' => $finalizeKey,
                 ])
-                ->post('/api/attempt/' . $firstChildAttemptId . '/finalize', [
+                ->withBody(json_encode([
                     'finish_reason' => 'SUBMIT',
                     'last_server_revision' => $serverRevision,
-                ]);
+                ], JSON_THROW_ON_ERROR))
+                ->post('/api/attempt/' . $firstChildAttemptId . '/finalize');
             $this->assertTrue($finishHttp->isOK(), 'Susulan FINALIZE HTTP response (' . $finishHttp->response()->getStatusCode() . '): ' . $finishHttp->response()->getBody());
             $finishEnvelope = json_decode($finishHttp->response()->getBody(), true, 512, JSON_THROW_ON_ERROR);
             $startedFinish = [
