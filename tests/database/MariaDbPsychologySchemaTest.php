@@ -530,7 +530,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                     'base_server_revision' => 0,
                     'mutations' => $mutations,
                 ]);
-            $syncHttp->assertOK();
+            $this->assertTrue($syncHttp->isOK(), 'Susulan Answer Sync HTTP response: ' . $syncHttp->response()->getBody());
             $syncEnvelope = $syncHttp->response()->getJSON(true);
             $syncResult = [
                 'ok' => (bool) ($syncEnvelope['ok'] ?? false),
