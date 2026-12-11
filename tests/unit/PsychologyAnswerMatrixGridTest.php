@@ -131,7 +131,7 @@ final class PsychologyAnswerMatrixGridTest extends CIUnitTestCase
 
     private function validateSnapshotBounds(float $total, float $maximum, array $dimensions, array $dimensionMaxima): void
     {
-        $service = new App\\Services\\PsychologyScoringService();
+        $service = new App\Services\PsychologyScoringService();
         $method = new ReflectionMethod($service, 'assertSnapshotScoreBounds');
         $method->invoke($service, $total, $maximum, $dimensions, $dimensionMaxima);
     }
