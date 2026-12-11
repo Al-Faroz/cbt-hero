@@ -461,7 +461,9 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $consumedTarget = $db->table('jadwal_peserta_target')
                 ->where('jadwal_id', $firstSusulanId)->where('peserta_kegiatan_id', $membershipId)
                 ->get()->getRowArray();
-            $this->assertSame('CONSUMED', $consumedTarget['status']);
+            $this->assertSame('TARGETED', $consumedTarget['status']);
+            $this->assertSame(1, $db->table('attempt')->where('jadwal_id', $firstSusulanId)
+                ->where('peserta_kegiatan_id', $membershipId)->countAllResults());
 
             // Complete the started Attempt through the participant finalization service.
             $startedAssignmentId = (int) $startedAttempt['prepared_assignment_id'];
