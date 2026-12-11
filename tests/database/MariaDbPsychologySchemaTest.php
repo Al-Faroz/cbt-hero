@@ -99,6 +99,19 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             ]);
             $membershipId = (int) $db->insertID();
 
+            // Participant START preflight data for the real Susulan START path.
+            $db->table('peserta')->where('id', $pesertaId)->update([
+                'username' => 'ci-start-' . bin2hex(random_bytes(5)),
+                'password_hash' => password_hash('ci-start-password', PASSWORD_DEFAULT),
+                'credential_status' => 'READY',
+                'credential_revision' => 1,
+            ]);
+            $db->table('peserta_kegiatan')->where('id', $membershipId)->update([
+                'nomor_peserta' => 'CI-' . random_int(10000, 99999),
+            ]);
+            // The fixture intentionally exercises the no-token configuration.
+            $db->table('token_control')->where('id', 1)->update(['enabled' => 0]);
+
             $db->table('psych_instrument')->insert([
                 'kegiatan_id' => $kegiatanId, 'nama' => 'Scoring Equivalence Fixture',
                 'status' => 'READY', 'scoring_model' => 'MATRIX',
@@ -414,7 +427,82 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertFalse((bool) $pendingCandidates['data']['items'][0]['eligible']);
             $this->assertStringContainsString('belum dimulai', $pendingCandidates['data']['items'][0]['reason']);
 
-            // Seed first completed Susulan Attempt so next replacement targets it.
+            // Build a genuine Psychology Prepared Assignment and start the first Susulan
+            // through the same service used by the participant endpoint.
+            $preparedSusulan = (new \\App\\Services\\PsychologyPreparationService())->prepare(
+                $firstSusulanId,
+                ['scope' => 'ALL', 'force_rebuild' => false],
+                'ci-psych-susulan-prepare-' . bin2hex(random_bytes(5)),
+                $actor
+            );
+            $this->assertTrue((bool) ($preparedSusulan['ok'] ?? false),
+                'Psychology Preparation for Susulan must complete: ' . json_encode($preparedSusulan));
+            $this->assertSame(1, (int) $preparedSusulan['data']['ready']);
+            $this->assertTrue((bool) $preparedSusulan['data']['can_start']);
+
+            $clientUuid = 'ci-start-client-' . bin2hex(random_bytes(8));
+            $startedSusulan = (new \\App\\Services\\AttemptStartService())->start(
+                $pesertaId,
+                $firstSusulanId,
+                ['agreement' => true, 'client_uuid' => $clientUuid, 'token' => ''],
+                'ci-start-susulan-' . bin2hex(random_bytes(5))
+            );
+            $this->assertTrue((bool) ($startedSusulan['ok'] ?? false),
+                'AttemptStartService must start the Susulan Attempt: ' . json_encode($startedSusulan));
+            $firstChildAttemptId = (int) $startedSusulan['data']['attempt_id'];
+            $susulanAttemptIds[] = $firstChildAttemptId;
+            $startedAttempt = $db->table('attempt')->where('id', $firstChildAttemptId)->get()->getRowArray();
+            $this->assertSame('ACTIVE', $startedAttempt['status']);
+            $this->assertSame($attemptId, (int) $startedAttempt['supersedes_attempt_id']);
+            $this->assertSame('SUPERSEDED', $db->table('attempt')->where('id', $attemptId)->get()->getRowArray()['status']);
+            $this->assertSame(0, $db->table('official_result_pointer')->where('attempt_id', $attemptId)->countAllResults());
+            $this->assertSame($firstChildAttemptId, (int) $db->table('attempt_active_lock')
+                ->where('peserta_id', $pesertaId)->get()->getRowArray()['attempt_id']);
+            $consumedTarget = $db->table('jadwal_peserta_target')
+                ->where('jadwal_id', $firstSusulanId)->where('peserta_kegiatan_id', $membershipId)
+                ->get()->getRowArray();
+            $this->assertSame('CONSUMED', $consumedTarget['status']);
+
+            // Complete the started Attempt through the participant finalization service.
+            $startedAssignmentId = (int) $startedAttempt['prepared_assignment_id'];
+            $startedItems = $db->table('prepared_assignment_item')->where('prepared_assignment_id', $startedAssignmentId)
+                ->orderBy('sequence_no')->get()->getResultArray();
+            foreach ($startedItems as $startedItem) {
+                $sourceItem = null;
+                foreach ($sourceAssignmentItems as $candidate) {
+                    if ((int) $candidate['sequence_no'] === (int) $startedItem['sequence_no']) {
+                        $sourceItem = $candidate;
+                        break;
+                    }
+                }
+                if ($sourceItem === null) continue;
+                $sourceResponse = $sourceResponseByItem[(int) $sourceItem['id']] ?? null;
+                if ($sourceResponse === null) continue;
+                $db->table('attempt_response')->insert([
+                    'attempt_id' => $firstChildAttemptId,
+                    'prepared_assignment_item_id' => (int) $startedItem['id'],
+                    'answer_payload' => $sourceResponse['answer_payload'],
+                    'client_revision' => (int) $sourceResponse['client_revision'],
+                    'server_revision' => (int) $sourceResponse['server_revision'],
+                    'effective_score' => $sourceResponse['effective_score'],
+                    'auto_score' => $sourceResponse['auto_score'],
+                    'scoring_state' => $sourceResponse['scoring_state'],
+                ]);
+            }
+            $db->table('attempt')->where('id', $firstChildAttemptId)->update(['server_sync_revision' => 1]);
+            $startedFinish = (new \\App\\Services\\AttemptFinalizeService())->finalize(
+                $pesertaId,
+                $firstChildAttemptId,
+                ['finish_reason' => 'SUBMIT', 'last_server_revision' => 1],
+                'ci-finish-susulan-' . bin2hex(random_bytes(5)),
+                $clientUuid,
+                1
+            );
+            $this->assertTrue((bool) ($startedFinish['ok'] ?? false),
+                'Started Susulan Attempt must finish: ' . json_encode($startedFinish));
+            $this->assertSame('FINISHED', $db->table('attempt')->where('id', $firstChildAttemptId)->get()->getRowArray()['status']);
+
+            // Seed only the second completed Susulan Attempt; the first is now a real START/finalize flow.
             $makeFinishedSusulanAttempt = function (int $childScheduleId, int $attemptNo, ?int $supersedes) use (
                 $db, $pesertaId, $membershipId, $jadwalId, $versionId, $sourceAssignmentItems, $sourceResponses, $sourceResponseByItem
             ): int {
@@ -464,11 +552,6 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 }
                 return $childAttemptId;
             };
-            $firstChildAttemptId = $makeFinishedSusulanAttempt($firstSusulanId, 2, $attemptId);
-            $susulanAttemptIds[] = $firstChildAttemptId;
-            $db->table('attempt')->where('id', $attemptId)->update(['status' => 'SUPERSEDED']);
-            $db->table('official_result_pointer')->where('attempt_id', $attemptId)->delete();
-
             $eligibleCandidates = $susulanService->candidates($jadwalId, []);
             $this->assertTrue((bool) $eligibleCandidates['data']['items'][0]['eligible']);
             $this->assertSame($firstChildAttemptId, (int) $eligibleCandidates['data']['items'][0]['supersede_attempt_id']);
