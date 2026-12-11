@@ -53,7 +53,7 @@ const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
 
         // Load the real protected workspace and let its bootstrap use the same
         // CI4 session, client identity, attempt ownership checks and MariaDB assignment.
-        await page.goto(baseUrl + '/attempt/' + fixture.attempt_id, {waitUntil: 'networkidle'});
+        await page.goto(baseUrl + '/attempt/' + fixture.attempt_id, {waitUntil: 'domcontentloaded'});
         assert.equal(await page.locator('#examWorkspace').count(), 1,
             'authenticated participant must reach the real protected Attempt workspace');
         await page.waitForFunction(() =>
