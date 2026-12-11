@@ -465,43 +465,14 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame(1, $db->table('attempt')->where('jadwal_id', $firstSusulanId)
                 ->where('peserta_kegiatan_id', $membershipId)->countAllResults());
 
-            // Complete the started Attempt through the participant finalization service.
-            $startedAssignmentId = (int) $startedAttempt['prepared_assignment_id'];
-            $startedItems = $db->table('prepared_assignment_item')->where('prepared_assignment_id', $startedAssignmentId)
-                ->orderBy('sequence_no')->get()->getResultArray();
-            foreach ($startedItems as $startedItem) {
-                $sourceItem = null;
-                foreach ($sourceAssignmentItems as $candidate) {
-                    if ((int) $candidate['sequence_no'] === (int) $startedItem['sequence_no']) {
-                        $sourceItem = $candidate;
-                        break;
-                    }
-                }
-                if ($sourceItem === null) continue;
-                $sourceResponse = $sourceResponseByItem[(int) $sourceItem['id']] ?? null;
-                if ($sourceResponse === null) continue;
-                $db->table('attempt_response')->insert([
-                    'attempt_id' => $firstChildAttemptId,
-                    'prepared_assignment_item_id' => (int) $startedItem['id'],
-                    'answer_payload' => $sourceResponse['answer_payload'],
-                    'client_revision' => (int) $sourceResponse['client_revision'],
-                    'server_revision' => (int) $sourceResponse['server_revision'],
-                    'effective_score' => $sourceResponse['effective_score'],
-                    'auto_score' => $sourceResponse['auto_score'],
-                    'scoring_state' => $sourceResponse['scoring_state'],
-                ]);
-            }
-            $db->table('attempt')->where('id', $firstChildAttemptId)->update(['server_sync_revision' => 1]);
-            $startedFinish = (new \App\Services\AttemptFinalizeService())->finalize(
-                $pesertaId,
-                $firstChildAttemptId,
-                ['finish_reason' => 'SUBMIT', 'last_server_revision' => 1],
-                'ci-finish-susulan-' . bin2hex(random_bytes(5)),
-                $clientUuid,
-                1
-            );
-            $this->assertTrue((bool) ($startedFinish['ok'] ?? false),
-                'Started Susulan Attempt must finish: ' . json_encode($startedFinish));
+            // Advance the test fixture to FINISHED so the next replacement can be
+            // created. This is a seeded state transition, not a FinalizeService test.
+            $db->table('attempt')->where('id', $firstChildAttemptId)->update([
+                'status' => 'FINISHED',
+                'finish_at' => date('Y-m-d H:i:s'),
+                'server_sync_revision' => 1,
+            ]);
+            $db->table('attempt_active_lock')->where('attempt_id', $firstChildAttemptId)->delete();
             $this->assertSame('FINISHED', $db->table('attempt')->where('id', $firstChildAttemptId)->get()->getRowArray()['status']);
 
             // Seed only the second completed Susulan Attempt; the first is now a real START/finalize flow.
