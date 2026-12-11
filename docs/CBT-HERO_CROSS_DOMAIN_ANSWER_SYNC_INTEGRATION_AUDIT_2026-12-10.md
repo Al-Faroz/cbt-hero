@@ -175,13 +175,13 @@ Pemeriksaan ini menutup celah antara filter dan transaksi pada jalur mutasi yang
 
 ### Hasil
 - Workflow commit `abddfeefd0c5d2203721a6b008ecfe47203e7226`: **5/5 job PASS**.
-- Browser E2E: PASS pada Chromium + IndexedDB.
+- Browser E2E: PASS pada Chromium + IndexedDB; test menjalankan UI Submit aktual, memastikan FINALIZE tidak dipanggil saat rejection belum selesai, lalu mengirim FINALIZE setelah re-answer diterima.
 - JavaScript behavior tests: 8/8 PASS.
 - PHP 8.2, PHP 8.3, MariaDB 10.4 Psychology integration, dan Phase 9: PASS.
 
 ### Batas verifikasi
 - Request Answer Sync memakai mock response; test ini tidak menjalankan CI4 controller/service atau MariaDB untuk mutation yang sama.
-- Test memverifikasi guard drain yang dipakai submit, tetapi belum mengklik UI Submit dan belum memverifikasi POST FINALIZE Attempt end-to-end.
+- Test menjalankan `exam-submit.js` dan memverifikasi POST FINALIZE melalui mock endpoint setelah ACK diterima, termasuk cleanup IndexedDB/localStorage setelah redirect. Endpoint FINALIZE masih mock, bukan CI4 controller/service dan MariaDB.
 - Konflik pembukaan Attempt dari dua tab Chromium nyata sudah diuji: tab pertama memperoleh lease dan tab kedua dikunci. Race ketika kedua tab dibuka hampir bersamaan, pertukaran BroadcastChannel saat timing bersamaan, serta BFCache pada browser nyata masih belum diuji.
 - Quota/transaction failure IndexedDB dan refresh ketika fetch Answer Sync sedang berlangsung masih belum diuji.
 - Dengan demikian, ini adalah browser E2E untuk pemulihan antrean offline, bukan full participant-exam E2E.
