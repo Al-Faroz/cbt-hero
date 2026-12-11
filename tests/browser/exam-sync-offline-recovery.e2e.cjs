@@ -6,6 +6,12 @@ const {chromium} = require('playwright');
 const attemptId = 91001;
 const html = `<!doctype html><html><head><meta name="csrf-token" content="ci"></head><body>
 <div id="examOfflineBanner" hidden></div>
+<button id="examSubmit" type="button">Selesai</button>
+<div id="examSubmitModal"></div>
+<button id="examSubmitConfirm" type="button">Konfirmasi</button>
+<div id="examSubmitTotal"></div><div id="examSubmitAnswered"></div>
+<div id="examSubmitUnanswered"></div><div id="examSubmitFlagged"></div>
+<div id="examSubmitWarning" hidden></div>
 </body></html>`;
 
 async function boot(page) {
@@ -32,6 +38,7 @@ async function boot(page) {
             setSyncState() {},
             emit() {},
             lockInputs() {},
+            unlockInputs() {},
             hardLock() {}
         };
     }, attemptId);
@@ -144,6 +151,40 @@ async function waitForState(page, predicate) {
         const rejectedDrain = await page.evaluate(() => window.CbtExamSync.drain(500, false));
         assert.equal(rejectedDrain, false, 'permanent server rejection must block normal finalization');
 
+        await page.evaluate(() => {
+            window.bootstrap = {Modal: {getOrCreateInstance() {
+                return {
+                    show() { window.__submitModalShown = true; },
+                    hide() { window.__submitModalShown = false; }
+                };
+            }}};
+            window.CbtExamRenderer = {
+                flushPending: async () => {},
+                isAnswered: payload => payload !== null && payload !== undefined
+            };
+            window.CbtExamNavigation = {closePalette() {}};
+            window.alert = message => { window.__submitAlert = String(message); };
+        });
+        await page.addScriptTag({path: 'assets/js/exam-submit.js'});
+        let finalizeRequests = 0;
+        await page.route('https://cbt-hero.test/api/attempt/' + attemptId + '/finalize', async route => {
+            finalizeRequests++;
+            await route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify({ok: true, data: {redirect: 'https://cbt-hero.test/finished'}})
+            });
+        });
+        await page.route('https://cbt-hero.test/finished', route => route.fulfill({
+            status: 200, contentType: 'text/html', body: '<h1>Finished</h1>'
+        }));
+        await page.locator('#examSubmit').click();
+        await page.waitForFunction(() => window.__submitModalShown === true);
+        await page.locator('#examSubmitConfirm').click();
+        await page.waitForFunction(() => Boolean(window.__submitAlert));
+        assert.match(await page.evaluate(() => window.__submitAlert), /jawaban ditolak server/i);
+        assert.equal(finalizeRequests, 0, 'normal submit must not call FINALIZE while a rejection remains');
+
         await page.evaluate(async id => {
             await window.CbtExamDb.answer_store.put({
                 attempt_id: id, item_id: 7, client_revision: 2,
@@ -167,6 +208,23 @@ async function waitForState(page, predicate) {
         const finalDrain = await page.evaluate(() => window.CbtExamSync.drain(500, false));
         assert.equal(finalDrain, true, 'accepted re-answer must resolve prior rejection and permit normal drain');
 
+        await page.evaluate(() => { window.__submitAlert = ''; });
+        await page.locator('#examSubmit').click();
+        await page.waitForFunction(() => window.__submitModalShown === true);
+        await page.locator('#examSubmitConfirm').click();
+        await page.waitForURL('https://cbt-hero.test/finished', {timeout: 5000});
+        assert.equal(finalizeRequests, 1, 'FINALIZE must be called once after the rejected answer is accepted');
+        const cleanupState = await page.evaluate(async id => ({
+            queue: await window.CbtExamDb.sync_queue.where('attempt_id').equals(id).count(),
+            answers: await window.CbtExamDb.answer_store.where('attempt_id').equals(id).count(),
+            runtime: await window.CbtExamDb.runtime_state.get(id),
+            identity: localStorage.getItem('cbtHeroAttempt:' + id)
+        }), attemptId);
+        assert.equal(cleanupState.queue, 0);
+        assert.equal(cleanupState.answers, 0);
+        assert.equal(cleanupState.runtime, undefined);
+        assert.equal(cleanupState.identity, null);
+
         const tabOne = await context.newPage();
         const tabTwo = await context.newPage();
         await bootTab(tabOne, attemptId + 1);
@@ -179,7 +237,7 @@ async function waitForState(page, predicate) {
         await tabOne.close();
         await tabTwo.close();
 
-        process.stdout.write('PASS: Chromium IndexedDB offline recovery + real two-tab lock\\n');
+        process.stdout.write('PASS: Chromium offline recovery + submit guard + FINALIZE + two-tab lock\\n');
     } finally {
         await context.close();
         await browser.close();
