@@ -136,6 +136,18 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             ]);
             $revisionId = (int) $db->insertID();
 
+            $db->table('psych_item')->insert([
+                'psych_instrument_id' => $instrumentId, 'stable_key' => 'ci-text-' . bin2hex(random_bytes(5)),
+                'current_revision_no' => 1, 'status' => 'ACTIVE', 'sort_order' => 2,
+            ]);
+            $textItemId = (int) $db->insertID();
+            $db->table('psych_item_revision')->insert([
+                'psych_item_id' => $textItemId, 'revision_no' => 1, 'item_type' => 'TEXT',
+                'content_html' => '<p>Written response fixture</p>', 'reverse_scoring' => 0,
+                'metadata_json' => '{}', 'change_kind' => 'INITIAL',
+            ]);
+            $textRevisionId = (int) $db->insertID();
+
             $db->table('psych_option')->insertBatch([
                 ['psych_item_revision_id' => $revisionId, 'option_key' => 'A', 'content_html' => 'A', 'sort_order' => 1],
                 ['psych_item_revision_id' => $revisionId, 'option_key' => 'B', 'content_html' => 'B', 'sort_order' => 2],
@@ -153,10 +165,17 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ['psych_instrument_version_id' => $versionId, 'psych_dimension_id' => $dimensionOne, 'dimension_code_snapshot' => 'D1', 'dimension_name_snapshot' => 'Dimension One', 'sort_order' => 1],
                 ['psych_instrument_version_id' => $versionId, 'psych_dimension_id' => $dimensionTwo, 'dimension_code_snapshot' => 'D2', 'dimension_name_snapshot' => 'Dimension Two', 'sort_order' => 2],
             ]);
-            $db->table('psych_version_item')->insert([
-                'psych_instrument_version_id' => $versionId, 'psych_section_id' => $sectionId,
-                'psych_item_id' => $itemId, 'psych_item_revision_id' => $revisionId,
-                'sequence_no' => 1, 'max_point' => 1, 'metadata_json' => '{}',
+            $db->table('psych_version_item')->insertBatch([
+                [
+                    'psych_instrument_version_id' => $versionId, 'psych_section_id' => $sectionId,
+                    'psych_item_id' => $itemId, 'psych_item_revision_id' => $revisionId,
+                    'sequence_no' => 1, 'max_point' => 1, 'metadata_json' => '{}',
+                ],
+                [
+                    'psych_instrument_version_id' => $versionId, 'psych_section_id' => $sectionId,
+                    'psych_item_id' => $textItemId, 'psych_item_revision_id' => $textRevisionId,
+                    'sequence_no' => 2, 'max_point' => 2, 'metadata_json' => '{}',
+                ],
             ]);
 
             $db->table('jadwal')->insert([
@@ -182,6 +201,15 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ]),
             ]);
             $assignmentItemId = (int) $db->insertID();
+            $db->table('prepared_assignment_item')->insert([
+                'prepared_assignment_id' => $assignmentId, 'sequence_no' => 2,
+                'psych_item_id' => $textItemId, 'psych_item_revision_id' => $textRevisionId,
+                'metadata_json' => json_encode([
+                    'response_mode' => 'TEXT', 'max_point' => 2, 'section_type' => 'WRITTEN',
+                    'dimension_map' => [['psych_dimension_id' => $dimensionTwo, 'weight_percent' => 100]],
+                ]),
+            ]);
+            $textAssignmentItemId = (int) $db->insertID();
 
             $db->table('attempt')->insert([
                 'peserta_id' => $pesertaId, 'peserta_kegiatan_id' => $membershipId,
@@ -200,6 +228,11 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 'answer_payload' => json_encode(['selected' => ['A']]),
                 'client_revision' => 1, 'server_revision' => 1,
                 'effective_score' => 1, 'auto_score' => 1, 'scoring_state' => 'AUTO',
+            ]);
+            $db->table('attempt_response')->insert([
+                'attempt_id' => $attemptId, 'prepared_assignment_item_id' => $textAssignmentItemId,
+                'answer_payload' => json_encode(['text' => 'Jawaban tertulis fixture']),
+                'client_revision' => 1, 'server_revision' => 1, 'scoring_state' => 'PENDING',
             ]);
 
             $clientUuid = (string) $db->table('attempt')->select('client_uuid')
@@ -220,22 +253,40 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $attempt['psych_instrument_id'] = $instrumentId;
             $snapshot = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt, true);
 
+            $this->assertSame('IN_PROCESS', $snapshot['scoring_status']);
+            $this->assertNull($snapshot['final_score']);
+
+            $textResponse = $db->table('attempt_response')
+                ->where('attempt_id', $attemptId)
+                ->where('prepared_assignment_item_id', $textAssignmentItemId)
+                ->get()->getRowArray();
+            $manualCorrection = (new \App\Services\ManualOverrideService())->apply(
+                (int) $textResponse['id'],
+                1,
+                'CI fixture manual scoring',
+                'ci-manual-' . bin2hex(random_bytes(6)),
+                ['role' => 'ADMIN', 'user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit']
+            );
+            $this->assertTrue((bool) ($manualCorrection['ok'] ?? false),
+                'Manual scoring correction must complete: ' . json_encode($manualCorrection));
+
+            $snapshot = (new \\App\\Services\\PsychologyScoringService())->snapshot($db, $attempt, true);
             $this->assertSame('COMPLETE', $snapshot['scoring_status']);
-            $this->assertEquals(1.0, (float) $snapshot['final_score']);
-            $this->assertEquals(1.0, (float) $snapshot['payload']['total_raw_score']);
-            $this->assertEquals(1.0, (float) $snapshot['payload']['total_max_score']);
+            $this->assertEquals(2.0, (float) $snapshot['final_score']);
+            $this->assertEquals(2.0, (float) $snapshot['payload']['total_raw_score']);
+            $this->assertEquals(3.0, (float) $snapshot['payload']['total_max_score']);
             $this->assertSame('APPLIED', $snapshot['payload']['normalization_status']);
-            $this->assertEquals(100.0, (float) $snapshot['payload']['total_normalized_score']);
+            $this->assertEquals(66.6667, (float) $snapshot['payload']['total_normalized_score']);
             $this->assertCount(2, $snapshot['dimensions']);
             $this->assertEquals(1.0, (float) $snapshot['dimensions'][0]['raw_score']);
-            $this->assertEquals(0.0, (float) $snapshot['dimensions'][1]['raw_score']);
+            $this->assertEquals(1.0, (float) $snapshot['dimensions'][1]['raw_score']);
             $this->assertEquals(100.0, (float) $snapshot['dimensions'][0]['normalized_score']);
-            $this->assertEquals(0.0, (float) $snapshot['dimensions'][1]['normalized_score']);
+            $this->assertEquals(50.0, (float) $snapshot['dimensions'][1]['normalized_score']);
 
             $snapshotService = new \App\Services\ResultSnapshotService();
             $firstSnapshotId = $snapshotService->create($db, $attempt, $snapshot, false);
             $firstStored = $db->table('result_snapshot')->where('id', $firstSnapshotId)->get()->getRowArray();
-            $this->assertSame(2, (int) $firstStored['snapshot_version']);
+            $this->assertSame(3, (int) $firstStored['snapshot_version']);
             $this->assertSame('PSYCHOLOGY', $firstStored['result_type']);
             $this->assertSame(0, (int) $firstStored['is_final']);
 
@@ -255,7 +306,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
             $secondSnapshotId = $snapshotService->create($db, $attempt, $snapshot, false);
             $secondStored = $db->table('result_snapshot')->where('id', $secondSnapshotId)->get()->getRowArray();
-            $this->assertSame(3, (int) $secondStored['snapshot_version']);
+            $this->assertSame(4, (int) $secondStored['snapshot_version']);
             $latestPointer = $db->table('official_result_pointer')
                 ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
                 ->get()->getRowArray();
@@ -271,7 +322,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
             $afterRescore = $db->table('result_snapshot')->where('attempt_id', $attemptId)
                 ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
-            $this->assertSame(4, (int) $afterRescore['snapshot_version']);
+            $this->assertSame(5, (int) $afterRescore['snapshot_version']);
             $this->assertSame(0, (int) $afterRescore['is_final']);
 
             $finalized = (new \App\Services\ResultFinalizationService())->finalize(
@@ -284,7 +335,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
             $finalSnapshot = $db->table('result_snapshot')->where('attempt_id', $attemptId)
                 ->orderBy('snapshot_version', 'DESC')->get()->getRowArray();
-            $this->assertSame(5, (int) $finalSnapshot['snapshot_version']);
+            $this->assertSame(6, (int) $finalSnapshot['snapshot_version']);
             $this->assertSame(1, (int) $finalSnapshot['is_final']);
             $this->assertSame('COMPLETE', $finalSnapshot['scoring_status']);
 
