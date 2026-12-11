@@ -192,7 +192,7 @@ class PsychologyResultService
             $byDimension = [];
             foreach (array_chunk($completeSnapshotIds, 500) as $snapshotIdChunk) {
                 $dimensionRows = $db->table('psych_dimension_result AS dr')
-                    ->select('dr.result_snapshot_id, dr.psych_dimension_id, dr.dimension_code_snapshot AS code, '
+                    ->select('dr.result_snapshot_id, dr.psych_dimension_id, dr.dimension_code_snapshot, '
                         . 'dr.dimension_name_snapshot, dr.sort_order, dr.raw_score, dr.normalized_score, dr.category, dr.interpretation')
                     ->whereIn('dr.result_snapshot_id', $snapshotIdChunk)
                     ->orderBy('dr.sort_order', 'ASC')->get()->getResultArray();
@@ -246,6 +246,7 @@ class PsychologyResultService
                     unset($reportRow);
                 }
                 foreach ($dimensionRows as $dimensionRow) {
+                    if (isset($invalidSnapshotIds[(int) $dimensionRow['result_snapshot_id']])) continue;
                     $dimensionId = (int) $dimensionRow['psych_dimension_id'];
                     $byDimension[$dimensionId]['code'] = (string) $dimensionRow['dimension_code_snapshot'];
                     $byDimension[$dimensionId]['name'] = (string) $dimensionRow['dimension_name_snapshot'];
