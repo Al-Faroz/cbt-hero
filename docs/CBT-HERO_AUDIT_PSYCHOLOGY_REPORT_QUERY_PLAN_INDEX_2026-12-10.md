@@ -109,3 +109,22 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 - Batas: pagination masih LIMIT/OFFSET (maksimum 250 halaman), bukan keyset. Peak memory kini dibatasi oleh satu halaman peserta × jumlah dimensi ditambah metadata dimensi dan buffer driver DB; dimensi instrumen tetap harus dibatasi secara operasional.
 - Transaksi REPEATABLE READ tetap terbuka selama seluruh proses pembuatan file dan audit log. Ini menjaga konsistensi lintas halaman, tetapi dapat memperpanjang umur read view/undo history pada export besar.
 - Verifikasi CI, download end-to-end, concurrency berbasis MariaDB representatif, dan pengukuran peak memory masih menunggu. Konsistensi bergantung pada tabel sumber menggunakan InnoDB.
+
+
+## Audit batas memory export berdasarkan jumlah dimensi (11 Desember 2026)
+
+### Temuan
+- Batas halaman tetap 200 peserta belum mengendalikan jumlah baris skor dimensi yang dibaca ke PHP. Beban aktual sebanding dengan peserta per halaman × jumlah dimensi, sehingga instrumen berdimensi banyak dapat membuat map skor membesar walaupun batas peserta dipatuhi.
+- Query skor dimensi sebelumnya mengambil seluruh baris untuk snapshot pada halaman aktif, termasuk baris dimensi yang tidak termasuk versi instrumen yang sedang diekspor.
+- CSV memiliki 13 kolom tetap dan 4 kolom per dimensi. File yang melebihi 16.384 kolom tidak dapat dibuka sebagai satu worksheet Excel secara utuh.
+
+### Perbaikan source
+- Ukuran halaman CSV dan XLSX kini adaptif: maksimum 200 peserta dan target maksimum 10.000 pasangan peserta-dimensi per halaman; rumus `max(1, min(200, floor(10000 / jumlah_dimensi)))`.
+- Query `psych_dimension_result` dibatasi hanya pada ID dimensi yang tercatat pada versi instrumen aktif. Ini mencegah baris dimensi asing/korup memperbesar map skor export.
+- CSV ditolak dengan HTTP 413 jika jumlah kolom melebihi batas worksheet Excel 16.384 kolom. Batas ini sesuai struktur CSV: 13 kolom tetap + 4 kolom per dimensi.
+- Batas peserta 50.000, urutan kolom, urutan peserta, dan struktur output yang sudah ada tetap dipertahankan.
+
+### Pengujian dan batas verifikasi
+- Unit test mencakup ukuran halaman untuk 0, 50, 100, 10.000, dan 20.000 dimensi; serta batas lebar CSV pada 4.092 dan 4.093 dimensi.
+- Batas 10.000 adalah pengendali jumlah record skor dimensi yang dimuat per halaman, bukan jaminan angka peak memory absolut. Payload snapshot, metadata dimensi, buffer driver database, ukuran teks interpretasi, serta runtime PHP masih memengaruhi RAM.
+- Pengukuran peak memory, EXPLAIN aktual, dan export end-to-end pada MariaDB lokal representatif tetap belum dapat dinyatakan PASS tanpa data Attempt/Result yang memadai.
