@@ -281,47 +281,19 @@ class PsychologyInstrumentService
             unset($versionItem);
         }
         unset($section);
-        // Validate legacy/imported norm rows again before READY. Gaps are warnings,
-        // because a population norm may intentionally cover only a defined score band.
+        // Validate legacy/imported rows again before READY; gaps are warnings because
+        // a population norm may intentionally cover only a defined score band.
         $normRows = $db->table('psych_version_norm')
             ->where('psych_instrument_version_id', $versionId)
             ->get()->getResultArray();
-        $normGroups = [];
-        foreach ($normRows as $normRow) {
-            $scopeKey = (string) ($normRow['norm_group'] ?? '') . '|'
-                . (string) ((int) ($normRow['psych_dimension_id'] ?? 0));
-            $normMin = $normRow['min_score'] === null ? -INF : (float) $normRow['min_score'];
-            $normMax = $normRow['max_score'] === null ? INF : (float) $normRow['max_score'];
-            if (!is_finite($normMin) && $normRow['min_score'] !== null
-                || !is_finite($normMax) && $normRow['max_score'] !== null
-                || $normMin > $normMax) {
-                $errors[] = 'Rentang norma #' . (int) $normRow['id'] . ' memiliki batas angka tidak valid.';
-                continue;
-            }
-            if (trim((string) ($normRow['norm_group'] ?? '')) === '') {
-                $errors[] = 'Norma #' . (int) $normRow['id']
-                    . ' wajib memiliki kunci populasi eksplisit agar dapat dipakai oleh scoring.';
-            }
-            $normGroups[$scopeKey][] = [
-                'id' => (int) $normRow['id'], 'min' => $normMin, 'max' => $normMax,
-            ];
-        }
-        foreach ($normGroups as $scopeKey => $ranges) {
-            usort($ranges, static fn(array $left, array $right): int => $left['min'] <=> $right['min']);
-            $previous = null;
-            foreach ($ranges as $range) {
-                if ($previous !== null) {
-                    if ($range['min'] <= $previous['max']) {
-                        $errors[] = 'Rentang norma #' . $range['id'] . ' bertumpang tindih dengan norma #'
-                            . $previous['id'] . ' pada kelompok populasi/dimensi yang sama.';
-                    } elseif (is_finite($previous['max']) && is_finite($range['min'])) {
-                        $warnings[] = 'Ada celah rentang norma antara norma #' . $previous['id']
-                            . ' dan #' . $range['id'] . ' pada kelompok populasi/dimensi yang sama.';
-                    }
-                }
-                $previous = $range;
-            }
-        }
+        $versionDimensionIds = array_map('intval', array_column(
+            $db->table('psych_version_dimension')->select('psych_dimension_id')
+                ->where('psych_instrument_version_id', $versionId)->get()->getResultArray(),
+            'psych_dimension_id'
+        ));
+        $normValidation = $this->validateNormRangeRows($normRows, $versionDimensionIds);
+        array_push($errors, ...$normValidation['errors']);
+        array_push($warnings, ...$normValidation['warnings']);
 
         $versionConfig = json_decode((string) ($version['config_json'] ?? ''), true);
         $version['identity'] = is_array($versionConfig['identity'] ?? null) ? $versionConfig['identity'] : [];
@@ -1458,6 +1430,82 @@ class PsychologyInstrumentService
     private function scalar(mixed $value): string
     {
         return is_scalar($value) ? (string) $value : '';
+    }
+
+    /**
+     * Validate persisted norm ranges, including legacy rows bypassing saveNorm().
+     * Bounds are inclusive: touching endpoints overlap and are rejected.
+     *
+     * @return array{errors: array<int, string>, warnings: array<int, string>}
+     */
+    private function validateNormRangeRows(array $normRows, array $versionDimensionIds): array
+    {
+        $errors = [];
+        $warnings = [];
+        $allowedDimensions = array_fill_keys(array_map('intval', $versionDimensionIds), true);
+        $groups = [];
+
+        foreach ($normRows as $row) {
+            $id = (int) ($row['id'] ?? 0);
+            $group = trim((string) ($row['norm_group'] ?? ''));
+            $dimensionId = (int) ($row['psych_dimension_id'] ?? 0);
+            $minValue = $row['min_score'] ?? null;
+            $maxValue = $row['max_score'] ?? null;
+            $order = filter_var($row['sort_order'] ?? null, FILTER_VALIDATE_INT);
+            $category = trim((string) ($row['category'] ?? ''));
+            $interpretation = (string) ($row['interpretation'] ?? '');
+
+            if ($group === '' || strtoupper($group) !== $group || !$this->isValidNormGroup($group)) {
+                $errors[] = 'Norma #' . $id . ' wajib memiliki kunci populasi eksplisit dengan format baku.';
+            }
+            if ($dimensionId > 0 && !isset($allowedDimensions[$dimensionId])) {
+                $errors[] = 'Norma #' . $id . ' menunjuk dimensi yang tidak termasuk versi instrumen.';
+            }
+            if ($category === '' || mb_strlen($category) > 100 || mb_strlen($interpretation) > 2000) {
+                $errors[] = 'Norma #' . $id . ' memiliki kategori atau interpretasi tidak valid.';
+            }
+            if (!is_int($order) || $order < 0) {
+                $errors[] = 'Norma #' . $id . ' memiliki urutan tidak valid.';
+            }
+
+            $validMin = $minValue === null || (is_numeric($minValue) && is_finite((float) $minValue));
+            $validMax = $maxValue === null || (is_numeric($maxValue) && is_finite((float) $maxValue));
+            if (!$validMin || !$validMax) {
+                $errors[] = 'Rentang norma #' . $id . ' memiliki batas angka tidak valid.';
+                continue;
+            }
+
+            $min = $minValue === null ? -INF : (float) $minValue;
+            $max = $maxValue === null ? INF : (float) $maxValue;
+            if ($min > $max) {
+                $errors[] = 'Rentang norma #' . $id . ' memiliki batas minimum melebihi maksimum.';
+                continue;
+            }
+
+            $scope = $group . '|' . $dimensionId;
+            $groups[$scope][] = ['id' => $id, 'min' => $min, 'max' => $max];
+        }
+
+        foreach ($groups as $ranges) {
+            usort($ranges, static fn(array $left, array $right): int =>
+                ($left['min'] <=> $right['min']) ?: ($left['max'] <=> $right['max']) ?: ($left['id'] <=> $right['id'])
+            );
+            $previous = null;
+            foreach ($ranges as $range) {
+                if ($previous !== null) {
+                    if ($range['min'] <= $previous['max']) {
+                        $errors[] = 'Rentang norma #' . $range['id'] . ' bertumpang tindih dengan norma #'
+                            . $previous['id'] . ' pada kelompok populasi/dimensi yang sama.';
+                    } elseif (is_finite($previous['max']) && is_finite($range['min'])) {
+                        $warnings[] = 'Ada celah rentang norma antara norma #' . $previous['id']
+                            . ' dan #' . $range['id'] . ' pada kelompok populasi/dimensi yang sama.';
+                    }
+                }
+                if ($previous === null || $range['max'] > $previous['max']) $previous = $range;
+            }
+        }
+
+        return ['errors' => $errors, 'warnings' => $warnings];
     }
 
     private function isValidNormGroup(string $group): bool
