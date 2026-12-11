@@ -180,3 +180,20 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 ### Batas verifikasi
 - Pemeriksaan source memastikan pemetaan field dan aturan status konsisten, tetapi belum merupakan perbandingan byte-for-byte file CSV dan XLSX dari dataset database yang sama.
 - Belum ada fixture integrasi MariaDB berisi peserta lintas rombel, nomor peserta NULL/duplikat, dimensi lengkap/tidak lengkap, snapshot FINAL/provisional, dan hasil Susulan. Uji end-to-end dua format tetap perlu dilakukan pada DB lokal dengan data uji representatif.
+
+
+## Audit integritas cakupan skor dimensi export (11 Desember 2026)
+
+### Temuan
+- Export sebelumnya hanya mengambil baris `psych_dimension_result` yang cocok dengan daftar dimensi versi instrumen. Baris dimensi yang hilang dapat berubah menjadi sel kosong; baris asing di luar versi instrumen tidak terdeteksi.
+- Skema menetapkan pasangan `(result_snapshot_id, psych_dimension_id)` unik dan `raw_score` NOT NULL. `normalized_score`, kategori, dan interpretasi boleh NULL sesuai konfigurasi normalisasi/norma dan maksimum dimensi.
+
+### Perbaikan
+- CSV dan XLSX sekarang mengambil seluruh baris hasil dimensi untuk snapshot pada halaman aktif, lalu memvalidasi cakupan terhadap seluruh dimensi versi instrumen sebelum menulis output.
+- Export ditolak dengan HTTP 409 jika ada dimensi yang hilang, dimensi asing di luar versi, baris ganda, atau baris merujuk snapshot di luar batch.
+- Nilai normalisasi/kategori/interpretasi NULL tetap diizinkan; NULL tersebut tidak otomatis dianggap kerusakan karena dapat sah ketika normalisasi/norma tidak tersedia atau maksimum dimensi nol.
+- Validasi dilakukan per batch snapshot maksimal 500, tetap dalam transaksi REPEATABLE READ. Batas ukuran halaman berdasarkan jumlah dimensi tetap berlaku.
+
+### Pengujian
+- Unit test mencakup cakupan lengkap, dimensi hilang, dimensi asing, duplikasi, dan versi tanpa dimensi.
+- Integrasi database dengan baris yang sengaja dihapus/diubah belum dijalankan pada MariaDB lokal; CI menjalankan unit test dan lint.
