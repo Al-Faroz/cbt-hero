@@ -114,7 +114,11 @@ class AnswerSyncService
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('error', 'Answer Sync gagal: {message}', ['message' => $e->getMessage()]);
-            return $this->error(409, 'SYNC_FAILED', 'Jawaban belum dapat disinkronkan. Coba kembali.');
+            $dbError = $db->error();
+            $message = ENVIRONMENT === 'testing'
+                ? 'Answer Sync: ' . $e->getMessage() . '; DB: ' . (string) ($dbError['message'] ?? '')
+                : 'Jawaban belum dapat disinkronkan. Coba kembali.';
+            return $this->error(409, 'SYNC_FAILED', $message);
         }
     }
 
