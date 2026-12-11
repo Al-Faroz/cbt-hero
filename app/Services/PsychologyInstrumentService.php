@@ -741,7 +741,10 @@ class PsychologyInstrumentService
 
     public function saveNorm(int $versionId, array $payload): array
     {
-        $dimensionId = $this->positive($payload['dimension_id'] ?? null);
+        $dimensionRaw = $payload['dimension_id'] ?? null;
+        $dimensionId = $this->positive($dimensionRaw);
+        $dimensionIsValid = $dimensionRaw === null || $dimensionRaw === ''
+            || (filter_var($dimensionRaw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]) !== false);
         // norm_group is an explicit population key, not a free-form fallback label.
         $group = strtoupper(trim($this->scalar($payload['norm_group'] ?? '')));
         $category = trim($this->scalar($payload['category'] ?? ''));
@@ -749,7 +752,7 @@ class PsychologyInstrumentService
         $min = $payload['min_score'] ?? null;
         $max = $payload['max_score'] ?? null;
         $order = filter_var($payload['sort_order'] ?? 0, FILTER_VALIDATE_INT);
-        if (!$this->isValidNormGroup($group)
+        if (!$dimensionIsValid || !$this->isValidNormGroup($group)
             || $category === '' || mb_strlen($category) > 100 || mb_strlen($interpretation) > 2000
             || !is_int($order) || $order < 0
             || ($min !== null && (!is_numeric($min) || !is_finite((float) $min)))
@@ -1448,7 +1451,8 @@ class PsychologyInstrumentService
         foreach ($normRows as $row) {
             $id = (int) ($row['id'] ?? 0);
             $group = trim((string) ($row['norm_group'] ?? ''));
-            $dimensionId = (int) ($row['psych_dimension_id'] ?? 0);
+            $dimensionValue = $row['psych_dimension_id'] ?? null;
+            $dimensionId = $dimensionValue === null ? 0 : (int) $dimensionValue;
             $minValue = $row['min_score'] ?? null;
             $maxValue = $row['max_score'] ?? null;
             $order = filter_var($row['sort_order'] ?? null, FILTER_VALIDATE_INT);
@@ -1458,7 +1462,8 @@ class PsychologyInstrumentService
             if ($group === '' || strtoupper($group) !== $group || !$this->isValidNormGroup($group)) {
                 $errors[] = 'Norma #' . $id . ' wajib memiliki kunci populasi eksplisit dengan format baku.';
             }
-            if ($dimensionId > 0 && !isset($allowedDimensions[$dimensionId])) {
+            if (($dimensionValue !== null && (!is_numeric($dimensionValue) || $dimensionId < 1))
+                || ($dimensionId > 0 && !isset($allowedDimensions[$dimensionId]))) {
                 $errors[] = 'Norma #' . $id . ' menunjuk dimensi yang tidak termasuk versi instrumen.';
             }
             if ($category === '' || mb_strlen($category) > 100 || mb_strlen($interpretation) > 2000) {
