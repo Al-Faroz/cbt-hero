@@ -209,12 +209,20 @@ async function waitForState(page, predicate) {
         assert.equal(finalDrain, true, 'accepted re-answer must resolve prior rejection and permit normal drain');
 
         await page.evaluate(() => { window.__submitAlert = ''; });
+        const inspectPage = await context.newPage();
+        await inspectPage.route('https://cbt-hero.test/inspect', route => route.fulfill({
+            status: 200, contentType: 'text/html', body: html
+        }));
+        await inspectPage.goto('https://cbt-hero.test/inspect');
+        await inspectPage.addScriptTag({path: 'assets/vendor/dexie/dexie.min.js'});
+        await inspectPage.addScriptTag({path: 'assets/js/exam-db.js'});
+        await inspectPage.evaluate(() => window.CbtExamDb.open());
         await page.locator('#examSubmit').click();
         await page.waitForFunction(() => window.__submitModalShown === true);
         await page.locator('#examSubmitConfirm').click();
         await page.waitForURL('https://cbt-hero.test/finished', {timeout: 5000});
         assert.equal(finalizeRequests, 1, 'FINALIZE must be called once after the rejected answer is accepted');
-        const cleanupState = await page.evaluate(async id => ({
+        const cleanupState = await inspectPage.evaluate(async id => ({
             queue: await window.CbtExamDb.sync_queue.where('attempt_id').equals(id).count(),
             answers: await window.CbtExamDb.answer_store.where('attempt_id').equals(id).count(),
             runtime: await window.CbtExamDb.runtime_state.get(id),
@@ -224,6 +232,7 @@ async function waitForState(page, predicate) {
         assert.equal(cleanupState.answers, 0);
         assert.equal(cleanupState.runtime, undefined);
         assert.equal(cleanupState.identity, null);
+        await inspectPage.close();
 
         const tabOne = await context.newPage();
         const tabTwo = await context.newPage();
