@@ -405,3 +405,22 @@ Tidak ditemukan jalur snapshot dengan rumus berbeda. Perbedaan skor sementara da
 - **FIXED:** sumber dump terbaru berhasil ditemukan dan diperiksa; asumsi bahwa berkas tidak tersedia dikoreksi.
 - **BLOCKED:** fixture end-to-end empat jalur belum dapat dinyatakan selesai hanya dari dump ini. Seed harus membangun graph FK lengkap: instrumen/version READY, section, dimension, item/revision/option/matrix, Jadwal + membership + Prepared Assignment + Attempt + responses, lalu jalankan layanan aktual dan bandingkan snapshot/pointer.
 - Tidak ada klaim runtime PASS pada tahap ini.
+
+
+## Setup integrasi MariaDB 10.4 untuk fixture Psikologi (11 Desember 2026)
+
+### Perubahan
+- Konfigurasi koneksi PHPUnit kini mendukung opt-in `CBT_HERO_TEST_DB_*` untuk database pengujian khusus MariaDB/MySQLi. Default unit test tetap terisolasi seperti sebelumnya; koneksi aplikasi tidak diubah.
+- CI menambahkan job MariaDB 10.4 terpisah dengan database disposable `cbt_hero_psychology_test`.
+- Job mengimpor schema baseline lalu menerapkan rantai upgrade Psikologi berurutan Phase 5F → 5G → 5H → 5I dan upgrade idempotensi Phase 9.
+- Test memverifikasi driver benar-benar MySQLi, server MariaDB, keberadaan tabel instrumen/versioning/item/dimensi/norma/Attempt/snapshot/pointer, engine InnoDB, dan rollback transaksi.
+- Test MariaDB-only otomatis SKIP pada PHPUnit unit job biasa, sehingga tidak mengubah database default unit tests.
+
+### Verifikasi CI
+- Workflow run #446 (commit `039e3d1c4335f23224a1e49a095e43922a97d715`): job **MariaDB 10.4 — Psychology integration database PASS**, PHPUnit 2 tests / 27 assertions.
+- PHP lint dan PHPUnit unit suite: PHP 8.2 PASS, PHP 8.3 PASS; JavaScript syntax PASS.
+- Job MariaDB Phase 9 idempotency migration yang sudah ada tetap FAIL pada run ini dan belum diperbaiki dalam langkah setup ini; kegagalannya terpisah dari job integrasi Psikologi yang PASS.
+
+### Batas hasil
+- **FIXED / TESTED:** jalur koneksi MariaDB terisolasi, instalasi schema + upgrade Psikologi berurutan, pemeriksaan tabel InnoDB, dan rollback transaksi.
+- **BLOCKED / NOT YET TESTED:** fixture instrumen READY, graph Prepared Assignment/Attempt/response, lalu eksekusi layanan aktual untuk empat jalur peserta FINALIZE, koreksi manual, rescore, dan finalisasi manager. Belum ada klaim kesetaraan snapshot/scoring runtime.
