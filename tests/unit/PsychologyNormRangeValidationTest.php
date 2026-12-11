@@ -1,0 +1,118 @@
+<?php
+
+use App\Services\PsychologyInstrumentService;
+use CodeIgniter\Test\CIUnitTestCase;
+
+/**
+ * @internal
+ */
+final class PsychologyNormRangeValidationTest extends CIUnitTestCase
+{
+    private function validate(array $rows, array $dimensionIds = [11, 12]): array
+    {
+        $service = new PsychologyInstrumentService();
+        $method = new ReflectionMethod($service, 'validateNormRangeRows');
+        return $method->invoke($service, $rows, $dimensionIds);
+    }
+
+    private function row(int $id, ?float $min, ?float $max, string $group = 'GRADE_7', ?int $dimensionId = null): array
+    {
+        return [
+            'id' => $id, 'norm_group' => $group, 'psych_dimension_id' => $dimensionId,
+            'min_score' => $min, 'max_score' => $max,
+            'category' => 'SEDANG', 'interpretation' => 'Interpretasi norma',
+            'sort_order' => $id,
+        ];
+    }
+
+    public function testOpenEndedAndSeparatedRangesAreValid(): void
+    {
+        $result = $this->validate([
+            $this->row(1, null, 20),
+            $this->row(2, 21, 40),
+            $this->row(3, 41, null),
+        ]);
+
+        $this->assertSame([], $result['errors']);
+        $this->assertSame([], $result['warnings']);
+    }
+
+    public function testGapsAreWarningsRatherThanErrors(): void
+    {
+        $result = $this->validate([
+            $this->row(1, 0, 20),
+            $this->row(2, 25, 40),
+        ]);
+
+        $this->assertSame([], $result['errors']);
+        $this->assertCount(1, $result['warnings']);
+    }
+
+    public function testSharedInclusiveBoundaryIsAnOverlap(): void
+    {
+        $result = $this->validate([
+            $this->row(1, 0, 20),
+            $this->row(2, 20, 40),
+        ]);
+
+        $this->assertNotSame([], $result['errors']);
+    }
+
+    public function testNestedRangeDoesNotHideLaterOverlapWithOuterRange(): void
+    {
+        $result = $this->validate([
+            $this->row(1, 0, 100),
+            $this->row(2, 10, 20),
+            $this->row(3, 30, 40),
+        ]);
+
+        $this->assertCount(2, $result['errors']);
+        $this->assertStringContainsString('Norma #3', implode(' ', $result['errors']));
+    }
+
+    public function testDifferentPopulationOrDimensionScopesDoNotOverlap(): void
+    {
+        $result = $this->validate([
+            $this->row(1, 0, 100, 'GRADE_7', 11),
+            $this->row(2, 0, 100, 'GRADE_8', 11),
+            $this->row(3, 0, 100, 'GRADE_7', 12),
+            $this->row(4, 0, 100, 'GRADE_7', null),
+        ]);
+
+        $this->assertSame([], $result['errors']);
+    }
+
+    public function testInvalidBoundsAndForeignDimensionAreRejected(): void
+    {
+        $result = $this->validate([
+            $this->row(1, 30, 20),
+            $this->row(2, null, null),
+            array_replace($this->row(3, 0, 10), ['min_score' => 'not-a-number']),
+            array_replace($this->row(4, 0, 10, 'GRADE_7', 99), ['category' => '']),
+        ]);
+
+        $this->assertCount(4, $result['errors']);
+    }
+
+    public function testMissingOrNonCanonicalPopulationKeyIsRejected(): void
+    {
+        $result = $this->validate([
+            $this->row(1, 0, 10, ''),
+            $this->row(2, 11, 20, 'grade_7'),
+            $this->row(3, 21, 30, 'GRADE 7'),
+        ]);
+
+        $this->assertCount(3, $result['errors']);
+    }
+
+    public function testInvalidSortOrderAndCategoryMetadataAreRejected(): void
+    {
+        $result = $this->validate([
+            array_replace($this->row(1, 0, 10), ['sort_order' => -1]),
+            array_replace($this->row(2, 11, 20), ['category' => str_repeat('A', 101)]),
+            array_replace($this->row(3, 21, 30), ['interpretation' => str_repeat('A', 2001)]),
+        ]);
+
+        $this->assertCount(3, $result['errors']);
+    }
+}
