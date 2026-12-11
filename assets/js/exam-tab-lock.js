@@ -29,9 +29,20 @@
     write();
     let heartbeat = window.setInterval(write, 2000);
 
-    const channel = 'BroadcastChannel' in window
-        ? new BroadcastChannel('cbt-hero-attempt-' + runtime.attemptId)
-        : null;
+    let channel = null;
+    const openChannel = () => {
+        if (!('BroadcastChannel' in window) || channel) return;
+        channel = new BroadcastChannel('cbt-hero-attempt-' + runtime.attemptId);
+        channel.addEventListener('message', event => {
+            if (event.data?.tab_id === tabId) return;
+            if (event.data?.type === 'PROBE') {
+                channel?.postMessage({type: 'ALIVE', tab_id: tabId});
+            } else if (event.data?.type === 'ALIVE') {
+                blockDuplicateTab();
+            }
+        });
+        channel.postMessage({type: 'PROBE', tab_id: tabId});
+    };
     const blockDuplicateTab = () => {
         if (runtime.tabBlocked) return;
         runtime.tabBlocked = true;
@@ -47,15 +58,7 @@
         );
     };
 
-    channel?.addEventListener('message', event => {
-        if (event.data?.tab_id === tabId) return;
-        if (event.data?.type === 'PROBE') {
-            channel.postMessage({type: 'ALIVE', tab_id: tabId});
-        } else if (event.data?.type === 'ALIVE') {
-            blockDuplicateTab();
-        }
-    });
-    channel?.postMessage({type: 'PROBE', tab_id: tabId});
+    openChannel();
 
     // Storage events provide a cross-tab fallback when BroadcastChannel is unavailable.
     window.addEventListener('storage', event => {
@@ -79,7 +82,9 @@
         if (closeChannel) channel?.close();
     };
     window.addEventListener('beforeunload', () => release(true), {once: true});
-    window.addEventListener('pagehide', () => release(false));
+    // Close BroadcastChannel on pagehide so Chromium can place the page in BFCache.
+    // A persisted pageshow will recreate the channel only after lease validation.
+    window.addEventListener('pagehide', () => release(true));
     window.addEventListener('pageshow', event => {
         if (!event.persisted || runtime.tabBlocked) return;
         let latest = null;
@@ -90,6 +95,7 @@
             return;
         }
         write();
+        openChannel();
         if (!heartbeat) heartbeat = window.setInterval(write, 2000);
     });
 })();
