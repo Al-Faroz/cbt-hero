@@ -129,4 +129,54 @@ final class PsychologyAnswerMatrixGridTest extends CIUnitTestCase
         ]], [21]);
     }
 
+    private function validateSnapshotBounds(float $total, float $maximum, array $dimensions, array $dimensionMaxima): void
+    {
+        $service = new App\\Services\\PsychologyScoringService();
+        $method = new ReflectionMethod($service, 'assertSnapshotScoreBounds');
+        $method->invoke($service, $total, $maximum, $dimensions, $dimensionMaxima);
+    }
+
+    public function testSnapshotBoundsAcceptValidMatrixAndManualAggregates(): void
+    {
+        $this->validateSnapshotBounds(7.5, 10.0, [
+            21 => ['raw_score' => 3.0],
+            22 => ['raw_score' => 4.5],
+        ], [21 => 4.0, 22 => 6.0]);
+        $this->assertTrue(true);
+    }
+
+    public function testSnapshotBoundsRejectDimensionAboveTheoreticalMaximum(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->validateSnapshotBounds(8.0, 10.0, [
+            21 => ['raw_score' => 6.0],
+            22 => ['raw_score' => 2.0],
+        ], [21 => 5.0, 22 => 5.0]);
+    }
+
+    public function testSnapshotBoundsRejectTotalAboveTheoreticalMaximum(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->validateSnapshotBounds(10.5, 10.0, [
+            21 => ['raw_score' => 10.5],
+        ], [21 => 10.5]);
+    }
+
+    public function testSnapshotBoundsRejectDimensionTotalMismatch(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->validateSnapshotBounds(8.0, 10.0, [
+            21 => ['raw_score' => 3.0],
+            22 => ['raw_score' => 4.0],
+        ], [21 => 5.0, 22 => 5.0]);
+    }
+
+    public function testSnapshotBoundsRejectNonFiniteDimensionMaximum(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->validateSnapshotBounds(1.0, 10.0, [
+            21 => ['raw_score' => 1.0],
+        ], [21 => INF]);
+    }
+
 }
