@@ -357,6 +357,7 @@ class PsychologyResultService
                         . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.normalization_status\')) ELSE NULL END AS normalization_status, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.normalization_formula\')) ELSE NULL END AS normalization_formula, '
+                . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.norm_status\')) ELSE NULL END AS norm_status, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_raw_score\')) ELSE NULL END AS total_raw_score, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_max_score\')) ELSE NULL END AS total_max_score, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_normalized_score\')) ELSE NULL END AS total_normalized_score, '
@@ -572,6 +573,7 @@ class PsychologyResultService
                         . 'rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.normalization_status\')) ELSE NULL END AS normalization_status, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.normalization_formula\')) ELSE NULL END AS normalization_formula, '
+                . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.norm_status\')) ELSE NULL END AS norm_status, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_raw_score\')) ELSE NULL END AS total_raw_score, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_max_score\')) ELSE NULL END AS total_max_score, '
                         . 'CASE WHEN JSON_VALID(rs.payload_json) THEN JSON_UNQUOTE(JSON_EXTRACT(rs.payload_json, \'$.total_normalized_score\')) ELSE NULL END AS total_normalized_score, '
@@ -767,6 +769,52 @@ class PsychologyResultService
                 $dimensionTotal += $raw;
             }
             if (abs($dimensionTotal - $finalScore) > 0.0001) return false;
+
+            // Normalization metadata is an independent contract from norm-table
+            // matching. APPLIED must reconcile to the immutable total/max values.
+            $normalizationStatus = strtoupper(trim((string) ($snapshot['normalization_status'] ?? '')));
+            $normalizationFormula = strtoupper(trim((string) ($snapshot['normalization_formula'] ?? '')));
+            $totalNormalized = $this->finiteNumericValue($snapshot['total_normalized_score'] ?? null);
+            $dimensionRows = $rowsBySnapshot[(int) ($snapshot['result_snapshot_id'] ?? 0)] ?? [];
+            $hasDimensionNorm = false;
+            foreach ($dimensionRows as $dimensionRow) {
+                $dimensionNormalized = $dimensionRow['normalized_score'] ?? null;
+                if ($dimensionNormalized === null || $dimensionNormalized === '') continue;
+                $normalized = $this->finiteNumericValue($dimensionNormalized);
+                if ($normalized === null || $normalized < 0 || $normalized > 100) return false;
+                $hasDimensionNorm = true;
+            }
+
+            if ($normalizationStatus === 'APPLIED' && $normalizationFormula === 'PERCENT_OF_MAX') {
+                if ($maximum <= 0 || $totalNormalized === null || $totalNormalized < 0 || $totalNormalized > 100
+                    || abs($totalNormalized - round(($finalScore / $maximum) * 100, 4)) > 0.0001) return false;
+            } else {
+                if ($totalNormalized !== null || $hasDimensionNorm) return false;
+                if ($normalizationStatus === 'NOT_CONFIGURED' && $normalizationFormula !== '') return false;
+                if ($normalizationStatus === 'UNSUPPORTED_FORMULA'
+                    && ($normalizationFormula === '' || $normalizationFormula === 'PERCENT_OF_MAX')) return false;
+                if ($normalizationStatus === 'INVALID_MAXIMUM'
+                    && ($normalizationFormula !== 'PERCENT_OF_MAX' || $maximum > 0)) return false;
+                if ($normalizationStatus === 'PENDING_SCORING') return false;
+                if (!in_array($normalizationStatus, ['NOT_CONFIGURED', 'UNSUPPORTED_FORMULA', 'INVALID_MAXIMUM'], true)
+                    && !($normalizationStatus === 'APPLIED' && $normalizationFormula !== 'PERCENT_OF_MAX')) return false;
+            }
+
+            $normStatus = strtoupper(trim((string) ($snapshot['norm_status'] ?? '')));
+            $hasNormCategory = trim((string) ($snapshot['total_norm_category'] ?? '')) !== '';
+            foreach ($dimensionRows as $dimensionRow) {
+                if (trim((string) ($dimensionRow['category'] ?? '')) !== '') {
+                    $hasNormCategory = true;
+                    break;
+                }
+            }
+            if (in_array($normStatus, ['NO_MATCH', 'POPULATION_KEY_MISSING'], true) && $hasNormCategory) return false;
+            if (in_array($normStatus, ['APPLIED', 'PARTIAL'], true) && !$hasNormCategory) return false;
+            if (!in_array($normStatus, ['APPLIED', 'PARTIAL', 'NO_MATCH', 'POPULATION_KEY_MISSING'], true)) return false;
+            if ($normStatus === 'POPULATION_KEY_MISSING'
+                && trim((string) ($snapshot['population_key_snapshot'] ?? '')) !== '') return false;
+            if (in_array($normStatus, ['APPLIED', 'PARTIAL', 'NO_MATCH'], true)
+                && trim((string) ($snapshot['population_key_snapshot'] ?? '')) === '') return false;
         }
         return true;
     }
