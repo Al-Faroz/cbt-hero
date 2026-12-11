@@ -244,3 +244,23 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 - Export CSV/XLSX kini mengambil array dimensi payload untuk batch snapshot aktif dan membandingkan ID, kode/nama snapshot, urutan, raw score, normalized score, kategori, serta interpretasi terhadap baris tabel.
 - Mismatch, duplikasi, dimensi hilang/asing, atau JSON dimensi tidak valid membatalkan export (HTTP 409). Nilai NULL dibandingkan secara eksplisit; NULL tidak disamakan dengan nol atau string kosong.
 - Dampak performa: validasi membaca salinan array dimensi payload selain baris tabel. Ukuran halaman tetap adaptif pada target 10.000 pasangan peserta-dimensi; pengukuran peak memory pada data representatif masih diperlukan.
+
+
+## Konsistensi normalisasi pada detail, ringkasan, dan PDF (11 Desember 2026)
+
+### Temuan
+- Export CSV/XLSX sudah menolak ketidaksesuaian payload snapshot dengan `psych_dimension_result`, tetapi detail individual masih membaca kedua sumber secara terpisah tanpa rekonsiliasi.
+- Ringkasan jadwal menghitung statistik skor mentah/normalisasi langsung dari tabel dimensi dan payload total. Snapshot yang rusak dapat memengaruhi statistik meskipun export sudah menolaknya.
+- PDF individual mengikuti detail; PDF jadwal mengikuti ringkasan.
+
+### Perbaikan
+- Detail individual sekarang memvalidasi kelengkapan dimensi, total raw/max, formula normalisasi, status norma, serta salinan nilai dimensi payload terhadap tabel hasil sebelum mengembalikan data.
+- Ringkasan jadwal memvalidasi setiap snapshot COMPLETE per kelompok 500 ID. Snapshot yang tidak konsisten diberi status `SNAPSHOT_NORMALIZATION_MISMATCH`, skor tidak disajikan, dan dikeluarkan dari statistik agregat.
+- Validasi dilakukan per snapshot di dalam batch agar satu snapshot rusak tidak membuat peserta lain dalam batch ikut ditandai.
+- PDF individual otomatis mengikuti guard detail; PDF jadwal dibatalkan jika ditemukan mismatch snapshot.
+- Perhitungan statistik mentah dan normalisasi hanya memakai snapshot COMPLETE yang lolos validasi.
+
+### Batas
+- PDF jadwal saat ini tetap berupa ringkasan statistik dan daftar skor mentah, bukan laporan norma individual. Tidak ditambahkan interpretasi psikologis yang belum diminta atau tidak tersedia pada kontrak PDF.
+- Validasi formula normalisasi per dimensi tetap belum dapat dihitung ulang karena maksimum dimensi tidak disimpan sebagai data immutable.
+- Belum ada fixture database berisi snapshot nyata pada dump lokal untuk uji integrasi end-to-end.
