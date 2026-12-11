@@ -521,7 +521,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                     LOCK_EX
                 );
                 $this->assertNotFalse($written, 'Could not write the isolated browser fixture.');
-                $this->assertSame(0, $db->transStatus() ? 0 : 1, 'Fixture transaction must remain healthy.');
+                $this->assertTrue($db->transStatus(), 'Fixture transaction must remain healthy.');
                 $this->assertTrue($db->transCommit(), 'Could not commit the isolated browser fixture.');
                 $browserFixtureExported = true;
                 return;
