@@ -199,6 +199,22 @@ class Database extends Config
     {
         parent::__construct();
 
+        // Explicit opt-in for isolated real-web E2E runs. Production/local
+        // application settings remain unchanged unless this dedicated prefix
+        // is supplied by the test runner.
+        $webHost = getenv('CBT_HERO_WEB_DB_HOST');
+        if (is_string($webHost) && $webHost !== '') {
+            $this->default['DBDriver'] = getenv('CBT_HERO_WEB_DB_DRIVER') ?: 'MySQLi';
+            $this->default['hostname'] = $webHost;
+            $this->default['username'] = getenv('CBT_HERO_WEB_DB_USER') ?: '';
+            $this->default['password'] = getenv('CBT_HERO_WEB_DB_PASSWORD') ?: '';
+            $this->default['database'] = getenv('CBT_HERO_WEB_DB_NAME') ?: '';
+            $this->default['port'] = (int) (getenv('CBT_HERO_WEB_DB_PORT') ?: 3306);
+            $this->default['charset'] = 'utf8mb4';
+            $this->default['DBCollat'] = 'utf8mb4_unicode_ci';
+            $this->default['pConnect'] = false;
+        }
+
         // Keep automated tests isolated from the application database.
         if (ENVIRONMENT === 'testing') {
             $this->defaultGroup = 'tests';
