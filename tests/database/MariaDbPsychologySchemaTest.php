@@ -488,7 +488,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                     'client_elapsed_ms' => 12000,
                 ];
             }
-            $syncService = new \\App\\Services\\AnswerSyncService();
+            $syncService = new \App\Services\AnswerSyncService();
             $syncResult = $syncService->sync(
                 $pesertaId,
                 $firstChildAttemptId,
@@ -536,7 +536,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame($serverRevision, (int) $conflict['data']['server_sync_revision']);
 
             // Finalize through the participant service after all ACKs are durable.
-            $startedFinish = (new \\App\\Services\\AttemptFinalizeService())->finalize(
+            $startedFinish = (new \App\Services\AttemptFinalizeService())->finalize(
                 $pesertaId,
                 $firstChildAttemptId,
                 ['finish_reason' => 'SUBMIT', 'last_server_revision' => $serverRevision],
