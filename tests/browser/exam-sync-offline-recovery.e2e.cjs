@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const {chromium} = require('playwright');
+const http = require('node:http');
 
 const attemptId = 91001;
 const html = `<!doctype html><html><head><meta name="csrf-token" content="ci"></head><body>
@@ -82,6 +83,18 @@ async function bootTabPair(pageA, pageB, id) {
     await Promise.all([pageA.waitForTimeout(100), pageB.waitForTimeout(100)]);
 }
 
+async function bootTabOnServer(page, id, origin) {
+    await page.goto(origin + '/tab/' + id);
+    await page.evaluate(attemptId => {
+        window.CbtExamRuntime = {
+            attemptId,
+            tabBlocked: false,
+            hardLock() { this.tabBlocked = true; }
+        };
+    }, id);
+    await page.addScriptTag({path: 'assets/js/exam-tab-lock.js'});
+}
+
 async function waitForState(page, predicate) {
     await page.waitForFunction(async ({id, predicateName}) => {
         const state = await window.CbtExamDb.runtime_state.get(id);
@@ -99,6 +112,12 @@ async function waitForState(page, predicate) {
 }
 
 (async () => {
+    const server = http.createServer((request, response) => {
+        response.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+        response.end('<!doctype html><html><head><title>CBT-HERO BFCache</title></head><body>BFCache test</body></html>');
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const origin = 'http://127.0.0.1:' + server.address().port;
     const browser = await chromium.launch({headless: true});
     const context = await browser.newContext({offline: true});
     let page = await context.newPage();
@@ -383,18 +402,15 @@ async function waitForState(page, predicate) {
         const bfcacheAttemptId = attemptId + 200;
         const cachedTab = await context.newPage();
         const competingTab = await context.newPage();
-        await bootTab(cachedTab, bfcacheAttemptId);
+        await bootTabOnServer(cachedTab, bfcacheAttemptId, origin);
         await cachedTab.evaluate(() => {
             window.__pageshowPersisted = false;
             window.addEventListener('pageshow', event => {
                 window.__pageshowPersisted = event.persisted;
             });
         });
-        await cachedTab.route('https://cbt-hero.test/away', route => route.fulfill({
-            status: 200, contentType: 'text/html', body: '<!doctype html><title>Away</title>'
-        }));
-        await cachedTab.goto('https://cbt-hero.test/away');
-        await bootTab(competingTab, bfcacheAttemptId);
+        await cachedTab.goto(origin + '/away');
+        await bootTabOnServer(competingTab, bfcacheAttemptId, origin);
         await cachedTab.goBack({waitUntil: 'load'});
         const bfcacheState = await cachedTab.evaluate(() => ({
             persisted: window.__pageshowPersisted,
@@ -424,6 +440,7 @@ async function waitForState(page, predicate) {
     } finally {
         await context.close();
         await browser.close();
+        await new Promise(resolve => server.close(resolve));
     }
 })().catch(error => {
     process.stderr.write(String(error?.stack || error) + '\\n');
