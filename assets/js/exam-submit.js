@@ -57,7 +57,7 @@
         try {
             await window.CbtExamRenderer?.flushPending?.();
             runtime.lockInputs(reason === 'TIMEOUT' ? 'Waktu habis · menyimpan' : 'Menyelesaikan ujian...');
-            const drained = await window.CbtExamSync?.drain(timeoutMode ? 15000 : 12000);
+            const drained = await window.CbtExamSync?.drain(timeoutMode ? 15000 : 12000, timeoutMode);
             if (!drained) {
                 if (timeoutMode) {
                     const state = await runtimeState();
@@ -71,6 +71,15 @@
                     );
                     scheduleTimeoutRetry();
                     return false;
+                }
+                const state = await runtimeState();
+                const rejected = window.CbtExamSync?.unresolvedRejectedMutations?.(state)
+                    || (Array.isArray(state.rejected_mutations)
+                        ? state.rejected_mutations.filter(row => String(row.status || 'REJECTED') !== 'RESOLVED') : []);
+                if (rejected.length) {
+                    throw new Error(
+                        rejected.length + ' jawaban ditolak server. Periksa soal yang ditolak, perbaiki jawabannya, lalu sinkronkan kembali sebelum menyelesaikan ujian.'
+                    );
                 }
                 throw new Error('Masih ada jawaban yang belum diterima server. Tunggu koneksi stabil lalu coba Selesai lagi.');
             }
@@ -131,12 +140,20 @@
         const items = runtime.bootstrap?.package?.items || [];
         const answers = await db.answer_store.where('attempt_id').equals(runtime.attemptId).toArray();
         const byItem = new Map(answers.map(row => [Number(row.item_id), row]));
+        const state = await runtimeState();
+        const rejected = window.CbtExamSync?.unresolvedRejectedMutations?.(state)
+            || (Array.isArray(state.rejected_mutations)
+                ? state.rejected_mutations.filter(row => String(row.status || 'REJECTED') !== 'RESOLVED') : []);
+        const rejectedItemIds = new Set(rejected.map(row => Number(row.item_id || 0)));
 
         let answered = 0;
         let flagged = 0;
         for (const item of items) {
-            const row = byItem.get(Number(item.item_id));
-            if (window.CbtExamRenderer?.isAnswered(row?.answer_payload, item.question_type)) answered++;
+            const itemId = Number(item.item_id);
+            const row = byItem.get(itemId);
+            // Local answers rejected by the server are not counted as answered.
+            if (!rejectedItemIds.has(itemId)
+                && window.CbtExamRenderer?.isAnswered(row?.answer_payload, item.question_type)) answered++;
             if (row?.is_flagged) flagged++;
         }
         const total = items.length;
@@ -151,7 +168,12 @@
         set('examSubmitUnanswered', unanswered);
         set('examSubmitFlagged', flagged);
         const warning = document.getElementById('examSubmitWarning');
-        if (warning) warning.hidden = unanswered < 1;
+        if (warning) {
+            warning.textContent = rejected.length
+                ? rejected.length + ' jawaban ditolak server. Periksa dan jawab ulang soal terkait; jawaban yang ditolak tidak dihitung sebagai jawaban tersimpan.'
+                : 'Masih ada soal yang belum dijawab. Anda tetap dapat menyelesaikan ujian jika memang ingin mengakhiri pengerjaan.';
+            warning.hidden = unanswered < 1 && rejected.length < 1;
+        }
     };
 
     button?.addEventListener('click', async () => {
