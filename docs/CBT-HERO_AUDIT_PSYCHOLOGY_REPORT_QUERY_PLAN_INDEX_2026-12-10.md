@@ -264,3 +264,29 @@ Tahap 2 streaming XLSX end-to-end pada jalur file telah masuk source. Quality Ga
 - PDF jadwal saat ini tetap berupa ringkasan statistik dan daftar skor mentah, bukan laporan norma individual. Tidak ditambahkan interpretasi psikologis yang belum diminta atau tidak tersedia pada kontrak PDF.
 - Validasi formula normalisasi per dimensi tetap belum dapat dihitung ulang karena maksimum dimensi tidak disimpan sebagai data immutable.
 - Belum ada fixture database berisi snapshot nyata pada dump lokal untuk uji integrasi end-to-end.
+
+
+## Audit aturan rentang skor dan cakupan norma (11 Desember 2026)
+
+### Temuan
+- `saveNorm()` sudah memeriksa nilai numerik finite, minimum tidak melebihi maksimum, serta overlap inklusif terhadap semua baris pada scope yang sama.
+- Validasi READY sebelumnya mengurutkan rentang, tetapi selalu mengganti rentang pembanding dengan baris terakhir. Rentang luar yang memuat beberapa rentang dalam dapat menyebabkan overlap berikutnya terlewat. Contoh: [0,100], [10,20], [30,40] — overlap terakhir terhadap [0,100] tidak terdeteksi.
+- Pemeriksaan READY terhadap data legacy belum memastikan dimensi norma masih termasuk versi, format kunci populasi baku, kategori/interpretasi, atau sort_order.
+- ID dimensi negatif pada endpoint save dapat dipetakan ke 0 oleh helper positive(), lalu keliru diperlakukan sebagai norma total.
+
+### Perbaikan
+- Validasi rentang dipusatkan pada `validateNormRangeRows()` dan dipakai saat transisi versi ke READY.
+- Pemeriksaan mempertahankan maksimum rentang aktif (running maximum), sehingga nested ranges tidak dapat menyembunyikan overlap lanjutan.
+- Batas min/max nullable tetap berarti terbuka ke arah tak terbatas; nilai non-null wajib numerik dan finite; min harus <= max.
+- Batas bersifat inklusif. Rentang [0,20] dan [20,40] bertumpang tindih pada skor 20 dan ditolak.
+- Gap antarrentang tetap warning, bukan error, karena cakupan norma boleh sengaja parsial.
+- READY kini menolak dimensi asing/ID nol non-null, population key kosong atau tidak kanonik, kategori/interpretasi tidak valid, serta sort_order negatif/tidak valid.
+- Endpoint save menolak dimension_id negatif/tidak valid, tidak mengubahnya menjadi scope norma total.
+
+### Regression tests
+- Open-ended ranges, ranges berurutan, gaps, inclusive shared boundary, nested overlap, dan scope populasi/dimensi terpisah.
+- Min > max, non-numeric bound, invalid dimension ID, missing/noncanonical population key, category/interpretation length, serta invalid sort order.
+- `saveNorm()` negative dimension ID rejected before DB access.
+
+### Batas
+- Audit dan unit test memvalidasi aturan source. Dump lokal belum memiliki data norma instrumen representatif untuk membuktikan hasil transisi READY pada MariaDB.
