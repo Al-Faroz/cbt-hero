@@ -51,8 +51,11 @@ class AnalisisSoalService
             $builder->where('ris.question_type', $type);
         }
 
+        $revisionGroup = 's.id, s.stable_key, COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '
+            . "'$.scoring_revision_id'"
+            . "), ''), pai.soal_revision_id)";
         $items = $builder
-            ->groupBy("s.id, s.stable_key, COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_revision_id')), ''), pai.soal_revision_id)", false)
+            ->groupBy($revisionGroup, false)
             ->orderBy('s.id', 'ASC')
             ->get()->getResultArray();
 
