@@ -1687,7 +1687,7 @@ Terdapat 18 indeks non-FK pada dump yang belum ada di schema v1.0:
 - `psych_version_item_dimension`: `uq_psych_version_item_dimension`, `idx_psych_item_dimension`
 - `psych_version_norm`: `idx_psych_version_norm`
 
-**Koreksi hitung:** daftar di atas berisi 19 nama indeks bila seluruh nama dihitung satu per satu. Dibandingkan dengan schema v1.0, dump juga tidak memuat `idx_attempt_root_status_membership` yang sudah ada pada schema v1.0. Dengan demikian, ada 19 definisi indeks yang tidak sama: 19 indeks pada dump yang tidak ada pada schema v1.0, dan satu indeks Phase 5P pada schema v1.0 yang tidak ada pada dump. (Rincian per nama di atas menjadi daftar kerja untuk verifikasi DDL.)
+Jumlah yang benar pada daftar di atas adalah **18 indeks non-FK** yang ada pada dump tetapi tidak ada pada schema v1.0. Sebaliknya, schema v1.0 memiliki satu indeks Phase 5P (`idx_attempt_root_status_membership`) yang tidak terdapat pada dump. Jadi terdapat **19 perbedaan definisi secara dua arah** (18 dump-only dan 1 schema-only).
 
 Ditemukan 20 FK constraint pada dump yang tidak ada pada schema v1.0:
 - `attempt_answer_mutations`: FK ke `attempt` dan `prepared_assignment_item`;
