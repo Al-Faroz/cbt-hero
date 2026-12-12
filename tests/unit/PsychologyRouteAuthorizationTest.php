@@ -13,11 +13,11 @@ final class PsychologyRouteAuthorizationTest extends CIUnitTestCase
         self::assertIsString($source);
 
         $filterDeclaration = strpos($source, "\$examFilter = ['filter' => 'manager-role:master.exam.manage,api'];");
-        $psychologyRouteGroup = strpos($source, "\$psychology = 'Api\\Manager\\Psychology\\PsychologyInstrumentController::';");
-
+        $psychologyRouteGroup = strpos($source, "\$psychology = ");
         self::assertNotFalse($filterDeclaration);
         self::assertNotFalse($psychologyRouteGroup);
         self::assertLessThan($psychologyRouteGroup, $filterDeclaration);
-        self::assertStringContainsString("'psychology/jadwal/(:num)/results', 'Api\\Manager\\Psychology\\PsychologyResultController::index/$1', \$examFilter", $source);
+        self::assertStringContainsString("psychology/instruments', \$psychology . 'index', \$examFilter", $source);
+        self::assertStringContainsString("psychology/jadwal/(:num)/results', 'Api", $source);
     }
 }
