@@ -162,9 +162,10 @@
                                 <label class="cbt-form-label mt-2" for="psychItemContent">Konten Item (HTML)</label>
                                 <textarea class="form-control mb-2" id="psychItemContent" rows="3" required></textarea>
                                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                                    <input class="form-control form-control-sm" type="file" id="psychItemMedia" accept="image/jpeg,image/png,image/webp" style="max-width:320px">
+                                    <input class="form-control form-control-sm" type="file" id="psychItemMedia" accept="image/jpeg,image/png,image/webp" style="max-width:260px">
+                                    <input class="form-control form-control-sm" id="psychMediaOptionKey" placeholder="Kode opsi (kosong = konten item)" style="max-width:190px">
                                     <button class="btn btn-outline-secondary btn-sm" type="button" id="psychUploadMedia">Unggah & Sisipkan Gambar</button>
-                                    <span class="small text-secondary" id="psychMediaFeedback">JPG/PNG/WebP maks. 10 MB. Audio/Video gunakan URL Google Drive HTTPS.</span>
+                                    <span class="small text-secondary" id="psychMediaFeedback">Isi kode opsi sesuai option_key untuk menyisipkan gambar ke opsi. JPG/PNG/WebP maks. 10 MB.</span>
                                 </div>
                                 <div class="row g-2">
                                     <div class="col-lg-6">
