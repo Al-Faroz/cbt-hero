@@ -97,7 +97,7 @@ jobs:
           MYSQL_USER: root
           MYSQL_PASSWORD: cbt-hero-ci
           MYSQL_DATABASE: cbt_hero_batch5f_test
-        run: mysql --protocol=TCP --host="$MYSQL_HOST" --port="$MYSQL_PORT" --user="$MYSQL_USER" "$MYSQL_DATABASE" < docs/CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql
+        run: MYSQL_PWD="$MYSQL_PASSWORD" mysql --protocol=TCP --host="$MYSQL_HOST" --port="$MYSQL_PORT" --user="$MYSQL_USER" "$MYSQL_DATABASE" < docs/CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql
       - name: Setup PHP for Psychology runtime acceptance
         uses: shivammathur/setup-php@v2
         with:
