@@ -23,6 +23,7 @@
         if (payload == null) return false;
         if (['PG', 'PG_BERTINGKAT'].includes(type)) return Boolean(payload.selected);
         if (type === 'PG_KOMPLEKS') return Array.isArray(payload.selected) && payload.selected.length > 0;
+        if (type === 'MOST_LEAST') return Boolean(payload.most && payload.least && payload.most !== payload.least);
         if (type === 'MATCHING') return payload.pairs && Object.values(payload.pairs).some(value => value);
         if (type === 'ISIAN_SINGKAT') return String(payload.value ?? '').trim() !== '';
         if (type === 'URAIAN') return String(payload.text ?? '').trim() !== '';
@@ -128,6 +129,54 @@
             label.append(input, key, optionContent(option));
             wrap.append(label);
         }
+        return wrap;
+    };
+
+    const renderMostLeast = (item, answer) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'exam-most-least';
+        const hint = document.createElement('div');
+        hint.className = 'exam-question-hint';
+        hint.textContent = 'Pilih satu pernyataan yang paling Sesuai dan satu yang paling Tidak Sesuai. Pilihan harus berbeda.';
+        wrap.append(hint);
+
+        const makeSelect = (labelText, key) => {
+            const field = document.createElement('div');
+            field.className = 'mb-3';
+            const label = document.createElement('label');
+            label.className = 'form-label fw-semibold';
+            label.textContent = labelText;
+            const select = document.createElement('select');
+            select.className = 'form-select';
+            select.setAttribute('aria-label', labelText);
+            select.append(new Option('Pilih pernyataan', ''));
+            for (const option of item.options || []) {
+                const text = plainText(option.content_text || '');
+                select.append(new Option(option.option_key + (text ? ' — ' + text : ''), option.option_key));
+            }
+            select.value = String(answer?.[key] || '');
+            field.append(label, select);
+            return {field, select};
+        };
+
+        const most = makeSelect('Sesuai', 'most');
+        const least = makeSelect('Tidak Sesuai', 'least');
+        const sync = changed => {
+            if (most.select.value && most.select.value === least.select.value) {
+                if (changed === most.select) least.select.value = '';
+                else most.select.value = '';
+            }
+            for (const option of most.select.options) {
+                if (option.value) option.disabled = option.value === least.select.value && option.value !== most.select.value;
+            }
+            for (const option of least.select.options) {
+                if (option.value) option.disabled = option.value === most.select.value && option.value !== least.select.value;
+            }
+            scheduleSave({most: most.select.value || null, least: least.select.value || null});
+        };
+        most.select.addEventListener('change', () => sync(most.select));
+        least.select.addEventListener('change', () => sync(least.select));
+        wrap.append(most.field, least.field);
         return wrap;
     };
 
@@ -375,6 +424,8 @@
             card.append(renderChoice(currentItem, answer, false));
         } else if (currentItem.question_type === 'PG_KOMPLEKS') {
             card.append(renderChoice(currentItem, answer, true));
+        } else if (currentItem.question_type === 'MOST_LEAST') {
+            card.append(renderMostLeast(currentItem, answer));
         } else if (currentItem.question_type === 'MATCHING') {
             card.append(renderMatching(currentItem, answer));
         } else if (['ISIAN_SINGKAT', 'URAIAN'].includes(currentItem.question_type)) {
