@@ -217,17 +217,20 @@ const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
         }, {attemptId: fixture.attempt_id, mutation: raceMutation, revision: op01ServerRevision,
             clientId: fixture.client_uuid, generation: fixture.client_generation, key: finishKey});
         assert.ok([200, 409].includes(race.syncResult.status), 'OP-02 Sync must return HTTP 200 or controlled 409: ' + JSON.stringify(race.syncResult));
-        assert.equal(race.finalizeResult.status, 200, 'OP-02 FINALIZE must return a controlled HTTP response');
+        assert.ok([200, 409].includes(race.finalizeResult.status), 'OP-02 FINALIZE must return HTTP 200 or controlled 409: ' + JSON.stringify(race.finalizeResult));
         const raceSyncAccepted = race.syncResult.body?.ok === true
             && race.syncResult.body?.data?.acks?.some(ack => ack.accepted === true);
         let finalized = race.finalizeResult;
         let finalRevision = op01ServerRevision;
         if (race.finalizeResult.body?.ok === true) {
+            assert.equal(race.finalizeResult.status, 200);
             assert.equal(race.syncResult.status, 409,
                 'OP-02 if FINALIZE wins, the concurrent Sync must be rejected with HTTP 409');
             assert.equal(raceSyncAccepted, false,
                 'OP-02 if FINALIZE wins, the concurrent new mutation must be rejected');
         } else {
+            assert.equal(race.finalizeResult.status, 409,
+                'OP-02 if Sync wins, stale FINALIZE must be rejected with HTTP 409');
             assert.equal(raceSyncAccepted, true,
                 'OP-02 if Sync wins, its mutation must commit before FINALIZE retry');
             finalRevision = Number(race.syncResult.body.data.server_sync_revision);
