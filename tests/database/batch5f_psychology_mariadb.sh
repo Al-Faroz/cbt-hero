@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "\${MYSQL_HOST:=127.0.0.1}"
-: "\${MYSQL_PORT:=3306}"
-: "\${MYSQL_USER:=root}"
-: "\${MYSQL_PASSWORD:=cbt-hero-ci}"
-: "\${MYSQL_DATABASE:=cbt_hero_batch5f_test}"
+: "${MYSQL_HOST:=127.0.0.1}"
+: "${MYSQL_PORT:=3306}"
+: "${MYSQL_USER:=root}"
+: "${MYSQL_PASSWORD:=cbt-hero-ci}"
+: "${MYSQL_DATABASE:=cbt_hero_batch5f_test}"
 
 mysql_cmd=(mysql --protocol=TCP --host="$MYSQL_HOST" --port="$MYSQL_PORT" --user="$MYSQL_USER" "$MYSQL_DATABASE")
 export MYSQL_PWD="$MYSQL_PASSWORD"
 
-"\${mysql_cmd[@]}" < docs/CBT-HERO_SCHEMA_v1.0.sql
-"\${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_6D_ANSWER_SYNC_IDEMPOTENCY_UPGRADE.sql
-"\${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_5F_PSYCHOLOGY_VERSIONING_UPGRADE.sql
+"${mysql_cmd[@]}" < docs/CBT-HERO_SCHEMA_v1.0.sql
+"${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_6D_ANSWER_SYNC_IDEMPOTENCY_UPGRADE.sql
+"${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_5F_PSYCHOLOGY_VERSIONING_UPGRADE.sql
 
 query() {
-  "\${mysql_cmd[@]}" --batch --skip-column-names --execute="$1"
+  "${mysql_cmd[@]}" --batch --skip-column-names --execute="$1"
 }
 assert_equals() {
   local expected="$1" actual="$2" label="$3"
@@ -49,11 +49,11 @@ revision_id="$(query "INSERT INTO psych_item_revision (psych_item_id,revision_no
 version_id="$(query "INSERT INTO psych_instrument_version (psych_instrument_id,version_no,version_label,status,scoring_model,fingerprint) VALUES ($instrument_id,1,'v1','READY','MATRIX',REPEAT('a',64)); SELECT LAST_INSERT_ID()")"
 section_id="$(query "INSERT INTO psych_section (psych_instrument_version_id,section_key,name,section_type,response_mode) VALUES ($version_id,'OBJ','Objective','OBJECTIVE','SINGLE_CHOICE'); SELECT LAST_INSERT_ID()")"
 version_item_id="$(query "INSERT INTO psych_version_item (psych_instrument_version_id,psych_section_id,psych_item_id,psych_item_revision_id,sequence_no,max_point) VALUES ($version_id,$section_id,$item_id,$revision_id,1,1); SELECT LAST_INSERT_ID()")"
-"\${mysql_cmd[@]}" --execute="INSERT INTO psych_version_dimension (psych_instrument_version_id,psych_dimension_id) VALUES ($version_id,$dimension_id)"
-"\${mysql_cmd[@]}" --execute="INSERT INTO psych_version_item_dimension (psych_version_item_id,psych_dimension_id,weight_percent) VALUES ($version_item_id,$dimension_id,100)"
+"${mysql_cmd[@]}" --execute="INSERT INTO psych_version_dimension (psych_instrument_version_id,psych_dimension_id) VALUES ($version_id,$dimension_id)"
+"${mysql_cmd[@]}" --execute="INSERT INTO psych_version_item_dimension (psych_version_item_id,psych_dimension_id,weight_percent) VALUES ($version_item_id,$dimension_id,100)"
 assert_equals "1" "$(query "SELECT COUNT(*) FROM psych_version_item_dimension WHERE psych_version_item_id=$version_item_id AND psych_dimension_id=$dimension_id AND weight_percent=100")" "versioned item dimension allocation persists"
 
-if "\${mysql_cmd[@]}" --execute="INSERT INTO psych_version_item_dimension (psych_version_item_id,psych_dimension_id,weight_percent) VALUES ($version_item_id,$dimension_id,50)" >/dev/null 2>&1; then
+if "${mysql_cmd[@]}" --execute="INSERT INTO psych_version_item_dimension (psych_version_item_id,psych_dimension_id,weight_percent) VALUES ($version_item_id,$dimension_id,50)" >/dev/null 2>&1; then
   echo "FAIL: duplicate item-dimension allocation accepted" >&2
   exit 1
 fi
