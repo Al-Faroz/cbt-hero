@@ -272,3 +272,27 @@ Satu perubahan yang belum tercermin pada dump adalah `CBT-HERO_PHASE_9_MANUAL_SC
 Ini menjelaskan error pada pengujian candidate pertama: impor DDL berhasil, tetapi `ManualOverrideService` gagal pada jalur idempotensi koreksi nilai karena tiga kolom dan unique index Phase 9 belum dimasukkan ke candidate. Tidak ada bukti bahwa ini bug query baru; penyebab yang terlihat adalah schema candidate belum memasukkan satu upgrade yang dipakai source.
 
 Candidate diperbarui dengan perubahan Phase 9 yang sama persis dan nullable seperti file upgrade. Pengujian MariaDB candidate akan dijalankan ulang pada commit berikutnya.
+
+
+### Hasil validasi akhir schema candidate — GitHub Actions run 48943604899
+
+Commit yang divalidasi: `d4dcf5b731fd6eaa43fc94ea2ad815b645311e79`.
+
+Seluruh **6 job** pada run ini selesai dengan conclusion **success**:
+
+| Job | Hasil |
+|---|---|
+| JavaScript syntax and browser E2E | PASS |
+| PHP 8.2 — lint and PHPUnit | PASS |
+| MariaDB 10.4 — reconciled schema candidate | PASS |
+| PHP 8.3 — lint and PHPUnit | PASS |
+| MariaDB 10.4 — Phase 9 idempotency migration | PASS |
+| MariaDB 10.4 — Psychology integration database | PASS |
+
+Pada job schema candidate, langkah import DDL-only candidate berhasil dan pengujian `MariaDbPsychologySchemaTest` terhadap MariaDB 10.4 juga berhasil. Dengan demikian, koreksi candidate yang memasukkan tiga kolom dan unique index Phase 9 menutup kegagalan integrasi sebelumnya.
+
+**Keputusan validasi:** PASS untuk import schema candidate dan integrasi database yang dicakup test tersebut. Candidate sekarang terbukti kompatibel dengan jalur integration test Psychology yang dijalankan CI pada MariaDB 10.4. Hasil ini bukan benchmark beban, bukan bukti EXPLAIN dengan data produksi, dan bukan persetujuan otomatis untuk mengganti schema database lokal/production.
+
+Run: https://github.com/Al-Faroz/cbt-hero/actions/runs/48943604899
+
+Tidak ada DDL/DML yang dijalankan pada database lokal. PR #17 tetap Draft/open dan belum di-merge.
