@@ -35,25 +35,19 @@ done
 suffix="$(date +%s)-$RANDOM"
 query "INSERT INTO manager_users (username,nama,password_hash,role,status)
        VALUES ('ci-5c-$suffix','Batch 5C CI','not-a-login-secret','ADMIN','ACTIVE')"
-query "INSERT INTO rombel (tingkat,kode_rombel,display_name,status)
-       VALUES (7,'C5$suffix','Batch 5C CI','ACTIVE')"
-rombel_id="$(query "SELECT LAST_INSERT_ID()")"
-query "INSERT INTO peserta (nisn,nama,jenis_kelamin,rombel_id,status)
-       VALUES ('N5$suffix','Batch 5C Participant','L',$rombel_id,'ACTIVE')"
-peserta_id="$(query "SELECT LAST_INSERT_ID()")"
-query "INSERT INTO kegiatan (nama,jenis,tahun_pelajaran,semester,status)
-       VALUES ('Batch 5C CI','AKADEMIK','2026/2027','GANJIL','DRAFT')"
-kegiatan_id="$(query "SELECT LAST_INSERT_ID()")"
-query "INSERT INTO peserta_kegiatan
+rombel_id="$(query "INSERT INTO rombel (tingkat,kode_rombel,display_name,status)
+       VALUES (7,'C5$suffix','Batch 5C CI','ACTIVE'); SELECT LAST_INSERT_ID()")"
+peserta_id="$(query "INSERT INTO peserta (nisn,nama,jenis_kelamin,rombel_id,status)
+       VALUES ('N5$suffix','Batch 5C Participant','L',$rombel_id,'ACTIVE'); SELECT LAST_INSERT_ID()")"
+kegiatan_id="$(query "INSERT INTO kegiatan (nama,jenis,tahun_pelajaran,semester,status)
+       VALUES ('Batch 5C CI','AKADEMIK','2026/2027','GANJIL','DRAFT'); SELECT LAST_INSERT_ID()")"
+membership_id="$(query "INSERT INTO peserta_kegiatan
        (kegiatan_id,peserta_id,nisn_snapshot,nama_snapshot,jenis_kelamin_snapshot,rombel_snapshot,assignment_source)
-       VALUES ($kegiatan_id,$peserta_id,'N5$suffix','Batch 5C Participant','L','7-CI','UNKNOWN')"
-membership_id="$(query "SELECT LAST_INSERT_ID()")"
-query "INSERT INTO jadwal (kegiatan_id,jenis_jadwal,mulai_at,batas_mulai_at,durasi_seconds,access_state)
-       VALUES ($kegiatan_id,'MAIN',NOW(),DATE_ADD(NOW(), INTERVAL 1 HOUR),3600,'BUKA')"
-root_jadwal_id="$(query "SELECT LAST_INSERT_ID()")"
-query "INSERT INTO jadwal (kegiatan_id,parent_jadwal_id,jenis_jadwal,mulai_at,batas_mulai_at,durasi_seconds,access_state)
-       VALUES ($kegiatan_id,$root_jadwal_id,'SUSULAN',NOW(),DATE_ADD(NOW(), INTERVAL 1 HOUR),3600,'BUKA')"
-susulan_id="$(query "SELECT LAST_INSERT_ID()")"
+       VALUES ($kegiatan_id,$peserta_id,'N5$suffix','Batch 5C Participant','L','7-CI','UNKNOWN'); SELECT LAST_INSERT_ID()")"
+root_jadwal_id="$(query "INSERT INTO jadwal (kegiatan_id,jenis_jadwal,mulai_at,batas_mulai_at,durasi_seconds,access_state)
+       VALUES ($kegiatan_id,'MAIN',NOW(),DATE_ADD(NOW(), INTERVAL 1 HOUR),3600,'BUKA'); SELECT LAST_INSERT_ID()")"
+susulan_id="$(query "INSERT INTO jadwal (kegiatan_id,parent_jadwal_id,jenis_jadwal,mulai_at,batas_mulai_at,durasi_seconds,access_state)
+       VALUES ($kegiatan_id,$root_jadwal_id,'SUSULAN',NOW(),DATE_ADD(NOW(), INTERVAL 1 HOUR),3600,'BUKA'); SELECT LAST_INSERT_ID()")"
 
 query "INSERT INTO jadwal_peserta_target (jadwal_id,peserta_kegiatan_id,target_mode,status)
        VALUES ($susulan_id,$membership_id,'FIRST_ATTEMPT','TARGETED')"
