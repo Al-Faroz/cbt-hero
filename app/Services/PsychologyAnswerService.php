@@ -19,7 +19,7 @@ class PsychologyAnswerService
         }
         if (!is_array($payload)) return $this->error('Format respons Psikologi tidak valid.');
 
-        if ($mode === 'SINGLE_CHOICE') {
+        if (in_array($mode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
             if (array_diff(array_keys($payload), ['selected']) !== [])
                 return $this->error('Format pilihan tunggal tidak valid.');
             $selected = $payload['selected'] ?? null;
@@ -30,6 +30,25 @@ class PsychologyAnswerService
             return ['ok' => true, 'payload' => ['selected' => $selected],
                 'auto_score' => $scoringModel === 'MANUAL' ? null : $this->score($db, (int) $item['psych_item_revision_id'], [$selected]),
                 'scoring_state' => $scoringModel === 'MANUAL' ? 'PENDING_MANUAL' : 'AUTO'];
+        }
+
+        if ($mode === 'MOST_LEAST') {
+            if (array_diff(array_keys($payload), ['most', 'least']) !== [])
+                return $this->error('Format respons Sesuai/Tidak Sesuai tidak valid.');
+            $most = $payload['most'] ?? null;
+            $least = $payload['least'] ?? null;
+            foreach (['most' => $most, 'least' => $least] as $role => $key) {
+                if ($key !== null && $key !== '' && (!is_string($key)
+                    || !isset($this->options($db, (int) $item['psych_item_revision_id'])[$key]))) {
+                    return $this->error('Opsi respons ' . $role . ' tidak tersedia pada versi instrumen.');
+                }
+            }
+            if ($most !== null && $most !== '' && $least !== null && $least !== '' && $most === $least)
+                return $this->error('Pilihan Sesuai dan Tidak Sesuai harus berbeda.');
+            $complete = is_string($most) && $most !== '' && is_string($least) && $least !== '';
+            return ['ok' => true, 'payload' => ['most' => $most ?: null, 'least' => $least ?: null],
+                'auto_score' => $complete ? $this->scoreMostLeast($db, (int) $item['psych_item_revision_id'], $most, $least) : 0.0,
+                'scoring_state' => $complete ? 'AUTO' : 'AUTO_ZERO'];
         }
 
         if ($mode === 'MULTIPLE_CHOICE') {
@@ -90,6 +109,23 @@ class PsychologyAnswerService
         foreach ($this->matrixCache[$revisionId] as $row) {
             if (in_array((string) $row['option_key'], $selected, true)
                 && $row['response_role'] !== 'IGNORE') {
+                $score += (float) $row['points'];
+            }
+        }
+        return $score;
+    }
+
+    private function scoreMostLeast($db, int $revisionId, string $most, string $least): float
+    {
+        $rows = $db->table('psych_scoring_matrix AS sm')
+            ->select('o.option_key, sm.points, sm.response_role')
+            ->join('psych_option AS o', 'o.id = sm.psych_option_id')
+            ->where('sm.psych_item_revision_id', $revisionId)
+            ->whereIn('o.option_key', [$most, $least])->get()->getResultArray();
+        $score = 0.0;
+        foreach ($rows as $row) {
+            if (($row['response_role'] === 'MOST' && $row['option_key'] === $most)
+                || ($row['response_role'] === 'LEAST' && $row['option_key'] === $least)) {
                 $score += (float) $row['points'];
             }
         }
