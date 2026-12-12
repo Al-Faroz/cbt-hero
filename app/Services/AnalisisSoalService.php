@@ -25,6 +25,7 @@ class AnalisisSoalService
         $builder = $db->table('official_result_pointer AS orp')
             ->select(
                 's.id AS question_id, s.stable_key, '
+                . "COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_revision_id')), ''), pai.soal_revision_id) AS scoring_revision_id, "
                 . 'MAX(ris.question_type) AS question_type, '
                 . 'COUNT(DISTINCT orp.peserta_kegiatan_id) AS participant_count, '
                 . "SUM(CASE WHEN ris.voided = 0 AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_state')), '') NOT IN ('PENDING','PENDING_MANUAL','NEEDS_REVIEW') THEN 1 ELSE 0 END) AS scored_count, "
@@ -36,7 +37,7 @@ class AnalisisSoalService
                 . 'THEN (ris.raw_score / ris.max_point) * 100 ELSE NULL END) AS average_percent, '
                 . "SUM(CASE WHEN ris.voided = 0 AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_state')), '') NOT IN ('PENDING','PENDING_MANUAL','NEEDS_REVIEW') AND ris.max_point > 0 "
                 . 'AND ris.raw_score >= ris.max_point THEN 1 ELSE 0 END) AS full_score_count, '
-                . "SUM(CASE WHEN ris.voided = 0 AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_state')), '') NOT IN ('PENDING','PENDING_MANUAL','NEEDS_REVIEW') AND COALESCE(ris.raw_score, 0) = 0 THEN 1 ELSE 0 END) AS zero_score_count',
+                . "SUM(CASE WHEN ris.voided = 0 AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_state')), '') NOT IN ('PENDING','PENDING_MANUAL','NEEDS_REVIEW') AND COALESCE(ris.raw_score, 0) = 0 THEN 1 ELSE 0 END) AS zero_score_count",
                 false
             )
             ->join('result_item_snapshot AS ris', 'ris.result_snapshot_id = orp.result_snapshot_id')
@@ -50,12 +51,18 @@ class AnalisisSoalService
             $builder->where('ris.question_type', $type);
         }
 
+        $revisionGroup = "s.id, s.stable_key, COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, "
+            . "'" . '$.scoring_revision_id' . "'"
+            . "), ''), pai.soal_revision_id)";
         $items = $builder
-            ->groupBy('s.id, s.stable_key')
+            ->groupBy($revisionGroup, false)
             ->orderBy('s.id', 'ASC')
             ->get()->getResultArray();
 
-        $revisionMeta = $this->snapshotRevisionMeta($db, $jadwalId);
+        $revisionIds = array_values(array_unique(array_filter(array_map(
+            static fn(array $item): int => (int) ($item['scoring_revision_id'] ?? 0), $items
+        ))));
+        $revisions = $this->revisionsById($db, $revisionIds);
 
         foreach ($items as &$item) {
             $scored = (int) ($item['scored_count'] ?? 0);
@@ -65,9 +72,11 @@ class AnalisisSoalService
             $zero = (int) ($item['zero_score_count'] ?? 0);
 
             $item['question_id'] = (int) $item['question_id'];
-            $meta = $revisionMeta[$item['question_id']] ?? null;
-            $item['question_html'] = is_array($meta) ? (string) ($meta['question_html'] ?? '') : '';
-            $item['revision_count'] = is_array($meta) ? (int) ($meta['revision_count'] ?? 0) : 0;
+            $revisionId = (int) ($item['scoring_revision_id'] ?? 0);
+            $revision = $revisions[$revisionId] ?? null;
+            $item['scoring_revision_id'] = $revisionId > 0 ? $revisionId : null;
+            $item['question_html'] = is_array($revision) ? (string) ($revision['question_html'] ?? '') : '';
+            $item['revision_count'] = 1;
             $item['participant_count'] = (int) $item['participant_count'];
             $item['scored_count'] = $scored;
             $item['pending_count'] = (int) ($item['pending_count'] ?? 0);
@@ -151,7 +160,15 @@ class AnalisisSoalService
 
         $revisions = $this->revisionsById($db, array_keys($revisionIds));
         if ($revisionIds) {
-            $selectedRevisionId = max(array_keys($revisionIds));
+            $requestedRevisionId = $this->positive($query['revision_id'] ?? null);
+            $selectedRevisionId = isset($revisionIds[$requestedRevisionId])
+                ? $requestedRevisionId : max(array_keys($revisionIds));
+            $rows = array_values(array_filter($rows, function (array $row) use ($selectedRevisionId): bool {
+                $payload = $this->snapshotItemPayload($row['result_payload_json'] ?? null);
+                $revisionId = (int) ($payload['scoring_revision_id'] ?? 0);
+                if ($revisionId < 1) $revisionId = (int) ($row['baseline_revision_id'] ?? 0);
+                return $revisionId === $selectedRevisionId;
+            }));
             $selectedRevision = $revisions[$selectedRevisionId] ?? null;
             if (is_array($selectedRevision)) {
                 $question = [
@@ -161,7 +178,7 @@ class AnalisisSoalService
                     'question_html' => (string) $selectedRevision['question_html'],
                     'max_point' => (float) $selectedRevision['max_point'],
                     'scoring_revision_id' => $selectedRevisionId,
-                    'revision_count' => count($revisionIds),
+                    'revision_count' => 1,
                 ];
             }
         }

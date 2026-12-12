@@ -35,6 +35,40 @@ class AttemptResumeService
         $db = Database::connect(); $db->transBegin();
         try {
             $db->query('SELECT id FROM peserta WHERE id = ? FOR UPDATE', [$participantId])->getRowArray();
+
+            // Match START/finalization lock order: participant -> root -> child -> Attempt.
+            // This also closes legacy/inconsistent states where an ACTIVE Susulan
+            // Attempt exists even though its root schedule has already been finalized.
+            $attemptLink = $db->table('attempt')
+                ->select('root_jadwal_id, jadwal_id')
+                ->where('id', $attemptId)
+                ->where('peserta_id', $participantId)
+                ->get()->getRowArray();
+            if ($attemptLink === null) {
+                $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Attempt tidak ditemukan.');
+            }
+
+            $rootScheduleId = (int) $attemptLink['root_jadwal_id'];
+            $rootSchedule = $db->query(
+                'SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE',
+                [$rootScheduleId]
+            )->getRowArray();
+            if ($rootSchedule === null || $rootSchedule['results_finalized_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'RESULT_ALREADY_FINAL', 'Hasil Jadwal utama sudah FINAL; Attempt tidak dapat dilanjutkan.');
+            }
+
+            if ((int) $attemptLink['jadwal_id'] !== $rootScheduleId) {
+                $childSchedule = $db->query(
+                    'SELECT id, results_finalized_at FROM jadwal WHERE id = ? FOR UPDATE',
+                    [(int) $attemptLink['jadwal_id']]
+                )->getRowArray();
+                if ($childSchedule === null || $childSchedule['results_finalized_at'] !== null) {
+                    $db->transRollback();
+                    return $this->error(423, 'RESULT_ALREADY_FINAL', 'Jadwal Susulan sudah FINAL; Attempt tidak dapat dilanjutkan.');
+                }
+            }
+
             $attempt = $ownership->owned($db, $participantId, $attemptId, true);
             if ($attempt === null) {
                 $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Attempt tidak ditemukan.');
@@ -51,8 +85,15 @@ class AttemptResumeService
                 $db->transRollback(); return $this->error(423, 'SCHEDULE_HELD', 'Akses ujian sedang ditahan.');
             }
 
-            if ((int) $attempt['exam_browser_required'] === 1 && $examProof === '') {
-                $db->transRollback(); return $this->error(403, 'EXAM_BROWSER_REQUIRED', 'Ujian ini wajib dibuka melalui Exam Browser.');
+            if ((int) $attempt['exam_browser_required'] === 1) {
+                $db->transRollback();
+                if ($examProof === '') {
+                    return $this->error(403, 'EXAM_BROWSER_REQUIRED', 'Ujian ini wajib dibuka melalui Exam Browser.');
+                }
+                // Presence-only checks are spoofable. Do not resume until the
+                // signed APK proof verifier is available on the server.
+                return $this->error(503, 'EXAM_BROWSER_VERIFIER_UNAVAILABLE',
+                    'Verifikasi Exam Browser belum tersedia. Attempt ini belum dapat dilanjutkan melalui mode wajib Exambro.');
             }
 
             if ($generation !== (int) $attempt['client_generation']) {

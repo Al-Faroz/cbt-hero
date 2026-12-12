@@ -54,12 +54,12 @@
             els.title.textContent=[context.kegiatan_nama,context.nama_mapel||context.nama_bank].filter(Boolean).join(' · ');
             els.summary.textContent=(data.summary?.question_count||0)+' soal · '+(data.summary?.participant_count||0)+' peserta';
             els.rows.innerHTML=items.length?items.map(item=>'<tr>'
-                +'<td>'+esc(item.stable_key||('#'+item.question_id))+'</td><td>'+esc(item.question_type)+'</td>'
+                +'<td>'+esc(item.stable_key||('#'+item.question_id))+' <span class="text-secondary small">R'+esc(item.scoring_revision_id||'—')+'</span></td><td>'+esc(item.question_type)+'</td>'
                 +'<td class="text-end">'+esc(item.participant_count)+'</td><td class="text-end">'+esc(item.pending_count||0)+'</td>'
                 +'<td class="text-end">'+pct(item.average_percent)+'</td>'
                 +'<td class="text-end">'+pct(item.difficulty_index)+'</td><td class="text-end">'+pct(item.full_score_rate)+'</td>'
                 +'<td class="text-end">'+pct(item.zero_score_rate)+'</td><td class="text-end">'+esc(item.voided_count)+'</td>'
-                +'<td><button class="btn btn-outline-primary btn-sm" data-analysis-detail="'+esc(item.question_id)+'">Detail</button></td></tr>').join('')
+                +'<td><button class="btn btn-outline-primary btn-sm" data-analysis-detail="'+esc(item.question_id)+'" data-analysis-revision="'+esc(item.scoring_revision_id||'')+'">Detail</button></td></tr>').join('')
                 :'<tr><td colspan="10" class="text-center text-secondary py-4">Belum ada item hasil resmi.</td></tr>';
             els.excel.disabled=false; els.pdf.disabled=false;
         }catch(error){
@@ -67,11 +67,11 @@
             els.rows.innerHTML='<tr><td colspan="10" class="text-center text-danger py-4">Analisis belum dapat dimuat.</td></tr>';
         }
     }
-    async function detail(id){
+    async function detail(id, revisionId){
         els.detailTitle.textContent='Analisis Soal';
         els.detailBody.innerHTML='<div class="text-center text-secondary py-4">Memuat detail...</div>'; modal.show();
         try{
-            const data=await getJson(app.dataset.api+'/'+encodeURIComponent(id)+'?jadwal_id='+encodeURIComponent(els.jadwal.value));
+            const data=await getJson(app.dataset.api+'/'+encodeURIComponent(id)+'?jadwal_id='+encodeURIComponent(els.jadwal.value)+'&revision_id='+encodeURIComponent(revisionId||''));
             const q=data.question||{}, rows=data.responses||[];
             els.detailTitle.textContent=(q.stable_key||'Soal')+' · '+(q.question_type||'');
             els.detailBody.innerHTML='<div class="border rounded-3 p-3 mb-3 text-break">'+esc(plain(q.question_html||''))+'</div>'
@@ -91,6 +91,6 @@
     els.load.addEventListener('click',load);
     els.excel.addEventListener('click',()=>window.location.assign(app.dataset.exportXlsx+'?'+params()));
     els.pdf.addEventListener('click',()=>window.open(app.dataset.exportPdf+'?'+params(),'_blank','noopener'));
-    els.rows.addEventListener('click',e=>{const b=e.target.closest('[data-analysis-detail]');if(b)detail(b.dataset.analysisDetail);});
+    els.rows.addEventListener('click',e=>{const b=e.target.closest('[data-analysis-detail]');if(b)detail(b.dataset.analysisDetail,b.dataset.analysisRevision);});
     options().catch(error=>{els.feedback.textContent=error.message;els.feedback.className='cbt-inline-feedback mt-2 text-danger';});
 })();

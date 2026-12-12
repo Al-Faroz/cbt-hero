@@ -222,7 +222,7 @@ class LiveScoringService
         $aggregates = $db->table('attempt AS a')
             ->select(
                 'a.id AS attempt_id, sr.question_type, '
-                . 'MAX(COALESCE(btc.weight_percent, 0)) AS type_weight, '
+                . "MAX(CAST(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(pai.metadata_json, '$.weight_percent')), '0') AS DECIMAL(9,3))) AS type_weight, "
                 . "SUM(CASE WHEN s.status = 'VOID' OR sr.change_kind = 'VOID' THEN 0 ELSE sr.max_point END) AS max_points, "
                 . "SUM(CASE WHEN s.status = 'VOID' OR sr.change_kind = 'VOID' THEN 0 ELSE COALESCE(ar.effective_score, 0) END) AS raw_points",
                 false
@@ -231,13 +231,7 @@ class LiveScoringService
             ->join('soal AS s', 's.id = pai.soal_id')
             ->join(
                 'soal_revision AS sr',
-                'sr.soal_id = s.id AND sr.revision_no = s.current_revision_no',
-                'left',
-                false
-            )
-            ->join(
-                'bank_type_config AS btc',
-                'btc.bank_soal_id = s.bank_soal_id AND btc.question_type = sr.question_type',
+                'sr.id = pai.soal_revision_id',
                 'left',
                 false
             )

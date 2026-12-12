@@ -25,11 +25,17 @@ class ResultFinalizationService
                 $db->transRollback();
                 return $this->error(404, 'NOT_FOUND', 'Jadwal tidak ditemukan.');
             }
-            if ($jadwal['results_finalized_at'] !== null) {
-                $db->transCommit();
-                return ['ok' => true, 'status' => 200, 'data' => $this->state($jadwal, true)];
+            if ($jadwal['jenis_jadwal'] !== 'MAIN' || $jadwal['parent_jadwal_id'] !== null) {
+                $db->transRollback();
+                return $this->error(422, 'ROOT_SCHEDULE_REQUIRED', 'Finalisasi dilakukan dari Jadwal utama, bukan Jadwal Susulan.');
             }
-
+            // Lock all current susulan schedules so no new Attempt can start while root results are finalized.
+            $childSchedules = $db->query(
+                'SELECT id FROM jadwal WHERE parent_jadwal_id = ? FOR UPDATE',
+                [$jadwalId]
+            )->getResultArray();
+            // Validate the operation key before the already-final short circuit.
+            // This preserves key/action conflict detection on retries after FINAL.
             $operation = $ops->begin(
                 $db,
                 $idempotencyKey,
@@ -43,8 +49,25 @@ class ResultFinalizationService
                 return $this->error(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key sudah dipakai untuk request berbeda.');
             }
 
+            if ($jadwal['results_finalized_at'] !== null) {
+                if ($childSchedules) {
+                    $childIds = array_map(static fn(array $row): int => (int) $row['id'], $childSchedules);
+                    $db->table('jadwal')->whereIn('id', $childIds)->where('results_finalized_at', null)->update([
+                        'results_finalized_at' => $jadwal['results_finalized_at'],
+                        'results_finalized_by' => $jadwal['results_finalized_by'],
+                    ]);
+                }
+                if (($operation['existing']['status'] ?? null) !== 'COMPLETED') {
+                    $ops->complete($db, $idempotencyKey, $jadwalId);
+                }
+                if ($db->transCommit() === false) {
+                    throw new RuntimeException('Commit replay finalisasi gagal.');
+                }
+                return ['ok' => true, 'status' => 200, 'data' => $this->state($jadwal, true)];
+            }
+
             $active = (int) $db->table('attempt')
-                ->where('jadwal_id', $jadwalId)
+                ->where('root_jadwal_id', $jadwalId)
                 ->where('status', 'ACTIVE')
                 ->countAllResults();
             if ($active > 0) {
@@ -52,10 +75,12 @@ class ResultFinalizationService
                 return $this->error(409, 'STATE_CONFLICT', 'Masih ada Attempt aktif. Selesaikan pelaksanaan sebelum finalisasi hasil.');
             }
 
-            $attempts = $db->table('attempt')
-                ->where('jadwal_id', $jadwalId)
-                ->where('status', 'FINISHED')
-                ->orderBy('id', 'ASC')
+            $attempts = $db->table('attempt AS a')
+                ->select('a.*, j.psych_instrument_id AS attempt_psych_instrument_id, j.psych_instrument_version_id AS attempt_psych_instrument_version_id')
+                ->join('jadwal AS j', 'j.id = a.jadwal_id')
+                ->where('a.root_jadwal_id', $jadwalId)
+                ->where('a.status', 'FINISHED')
+                ->orderBy('a.id', 'ASC')
                 ->get()
                 ->getResultArray();
             if (!$attempts) {
@@ -63,12 +88,26 @@ class ResultFinalizationService
                 return $this->error(409, 'STATE_CONFLICT', 'Belum ada hasil Attempt yang dapat difinalkan.');
             }
 
+            $rootIsPsychology = $jadwal['psych_instrument_id'] !== null;
+            foreach ($attempts as $attempt) {
+                $attemptIsPsychology = $attempt['attempt_psych_instrument_id'] !== null;
+                $samePsychologyVersion = !$rootIsPsychology
+                    || (int) ($attempt['attempt_psych_instrument_version_id'] ?? 0)
+                        === (int) ($jadwal['psych_instrument_version_id'] ?? 0);
+                if ($rootIsPsychology !== $attemptIsPsychology || !$samePsychologyVersion) {
+                    $db->transRollback();
+                    return $this->error(409, 'PSYCHOLOGY_VERSION_MISMATCH',
+                        'Operasi dibatalkan: Attempt dalam grup Jadwal tidak menggunakan domain dan versi instrumen yang sama dengan Jadwal utama.');
+                }
+            }
+
             $academicScoring = new AcademicScoringService();
             $psychologyScoring = new PsychologyScoringService();
             $prepared = [];
             foreach ($attempts as $attempt) {
-                $attempt['psych_instrument_id'] = $jadwal['psych_instrument_id'];
-                $snapshot = $jadwal['psych_instrument_id'] !== null
+                $attempt['psych_instrument_id'] = $attempt['attempt_psych_instrument_id'] ?? $jadwal['psych_instrument_id'];
+                unset($attempt['attempt_psych_instrument_id']);
+                $snapshot = $attempt['psych_instrument_id'] !== null
                     ? $psychologyScoring->snapshot($db, $attempt, true)
                     : $academicScoring->snapshot($db, $attempt, true);
                 if ((string) $snapshot['scoring_status'] !== 'COMPLETE') {
@@ -89,10 +128,18 @@ class ResultFinalizationService
             }
 
             $actorId = (int) ($actor['user_id'] ?? 0);
+            $finalizedBy = $actorId > 0 ? $actorId : null;
             $db->table('jadwal')->where('id', $jadwalId)->update([
                 'results_finalized_at' => $now,
-                'results_finalized_by' => $actorId > 0 ? $actorId : null,
+                'results_finalized_by' => $finalizedBy,
             ]);
+            if ($childSchedules) {
+                $childIds = array_map(static fn(array $row): int => (int) $row['id'], $childSchedules);
+                $db->table('jadwal')->whereIn('id', $childIds)->where('results_finalized_at', null)->update([
+                    'results_finalized_at' => $now,
+                    'results_finalized_by' => $finalizedBy,
+                ]);
+            }
             $ops->complete($db, $idempotencyKey, $jadwalId);
 
             (new AuditService())->log(

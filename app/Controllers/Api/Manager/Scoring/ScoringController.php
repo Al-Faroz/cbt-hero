@@ -28,6 +28,11 @@ class ScoringController extends BaseController
         ));
     }
 
+    public function adjustmentHistory(string $responseId)
+    {
+        return $this->respond((new ScoringQueryService())->adjustmentHistory((int) $responseId));
+    }
+
     private function respond(array $result)
     {
         $this->response->setHeader('Cache-Control', 'no-store, private');
