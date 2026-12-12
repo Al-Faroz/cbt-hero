@@ -194,11 +194,26 @@ class Database extends Config
     {
         parent::__construct();
 
-        // Ensure that we always set the database group to 'tests' if
-        // we are currently running an automated test suite, so that
-        // we don't overwrite live data on accident.
+        // Keep automated tests isolated from the application database.
         if (ENVIRONMENT === 'testing') {
             $this->defaultGroup = 'tests';
+        }
+
+        // Explicit opt-in for a disposable MariaDB integration database.
+        // No local/production connection is changed unless CI supplies this prefix.
+        $driver = getenv('CBT_HERO_TEST_DB_DRIVER');
+        if (is_string($driver) && $driver !== '') {
+            $this->tests['DBDriver'] = $driver;
+            $this->tests['hostname'] = getenv('CBT_HERO_TEST_DB_HOST') ?: '127.0.0.1';
+            $this->tests['username'] = getenv('CBT_HERO_TEST_DB_USER') ?: '';
+            $this->tests['password'] = getenv('CBT_HERO_TEST_DB_PASSWORD') ?: '';
+            $this->tests['database'] = getenv('CBT_HERO_TEST_DB_NAME') ?: '';
+            $this->tests['port'] = (int) (getenv('CBT_HERO_TEST_DB_PORT') ?: 3306);
+            $this->tests['charset'] = 'utf8mb4';
+            $this->tests['DBCollat'] = 'utf8mb4_unicode_ci';
+            $this->tests['DBPrefix'] = '';
+            $this->tests['foreignKeys'] = true;
+            $this->tests['pConnect'] = false;
         }
     }
 }
