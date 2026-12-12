@@ -201,6 +201,32 @@ final class MariaDbBatch5dAnswerSyncTest extends CIUnitTestCase
             $this->assertTrue((bool) ($conflict['ok'] ?? false));
             $this->assertFalse((bool) $conflict['data']['acks'][0]['accepted']);
             $this->assertSame('IDEMPOTENCY_CONFLICT', $conflict['data']['acks'][0]['reason']);
+
+            // START/RESUME first-use idempotency record persists the completed
+            // result so a retry after a lost response replays the same Attempt.
+            $operations = new \\App\\Services\\ParticipantOperationService();
+            $operationKey = 'ci-participant-op-' . $suffix;
+            $operationHash = hash('sha256', 'start-' . $suffix);
+            $begun = $operations->begin(
+                $db, $operationKey, $participantId, 'START_ATTEMPT', $jadwalId, $operationHash
+            );
+            $this->assertTrue((bool) ($begun['ok'] ?? false));
+            $this->assertSame('IN_PROGRESS', $begun['existing']['status']);
+            $operations->complete($db, $operationKey, $attemptId);
+
+            $operationReplay = $operations->begin(
+                $db, $operationKey, $participantId, 'START_ATTEMPT', $jadwalId, $operationHash
+            );
+            $this->assertTrue((bool) ($operationReplay['ok'] ?? false));
+            $this->assertSame('COMPLETED', $operationReplay['existing']['status']);
+            $this->assertSame($attemptId, (int) $operationReplay['existing']['attempt_id']);
+
+            $operationConflict = $operations->begin(
+                $db, $operationKey, $participantId, 'START_ATTEMPT', $jadwalId,
+                hash('sha256', 'different-payload-' . $suffix)
+            );
+            $this->assertFalse((bool) ($operationConflict['ok'] ?? false));
+            $this->assertSame('IDEMPOTENCY_CONFLICT', $operationConflict['code'] ?? null);
         } finally {
             $db->transRollback();
         }
