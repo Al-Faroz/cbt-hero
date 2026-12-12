@@ -34,4 +34,5 @@ INNER JOIN soal_revision AS sr
     ON sr.soal_id = s.id AND sr.revision_no = s.current_revision_no
 WHERE a.status = 'ACTIVE'
   AND a.server_sync_revision > 0
+  AND JSON_VALID(sr.metadata_json) = 1
   AND JSON_EXTRACT(sr.metadata_json, '$.live_edit.previous_revision_id') IS NOT NULL;
