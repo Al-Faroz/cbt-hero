@@ -191,8 +191,11 @@ class ParticipantExamDiscoveryService
 
             // Use the same fingerprint-aware readiness gate as START.
             // A stale READY row must not be advertised as startable in the portal.
+            $readyAssignment = !empty($row['psych_instrument_id'])
+                ? (new PsychologyPreparationService())->readyAssignmentForStart($scheduleId, $participantActivityId)
+                : (new PreparationService())->readyAssignmentForStart($scheduleId, $participantActivityId);
             $preparedReady = in_array($attemptStatus, ['ACTIVE', 'FINISHED', 'SUPERSEDED'], true)
-                || (new PreparationService())->readyAssignmentForStart($scheduleId, $participantActivityId) !== null;
+                || $readyAssignment !== null;
             $orderBlocker = (new JadwalOrderService())->blockerForStart(
                 $db,
                 $row,
