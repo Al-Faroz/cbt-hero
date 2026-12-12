@@ -1,6 +1,6 @@
 # CBT-HERO Batch 5G — Root Schedule Result Integration
 
-Status: **IMPLEMENTED IN SOURCE — NOT TESTED — NOT READY TO MERGE**
+Status: **FOCUSED CI PASS — PHP 8.2/8.3, JavaScript, PHPUnit and MariaDB 10.4 migration/runtime checks passed; full operational acceptance remains deferred.**
 
 ## Scope
 
