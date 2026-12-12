@@ -231,7 +231,9 @@ class PsychologyInstrumentService
         $responseMode = strtoupper(trim($this->scalar($payload['response_mode'] ?? '')));
         $order = filter_var($payload['sort_order'] ?? 0, FILTER_VALIDATE_INT);
         $required = $payload['is_required'] ?? true;
-        $allowedModes = $type === 'OBJECTIVE' ? ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'] : ['TEXT'];
+        $allowedModes = $type === 'OBJECTIVE'
+            ? ['LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST', 'SINGLE_CHOICE', 'MULTIPLE_CHOICE']
+            : ['TEXT'];
         if ($key === '' || !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $key)
             || $name === '' || mb_strlen($name) > 180
             || !in_array($type, ['OBJECTIVE', 'WRITTEN'], true)
@@ -349,8 +351,15 @@ class PsychologyInstrumentService
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
                 $db->transRollback(); return $this->error(423, 'VERSION_LOCKED', 'Versi sudah dipublikasikan atau digunakan Preparation.');
             }
-            if ($section['section_type'] === 'OBJECTIVE' && !$options) {
-                $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Section objektif memerlukan opsi respons.');
+            $expectedItemType = (string) $section['response_mode'];
+            if ($itemType !== $expectedItemType) {
+                $db->transRollback(); return $this->error(422, 'ITEM_TYPE_MISMATCH', 'Tipe item harus sama dengan tipe respons section.');
+            }
+            if ($section['section_type'] === 'OBJECTIVE' && count($options) < 2) {
+                $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Item objektif memerlukan minimal dua opsi respons.');
+            }
+            if ($section['section_type'] === 'WRITTEN' && $options) {
+                $db->transRollback(); return $this->error(422, 'OPTIONS_NOT_ALLOWED', 'Item isian tidak menggunakan opsi respons.');
             }
             $db->table('psych_item')->insert([
                 'psych_instrument_id' => (int) $version['psych_instrument_id'],
@@ -389,8 +398,10 @@ class PsychologyInstrumentService
                 $dimensionId = $this->positive($score['dimension_id'] ?? null);
                 $points = $score['points'] ?? null;
                 $role = strtoupper(trim($this->scalar($score['response_role'] ?? 'SELECT')));
+                $allowedRoles = $section['response_mode'] === 'MOST_LEAST'
+                    ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
                 if (!isset($optionIds[$optionKey]) || $dimensionId < 1 || !is_numeric($points)
-                    || !in_array($role, ['SELECT', 'REVERSE', 'IGNORE'], true)) {
+                    || !in_array($role, $allowedRoles, true)) {
                     throw new RuntimeException('Scoring matrix row invalid.');
                 }
                 $dimension = $db->table('psych_dimension')->where('id', $dimensionId)
@@ -459,8 +470,15 @@ class PsychologyInstrumentService
             if ($section === null || $item === null || $mapping === null) {
                 $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Item tidak termasuk versi instrumen ini.');
             }
-            if ($section['section_type'] === 'OBJECTIVE' && !$options) {
-                $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Section objektif memerlukan opsi respons.');
+            $expectedItemType = (string) $section['response_mode'];
+            if ($itemType !== $expectedItemType) {
+                $db->transRollback(); return $this->error(422, 'ITEM_TYPE_MISMATCH', 'Tipe item harus sama dengan tipe respons section.');
+            }
+            if ($section['section_type'] === 'OBJECTIVE' && count($options) < 2) {
+                $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Item objektif memerlukan minimal dua opsi respons.');
+            }
+            if ($section['section_type'] === 'WRITTEN' && $options) {
+                $db->transRollback(); return $this->error(422, 'OPTIONS_NOT_ALLOWED', 'Item isian tidak menggunakan opsi respons.');
             }
             $latest = (int) $db->table('psych_item_revision')->selectMax('revision_no', 'latest')
                 ->where('psych_item_id', $itemId)->get()->getRowArray()['latest'];
@@ -496,8 +514,10 @@ class PsychologyInstrumentService
                 $dimensionId = $this->positive($score['dimension_id'] ?? null);
                 $points = $score['points'] ?? null;
                 $role = strtoupper(trim($this->scalar($score['response_role'] ?? 'SELECT')));
+                $allowedRoles = $section['response_mode'] === 'MOST_LEAST'
+                    ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
                 if (!isset($optionIds[$key]) || $dimensionId < 1 || !is_numeric($points)
-                    || !in_array($role, ['SELECT', 'REVERSE', 'IGNORE'], true)
+                    || !in_array($role, $allowedRoles, true)
                     || $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)
                         ->where('psych_dimension_id', $dimensionId)->countAllResults() < 1) {
                     throw new RuntimeException('Scoring matrix row invalid.');
@@ -651,7 +671,7 @@ class PsychologyInstrumentService
         if (!$items) $errors[] = 'Instrumen belum memiliki item.';
         foreach ($sections as $section) {
             $validMode = $section['section_type'] === 'OBJECTIVE'
-                ? in_array($section['response_mode'], ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)
+                ? in_array($section['response_mode'], ['LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST', 'SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)
                 : ($section['section_type'] === 'WRITTEN' && $section['response_mode'] === 'TEXT');
             if (!$validMode) $errors[] = 'Response mode section ' . $section['section_key'] . ' tidak valid.';
         }
@@ -667,6 +687,9 @@ class PsychologyInstrumentService
         }
         $seen = [];
         foreach ($items as $item) {
+            if ((string) $item['item_type'] !== (string) $item['response_mode']) {
+                $errors[] = 'Tipe item #' . $item['psych_item_id'] . ' tidak sesuai dengan tipe respons section.';
+            }
             if ($item['item_status'] !== 'ACTIVE') $errors[] = 'Item #' . $item['psych_item_id'] . ' tidak aktif.';
             if (trim((string) $item['content_html']) === '') $errors[] = 'Konten item #' . $item['psych_item_id'] . ' kosong.';
             if (isset($seen[(int) $item['sequence_no']])) $errors[] = 'Urutan item duplikat.';
