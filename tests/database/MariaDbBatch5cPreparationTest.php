@@ -250,4 +250,157 @@ final class MariaDbBatch5cPreparationTest extends CIUnitTestCase
             $db->transRollback();
         }
     }
+
+    public function testPreparationChunksAtOneHundredAndResumesRemainingTargets(): void
+    {
+        if (getenv('CBT_HERO_TEST_DB_DRIVER') !== 'MySQLi') {
+            $this->markTestSkipped('Requires the disposable MariaDB integration job.');
+        }
+
+        $db = Database::connect('tests');
+        $db->transBegin();
+
+        try {
+            $suffix = bin2hex(random_bytes(6));
+            $db->table('manager_users')->insert([
+                'username' => 'chunk-manager-' . $suffix,
+                'nama' => 'Preparation Chunk Manager',
+                'password_hash' => password_hash('ci-fixture', PASSWORD_DEFAULT),
+                'role' => 'ADMIN', 'status' => 'ACTIVE',
+            ]);
+            $managerId = (int) $db->insertID();
+
+            $db->table('rombel')->insert([
+                'tingkat' => 7, 'kode_rombel' => 'C' . $suffix,
+                'display_name' => 'Preparation Chunk CI', 'status' => 'ACTIVE',
+            ]);
+            $rombelId = (int) $db->insertID();
+
+            $db->table('kegiatan')->insert([
+                'nama' => 'Preparation Chunk CI ' . $suffix, 'jenis' => 'AKADEMIK',
+                'tahun_pelajaran' => '2026/2027', 'semester' => 'GANJIL', 'status' => 'DRAFT',
+            ]);
+            $kegiatanId = (int) $db->insertID();
+
+            $participantRows = [];
+            for ($i = 1; $i <= 101; $i++) {
+                $participantRows[] = [
+                    'nisn' => 'C' . $suffix . str_pad((string) $i, 3, '0', STR_PAD_LEFT),
+                    'nama' => 'Chunk Participant ' . $i,
+                    'jenis_kelamin' => 'L', 'rombel_id' => $rombelId, 'status' => 'ACTIVE',
+                    'username' => 'chunk-' . $suffix . '-' . $i,
+                    'password_hash' => password_hash('ci-fixture', PASSWORD_DEFAULT),
+                    'credential_status' => 'READY', 'credential_revision' => 1,
+                ];
+            }
+            $db->table('peserta')->insertBatch($participantRows, 100);
+            $nisnList = array_column($participantRows, 'nisn');
+            $participants = $db->table('peserta')->select('id, nisn')
+                ->whereIn('nisn', $nisnList)->orderBy('id', 'ASC')->get()->getResultArray();
+            $this->assertCount(101, $participants);
+
+            $membershipRows = [];
+            foreach ($participants as $index => $participant) {
+                $membershipRows[] = [
+                    'kegiatan_id' => $kegiatanId,
+                    'peserta_id' => (int) $participant['id'],
+                    'nomor_peserta' => 'C-' . $suffix . '-' . ($index + 1),
+                    'status' => 'ACTIVE',
+                    'nisn_snapshot' => (string) $participant['nisn'],
+                    'nama_snapshot' => 'Chunk Participant ' . ($index + 1),
+                    'jenis_kelamin_snapshot' => 'L', 'rombel_snapshot' => '7-CI',
+                    'assignment_source' => 'UNKNOWN',
+                ];
+            }
+            $db->table('peserta_kegiatan')->insertBatch($membershipRows, 100);
+            $membershipIds = $db->table('peserta_kegiatan')->select('id')
+                ->where('kegiatan_id', $kegiatanId)->get()->getResultArray();
+            $this->assertCount(101, $membershipIds);
+
+            $db->table('mata_pelajaran')->insert([
+                'kode_mapel' => 'CHUNK-' . $suffix, 'nama_mapel' => 'Mapel Chunk CI',
+                'status' => 'ACTIVE',
+            ]);
+            $mapelId = (int) $db->insertID();
+            $db->table('bank_soal')->insert([
+                'kegiatan_id' => $kegiatanId, 'mapel_id' => $mapelId, 'tingkat' => 7,
+                'nama_bank' => 'Bank Chunk CI', 'status' => 'READY',
+                'version_no' => 1, 'fingerprint' => hash('sha256', 'chunk-' . $suffix),
+            ]);
+            $bankId = (int) $db->insertID();
+            $db->table('bank_type_config')->insert([
+                'bank_soal_id' => $bankId, 'question_type' => 'PG',
+                'question_count' => 1, 'option_count' => 2, 'weight_percent' => 100,
+                'shuffle_questions' => 0, 'shuffle_options' => 0, 'scoring_mode' => 'STANDARD',
+            ]);
+            $db->table('soal')->insert([
+                'bank_soal_id' => $bankId, 'stable_key' => 'chunk-' . $suffix,
+                'current_revision_no' => 1, 'status' => 'ACTIVE', 'sort_order' => 1,
+            ]);
+            $questionId = (int) $db->insertID();
+            $db->table('soal_revision')->insert([
+                'soal_id' => $questionId, 'revision_no' => 1, 'question_type' => 'PG',
+                'question_html' => '<p>Chunk fixture question</p>', 'max_point' => 1,
+                'change_kind' => 'INITIAL',
+            ]);
+            $revisionId = (int) $db->insertID();
+            $db->table('soal_opsi')->insertBatch([
+                ['soal_revision_id' => $revisionId, 'option_key' => 'A', 'content_html' => 'A', 'is_correct' => 1, 'sort_order' => 1],
+                ['soal_revision_id' => $revisionId, 'option_key' => 'B', 'content_html' => 'B', 'is_correct' => 0, 'sort_order' => 2],
+            ]);
+
+            $db->table('jadwal')->insert([
+                'kegiatan_id' => $kegiatanId, 'bank_soal_id' => $bankId,
+                'jenis_jadwal' => 'MAIN', 'urutan_ujian' => 1,
+                'mulai_at' => date('Y-m-d H:i:s'),
+                'batas_mulai_at' => date('Y-m-d H:i:s', time() + 3600),
+                'durasi_seconds' => 1800, 'access_state' => 'BUKA',
+            ]);
+            $jadwalId = (int) $db->insertID();
+            $db->table('jadwal_type_selection')->insert([
+                'jadwal_id' => $jadwalId, 'question_type' => 'PG', 'selection_count' => 1,
+            ]);
+
+            $service = new \\App\\Services\\PreparationService();
+            $actor = ['user_id' => $managerId, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit Batch 5C Chunk'];
+            $force = $service->prepare(
+                $jadwalId,
+                ['scope' => 'ALL', 'force_rebuild' => true],
+                'ci-force-large-' . $suffix,
+                $actor
+            );
+            $this->assertFalse((bool) ($force['ok'] ?? false));
+            $this->assertSame('FORCE_REBUILD_SCOPE_TOO_LARGE', $force['code'] ?? null);
+            $this->assertSame(0, $db->table('prepared_assignment')
+                ->where('generated_for_jadwal_id', $jadwalId)->countAllResults());
+
+            $payload = ['scope' => 'ALL', 'force_rebuild' => false];
+            $first = $service->prepare($jadwalId, $payload, 'ci-chunk-1-' . $suffix, $actor);
+            $this->assertTrue((bool) ($first['ok'] ?? false), 'First chunk failed: ' . json_encode($first));
+            $this->assertSame(100, (int) $first['data']['processed_count']);
+            $this->assertTrue((bool) $first['data']['has_more']);
+            $this->assertSame(100, (int) $first['data']['ready']);
+            $this->assertSame(1, (int) $first['data']['missing']);
+            $this->assertFalse((bool) $first['data']['can_start']);
+
+            $second = $service->prepare($jadwalId, $payload, 'ci-chunk-2-' . $suffix, $actor);
+            $this->assertTrue((bool) ($second['ok'] ?? false), 'Second chunk failed: ' . json_encode($second));
+            $this->assertSame(1, (int) $second['data']['processed_count']);
+            $this->assertFalse((bool) $second['data']['has_more']);
+            $this->assertSame(101, (int) $second['data']['ready']);
+            $this->assertSame(0, (int) $second['data']['missing']);
+            $this->assertTrue((bool) $second['data']['can_start']);
+            $this->assertSame(101, $db->table('prepared_assignment')
+                ->where('generated_for_jadwal_id', $jadwalId)->countAllResults());
+
+            $replay = $service->prepare($jadwalId, $payload, 'ci-chunk-1-' . $suffix, $actor);
+            $this->assertTrue((bool) ($replay['ok'] ?? false));
+            $this->assertTrue((bool) $replay['data']['replayed']);
+            $this->assertSame(0, (int) $replay['data']['processed_count']);
+            $this->assertFalse((bool) $replay['data']['has_more']);
+        } finally {
+            $db->transRollback();
+        }
+    }
+
 }
