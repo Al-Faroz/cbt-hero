@@ -169,3 +169,39 @@ Implikasi indeks dari source dan bukti lokal:
 ## Pemeriksaan CI dokumentasi
 
 GitHub Actions workflow **CBT-HERO Quality Gate**, run #730, pada commit dokumentasi `a2377840c5f9707b96d99afbb5e8eacab71e73eb` selesai dengan conclusion **success**. Perubahan setelah commit tersebut hanya memperbarui dokumentasi audit dan menambahkan satu statement SHOW INDEX read-only; run #730 bukan benchmark database dan tidak memvalidasi query plan pada data produksi.
+
+
+## Audit sinkronisasi schema, upgrade SQL, dan migration — 12 Desember 2026
+
+Pemeriksaan repository dilakukan pada branch `audit/database-query-plan-indexes-2026-12-12` dan mencakup 19 file SQL di `docs/`, schema dasar, konfigurasi migration CI4, serta direktori migration aplikasi.
+
+### Hasil konsistensi indeks Phase 5P
+
+Ketiga definisi yang relevan konsisten:
+
+- `docs/CBT-HERO_SCHEMA_v1.0.sql` mendefinisikan indeks pada tabel `attempt` saat pembuatan tabel:
+  `idx_attempt_root_status_membership(root_jadwal_id, status, peserta_kegiatan_id)`.
+- `docs/CBT-HERO_PHASE_5P_QUERY_PLAN_INDEX_UPGRADE_2026-12-10.sql` menambahkan indeks yang sama sebagai patch untuk database yang sudah terbentuk.
+- Tidak ada definisi bernama sama dengan urutan kolom berbeda pada 19 SQL docs yang diperiksa.
+
+Dengan demikian, schema dasar dan patch upgrade tidak saling bertentangan. Ketidakhadiran indeks di dump/local DB adalah drift antara baseline repository dan database yang sudah berjalan, bukan konflik definisi indeks.
+
+### Keamanan dan batas patch Phase 5P
+
+File Phase 5P menggunakan `ALTER TABLE ... ADD INDEX IF NOT EXISTS`, lalu menyediakan `SHOW INDEX` untuk verifikasi. Ini merupakan patch DDL terarah dan dapat dijalankan ulang pada target MariaDB yang mendukung sintaks tersebut. Tetap wajib backup sebelum penerapan karena operasi mengubah schema dan dapat membutuhkan metadata lock.
+
+Patch hanya menambah satu secondary index. Patch tidak membuat data, mengubah baris, atau menghapus indeks lain. Audit ini tidak mengeksekusinya.
+
+### Temuan migration CI4
+
+Direktori `app/Database/Migrations/` pada branch audit hanya berisi `.gitkeep`; tidak ditemukan migration aplikasi yang merepresentasikan schema CBT-HERO saat ini atau indeks Phase 5P. Karena itu, pengelolaan perubahan schema operasional saat ini bergantung pada file SQL upgrade terdokumentasi, bukan migration CI4 yang dapat dilacak status penerapannya.
+
+Ini bukan alasan untuk menjalankan seluruh upgrade SQL secara massal. Namun, untuk mencegah drift berulang, perubahan schema berikutnya perlu memiliki satu mekanisme pencatatan versi yang konsisten (migration CI4 atau registry upgrade SQL yang eksplisit), dengan baseline dan status penerapan yang dapat diverifikasi.
+
+### Keputusan sinkronisasi
+
+1. **PASS — konsistensi definisi Phase 5P:** baseline schema dan patch upgrade memakai nama serta urutan kolom yang sama.
+2. **GAP — migration automation:** belum ada migration CI4 aplikasi untuk schema CBT-HERO; file SQL upgrade menjadi jalur perubahan schema yang terlihat di repository.
+3. **GAP terkonfirmasi pada database lokal:** indeks Phase 5P belum ada pada dump dan hasil SHOW INDEX lokal sebelumnya.
+4. **Tindakan DB ditahan:** tidak ada DDL/DML yang dijalankan. Penerapan Phase 5P tetap menunggu izin eksplisit dan backup yang diverifikasi.
+5. **Kandidat indeks `(jadwal_id, peserta_kegiatan_id)` tetap DEFERRED:** tidak ditambahkan ke baseline atau patch karena belum ada pengukuran dengan data Attempt representatif.
