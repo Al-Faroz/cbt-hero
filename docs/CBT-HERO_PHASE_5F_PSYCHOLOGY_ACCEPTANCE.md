@@ -1,6 +1,6 @@
 # CBT-HERO — Phase 5F Psychology Acceptance
 
-Status: **IN PROGRESS — NOT TESTED**  
+Status: **IN PROGRESS — PHP/JS syntax, focused PHPUnit, MariaDB migration and response-service checks have passed; full runtime/operational acceptance remains open.**  
 Scope: Psychology instrument authoring, immutable versions, Jadwal, Preparation, Attempt, sync, scoring, result snapshot, and manager review.
 
 | ID | Scenario | Acceptance |
@@ -50,3 +50,4 @@ Scope: Psychology instrument authoring, immutable versions, Jadwal, Preparation,
 | P32 | Jawab item MOST_LEAST. | Peserta memilih dua opsi berbeda untuk Sesuai dan Tidak Sesuai; opsi sama/asing ditolak, jawaban parsial tidak dianggap lengkap dan diberi skor nol bila Attempt selesai. |
 | P33 | Jawab item LIKERT, FORCED_CHOICE, dan SELECT_ONE. | Ketiganya menerima tepat satu opsi yang tersedia dan menggunakan aturan skor eksplisit pada matriks. |
 | P34 | Publikasikan matriks MOST_LEAST. | Setiap opsi mempunyai aturan MOST dan LEAST; preflight menghitung maksimum dari seluruh pasangan terurut yang berbeda dan menolak jika melampaui Max Point. |
+| P35 | Buat snapshot MATRIX dan MANUAL untuk MOST_LEAST. | Snapshot MATRIX menjumlahkan poin MOST/LEAST ke skor mentah dan dimensi; mode MANUAL menunggu koreksi, lalu memasukkan skor manual ke dimensi sesuai bobot versi. |
