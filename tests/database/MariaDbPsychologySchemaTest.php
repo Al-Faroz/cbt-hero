@@ -508,7 +508,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
             // OP-04 / OP-07: Psychology media appears in the real Attempt bootstrap
             // only when both the pinned revision and assignment allowlist reference it.
-            $psychBootstrap = (new \\App\\Services\\AttemptBootstrapService())->bootstrap(
+            $psychBootstrap = (new \App\Services\AttemptBootstrapService())->bootstrap(
                 $pesertaId, $firstChildAttemptId,
                 (string) $startedAttempt['client_uuid'],
                 (int) $startedAttempt['client_generation']
@@ -522,7 +522,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 (string) $psychBootstrap['data']['media_manifest'][0]['url']
             );
 
-            $mediaService = new \\App\\Services\\AttemptBootstrapService();
+            $mediaService = new \App\Services\AttemptBootstrapService();
             $ownedMedia = $mediaService->media($pesertaId, $firstChildAttemptId, $psychologyMediaId);
             $this->assertTrue((bool) ($ownedMedia['ok'] ?? false),
                 'Assigned Psychology media must be available to its owning participant.');
@@ -991,7 +991,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $finalSnapshotCountBeforeRejectedWrites = (int) $db->table('result_snapshot')
                 ->where('attempt_id', $secondChildAttemptId)->countAllResults();
             $finalSnapshotPayloadBeforeRejectedWrites = (string) $finalSnapshot['payload_json'];
-            $manualAfterFinal = (new \\App\\Services\\ManualOverrideService())->apply(
+            $manualAfterFinal = (new \App\Services\ManualOverrideService())->apply(
                 (int) $secondTextResponse['id'],
                 1,
                 'Must be rejected after FINAL',
@@ -1000,7 +1000,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             );
             $this->assertFalse((bool) ($manualAfterFinal['ok'] ?? false));
             $this->assertSame('RESULT_ALREADY_FINAL', $manualAfterFinal['code'] ?? null);
-            $rescoreAfterFinal = (new \\App\\Services\\RescoreService())->execute(
+            $rescoreAfterFinal = (new \App\Services\RescoreService())->execute(
                 $jadwalId,
                 'ci-rescore-final-' . bin2hex(random_bytes(6)),
                 ['role' => 'ADMIN', 'user_id' => $managerUserId, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit']
