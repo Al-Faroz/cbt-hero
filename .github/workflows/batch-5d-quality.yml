@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/batch-5d-attempt-renderer-mobile
+      - feat/batch-5d-attempt-renderer-mobile-main
 
 permissions:
   contents: read
