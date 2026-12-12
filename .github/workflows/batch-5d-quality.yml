@@ -43,5 +43,15 @@ jobs:
             php -l "$file"
           done < /tmp/php-files.txt
 
+      - name: JavaScript syntax check — Batch 5D changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only 8d26a75ee237ade6cf801f928c63d85b69b1b5c1...HEAD -- 'assets/js/**/*.js' > /tmp/js-files.txt
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            node --check "$file"
+          done < /tmp/js-files.txt
+
       - name: PHPUnit
         run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage
