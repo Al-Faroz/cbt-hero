@@ -1,0 +1,112 @@
+name: Batch 5G Integration and Psychology Hardening
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "assets/js/**"
+      - "docs/CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql"
+      - "docs/CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql"
+      - "tests/**"
+      - ".github/workflows/batch-5g-quality.yml"
+  push:
+    branches:
+      - feat/batch-5g-integration-hardening-main
+
+permissions:
+  contents: read
+
+jobs:
+  php-quality:
+    name: PHP ${{ matrix.php }} lint, JS syntax and regression tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.2", "8.3"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, fileinfo, gd, intl, mbstring, mysqli, pdo_sqlite, sqlite3, zip, dom
+          coverage: none
+          tools: composer:v2
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: PHP syntax check — Batch 5G
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only 5da3a657d706dff215f8951dbf6b5a8fae11b49a...HEAD -- 'app/**/*.php' 'tests/**/*.php' > /tmp/php-files.txt
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            php -l "$file"
+          done < /tmp/php-files.txt
+      - name: JavaScript syntax check — Batch 5G
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only 5da3a657d706dff215f8951dbf6b5a8fae11b49a...HEAD -- 'assets/js/**/*.js' > /tmp/js-files.txt
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            node --check "$file"
+          done < /tmp/js-files.txt
+      - name: PHPUnit — Batch 5G integration contracts
+        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter 'Batch5gIntegrationContractTest|Psychology(NormGroupValidation|RouteAuthorization)Test'
+
+  mariadb-integration:
+    name: MariaDB 10.4 — ordered migrations and Psychology runtime
+    runs-on: ubuntu-24.04
+    services:
+      mariadb:
+        image: mariadb:10.4
+        env:
+          MYSQL_ROOT_PASSWORD: cbt-hero-ci
+          MYSQL_DATABASE: cbt_hero_batch5g_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+      - name: Apply schema and ordered Batch 5G upgrades
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: 3306
+          MYSQL_USER: root
+          MYSQL_PASSWORD: cbt-hero-ci
+          MYSQL_DATABASE: cbt_hero_batch5g_test
+        run: bash tests/database/batch5g_integration_mariadb.sh
+      - name: Setup PHP for Psychology service acceptance
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: curl, fileinfo, gd, intl, mbstring, mysqli, zip, dom
+          coverage: none
+          tools: composer:v2
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Run Psychology runtime acceptance on migrated MariaDB
+        env:
+          CI_ENVIRONMENT: testing
+          CBT_HERO_TEST_DB_DRIVER: MySQLi
+          CBT_HERO_TEST_DB_HOST: 127.0.0.1
+          CBT_HERO_TEST_DB_PORT: 3306
+          CBT_HERO_TEST_DB_USER: root
+          CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_TEST_DB_NAME: cbt_hero_batch5g_test
+        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter MariaDbBatch5fPsychologyRuntimeTest
