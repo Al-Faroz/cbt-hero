@@ -133,6 +133,24 @@ class AnswerSyncService
         if (!preg_match('/^[A-Za-z0-9._:-]{8,100}$/D', $mutationId) || $itemId < 1 || $clientRevision < 1 || !is_bool($isFlagged))
             return $baseAck + ['reason' => 'INVALID_MUTATION', 'server_revision_after' => $serverRevision];
 
+        // Durable mutation ledger is checked before current assignment lookup:
+        // an ACKed mutation remains replayable even if runtime item metadata changes.
+        $priorMutation = $db->table('attempt_answer_mutations')
+            ->where('attempt_id', (int) $attempt['id'])
+            ->where('mutation_id', $mutationId)
+            ->get()->getRowArray();
+        if ($priorMutation !== null) {
+            if ((int) $priorMutation['prepared_assignment_item_id'] !== $itemId
+                || (int) $priorMutation['client_revision'] !== $clientRevision) {
+                $baseAck['reason'] = 'IDEMPOTENCY_CONFLICT';
+                return $baseAck + ['server_revision_after' => $serverRevision];
+            }
+            $baseAck['accepted'] = true;
+            $baseAck['server_revision'] = (int) $priorMutation['server_revision'];
+            $baseAck['reason'] = 'DUPLICATE_ACK';
+            return $baseAck + ['server_revision_after' => $serverRevision];
+        }
+
         $item = $items[$itemId] ?? null;
         if ($item === null)
             return $baseAck + ['reason' => 'ITEM_NOT_ASSIGNED', 'server_revision_after' => $serverRevision];
@@ -160,7 +178,7 @@ class AnswerSyncService
             return $baseAck + ['server_revision_after' => $serverRevision];
         }
 
-        if (!$this->withinAuthority($attempt, $mutation)) {
+        if (!$this->withinAuthority($attempt)) {
             $baseAck['reason'] = 'TIME_EXPIRED';
             return $baseAck + ['server_revision_after' => $serverRevision];
         }
@@ -207,35 +225,34 @@ class AnswerSyncService
             $db->table('attempt_response')->where('id', (int) $existing['id'])->update($values);
         }
 
+        $db->table('attempt_answer_mutations')->insert([
+            'attempt_id' => (int) $attempt['id'],
+            'mutation_id' => $mutationId,
+            'prepared_assignment_item_id' => $itemId,
+            'client_revision' => $clientRevision,
+            'server_revision' => $serverRevision,
+        ]);
+
         $baseAck['accepted'] = true;
         $baseAck['server_revision'] = $serverRevision;
         return $baseAck + ['server_revision_after' => $serverRevision];
     }
 
-    private function withinAuthority(array $attempt, array $mutation): bool
+    /**
+     * A new mutation is accepted only while the server clock is at or before
+     * the authoritative Attempt deadline. Client timestamps and elapsed time
+     * are diagnostic metadata only; they can never extend the acceptance window.
+     *
+     * Idempotent replay is handled before this check in processMutation(), so a
+     * mutation already ACKed by the server can still receive its original ACK
+     * after the deadline without being applied as a new answer.
+     */
+    private function withinAuthority(array $attempt): bool
     {
         $ownership = new AttemptOwnershipService();
         $deadline = new DateTimeImmutable((string) $attempt['deadline_at'], $ownership->timezone());
-        if ($ownership->now()->getTimestamp() <= $deadline->getTimestamp()) return true;
 
-        $elapsed = is_scalar($mutation['client_elapsed_ms'] ?? null)
-            ? (int) $mutation['client_elapsed_ms'] : -1;
-        if ($elapsed < 0) return false;
-        $limitMs = ((int) $attempt['duration_seconds_snapshot']
-            + (int) $attempt['added_seconds']
-            + (int) $attempt['paused_seconds']) * 1000;
-        if ($elapsed > $limitMs + 5000) return false;
-
-        $answeredAt = $mutation['answered_at_client'] ?? null;
-        if (!is_string($answeredAt) || trim($answeredAt) === '') return false;
-        try {
-            $answered = new DateTimeImmutable($answeredAt);
-            $start = new DateTimeImmutable((string) $attempt['start_at'], $ownership->timezone());
-        } catch (\Throwable) {
-            return false;
-        }
-        if ($answered->getTimestamp() < $start->getTimestamp() - 5) return false;
-        return $answered->getTimestamp() <= $deadline->getTimestamp() + 5;
+        return $ownership->now() <= $deadline;
     }
 
     private function normalizeClientPayload(array $item, mixed $payload): array

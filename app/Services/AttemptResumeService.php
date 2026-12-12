@@ -32,9 +32,6 @@ class AttemptResumeService
             'fullscreen_active' => ($payload['fullscreen_active'] ?? false) === true,
         ], JSON_UNESCAPED_SLASHES));
 
-        $tokenError = (new TokenService())->validateParticipantToken($token);
-        if ($tokenError !== null) return $tokenError;
-
         $db = Database::connect(); $db->transBegin();
         try {
             $db->query('SELECT id FROM peserta WHERE id = ? FOR UPDATE', [$participantId])->getRowArray();
@@ -67,6 +64,20 @@ class AttemptResumeService
             if ($clientError !== null) {
                 $db->transRollback();
                 return $this->error($clientError['status'], $clientError['code'], $clientError['message']);
+            }
+
+            // A completed RESUME replay must remain idempotent if the global
+            // token rotated after the original request was committed.
+            if (($operation['existing']['status'] ?? null) === 'COMPLETED') {
+                $db->transCommit();
+                $fresh = $ownership->owned($db, $participantId, $attemptId);
+                return $this->success($fresh);
+            }
+
+            $tokenError = (new TokenService())->validateParticipantToken($token);
+            if ($tokenError !== null) {
+                $db->transRollback();
+                return $tokenError;
             }
 
             $now = $ownership->now();

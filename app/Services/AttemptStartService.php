@@ -33,9 +33,6 @@ class AttemptStartService
             'exam_proof_hash' => hash('sha256', $examProof),
         ], JSON_UNESCAPED_SLASHES));
 
-        $tokenError = (new TokenService())->validateParticipantToken($token);
-        if ($tokenError !== null) return $tokenError;
-
         $db = Database::connect();
         $db->transBegin();
 
@@ -61,6 +58,15 @@ class AttemptStartService
                     $db->transCommit();
                     return $this->success($attempt, true);
                 }
+            }
+
+            // A completed START replay is returned above without requiring the
+            // token that may since have rotated. Only a genuinely new START
+            // validates the currently active global token.
+            $tokenError = (new TokenService())->validateParticipantToken($token);
+            if ($tokenError !== null) {
+                $db->transRollback();
+                return $tokenError;
             }
 
             $schedule = $db->query(
