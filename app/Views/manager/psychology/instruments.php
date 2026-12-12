@@ -22,6 +22,14 @@
                     <form id="psychCreateForm">
                         <label class="cbt-form-label" for="psychName">Nama Instrumen</label>
                         <input class="form-control mb-2" id="psychName" maxlength="180" required>
+                        <label class="cbt-form-label" for="psychCategory">Kategori Instrumen</label>
+                        <select class="form-select mb-2" id="psychCategory" required>
+                            <option value="PERSONALITY">Kepribadian</option>
+                            <option value="INTEREST">Minat</option>
+                            <option value="ATTITUDE">Sikap</option>
+                            <option value="MOTIVATION">Motivasi</option>
+                            <option value="LEARNING_STYLE">Gaya dan Kebiasaan Belajar</option>
+                        </select>
                         <label class="cbt-form-label" for="psychScoringModel">Model Scoring</label>
                         <select class="form-select mb-2" id="psychScoringModel">
                             <option value="MATRIX">MATRIX — objektif otomatis, isian manual</option>
