@@ -42,6 +42,6 @@ dimension_id="$(query "INSERT INTO psych_dimension (psych_instrument_id,code,nam
 version_id="$(query "INSERT INTO psych_instrument_version (psych_instrument_id,version_no,version_label,status,scoring_model,fingerprint) VALUES ($instrument_id,1,'v1','READY','MATRIX',REPEAT('5',64)); SELECT LAST_INSERT_ID()")"
 "${mysql_cmd[@]}" --execute="INSERT INTO psych_version_dimension (psych_instrument_version_id,psych_dimension_id,dimension_code_snapshot,dimension_name_snapshot,sort_order) VALUES ($version_id,$dimension_id,'D5G','Dimensi Sebelum',1)"
 "${mysql_cmd[@]}" --execute="UPDATE psych_dimension SET code='D5G_RENAMED',name='Dimensi Sesudah' WHERE id=$dimension_id"
-assert_equals "D5G|Dimensi Sebelum" "$(query "SELECT dimension_code_snapshot,dimension_name_snapshot FROM psych_version_dimension WHERE psych_instrument_version_id=$version_id AND psych_dimension_id=$dimension_id")" "published version labels remain unchanged after master dimension rename"
+assert_equals "D5G|Dimensi Sebelum" "$(query "SELECT CONCAT(dimension_code_snapshot,'|',dimension_name_snapshot) FROM psych_version_dimension WHERE psych_instrument_version_id=$version_id AND psych_dimension_id=$dimension_id")" "published version labels remain unchanged after master dimension rename"
 
 echo "PASS: Batch 5G MariaDB migration and snapshot contract"
