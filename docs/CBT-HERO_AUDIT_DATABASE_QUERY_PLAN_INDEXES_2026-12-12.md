@@ -220,3 +220,39 @@ Angka tersebut berasal dari artefak dengan tanggal/cakupan berbeda; karena itu t
 **Dampak:** operator/developer berisiko memakai baseline lama sebagai dasar instalasi baru atau mengira seluruh perubahan database sudah terwakili oleh schema v1.0. Ini perlu ditutup dengan rekonsiliasi tabel/kolom/index/FK terhadap dump terkini dan penetapan satu artefak schema baseline yang versioned.
 
 **Status:** GAP dokumentasi/schema baseline terkonfirmasi; rekonsiliasi detail seluruh 62 tabel belum dilakukan pada tahap audit query plan ini. Tidak ada schema yang diubah.
+
+
+## Rekonsiliasi lengkap dump vs schema v1.0 dan ERD — 12 Desember 2026
+
+Sumber yang dibandingkan:
+- dump Library `cbt_hero (3)(1).sql`, dibuat 10 Desember 2026, MariaDB 10.4.32;
+- `docs/CBT-HERO_SCHEMA_v1.0.sql`;
+- `docs/CBT-HERO_DATABASE_ERD_FINAL.md`;
+- source `PsychologyInstrumentService`, `PsychologyPreparationService`, `PsychologyImportService`, `AttemptStartService`;
+- `tests/database/MariaDbPsychologySchemaTest.php`.
+
+### Ringkasan perbedaan terverifikasi
+
+- Dump: 62 tabel; schema v1.0: 53 tabel; semua 53 tabel schema v1.0 ditemukan di dump.
+- Sembilan tabel dump tidak didefinisikan dalam schema v1.0: `attempt_answer_mutations`, `psych_import_jobs`, `psych_import_staging_items`, `psych_instrument_version`, `psych_section`, `psych_version_dimension`, `psych_version_item`, `psych_version_item_dimension`, `psych_version_norm`.
+- ERD domain map lama berisi 49 nama tabel; 13 tabel pada dump belum tercantum di map. Empat di antaranya sudah ada di schema v1.0 (`attempt_control_operations`, `jadwal_operations`, `jadwal_type_selection`, `participant_operations`), sembilan lainnya adalah tabel baru di atas.
+- Lima kolom pada dump belum tercakup schema v1.0: `jadwal.psych_instrument_version_id`, `prepared_assignment.psych_instrument_version_id`, `prepared_assignment.psych_population_key_snapshot`, `psych_dimension_result.dimension_code_snapshot`, `psych_dimension_result.dimension_name_snapshot`.
+- Ada 18 indeks non-FK yang ada pada dump tetapi tidak pada schema v1.0. Schema v1.0 memiliki satu indeks Phase 5P yang tidak terdapat pada dump. (Rincian nama indeks tercantum pada Addendum ERD.)
+- Dump memiliki 117 FK constraint; schema v1.0 mendefinisikan 97. Dua puluh FK yang belum tercakup berhubungan dengan Answer Mutation dan model versioned psychology.
+- Tidak ditemukan definisi indeks dengan nama sama tetapi urutan kolom berbeda pada bagian yang dibandingkan.
+
+### Dampak implementasi
+
+Schema v1.0 tidak dapat digunakan sebagai satu-satunya baseline untuk instalasi baru yang menjalankan source saat ini. Tabel/kolom psikologi versioned dan Answer Mutation telah digunakan langsung oleh service dan integration test. Jika hanya schema v1.0 yang diimpor, beberapa alur tersebut akan gagal karena tabel/kolom tidak tersedia.
+
+### Tindakan dokumentasi yang dilakukan
+
+1. Peta domain pada `CBT-HERO_DATABASE_ERD_FINAL.md` diperbarui menjadi 62 tabel.
+2. Addendum ERD mencatat tabel, kolom, indeks, FK, bukti source/test, dan batas keamanan dump.
+3. DDL-only candidate dibuat di `CBT-HERO_SCHEMA_RECONCILED_CANDIDATE_2026-12-12.sql`. Tidak ada data dump atau seed AUTO_INCREMENT yang disalin. Indeks Phase 5P ditambahkan ke candidate.
+4. Schema v1.0 dan Dokumen Acuan Utama belum diganti secara diam-diam; candidate menunggu review sebelum ditetapkan sebagai baseline normatif.
+5. Tidak ada DDL/DML yang diterapkan ke database lokal.
+
+### Catatan koreksi hitung indeks
+
+Rekonsiliasi berbasis nama/index key menunjukkan **18** indeks non-FK pada dump yang tidak ada pada schema v1.0, bukan 19. Schema v1.0 memiliki satu indeks tambahan `idx_attempt_root_status_membership` yang tidak terdapat pada dump. Total 19 perbedaan definisi indeks jika arah kedua sisi dihitung. Semua nama dan kolom key telah dibandingkan; tidak ditemukan benturan nama dengan definisi kolom berbeda.
