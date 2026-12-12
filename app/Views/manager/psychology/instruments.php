@@ -174,6 +174,7 @@
                                     <div class="col-lg-6">
                                         <label class="cbt-form-label" for="psychItemScoreMap">Matriks Skor (JSON array)</label>
                                         <textarea class="form-control font-monospace" id="psychItemScoreMap" rows="5">[]</textarea>
+                                        <div class="form-text">Matriks memakai option_key, dimension_id, points, response_role. Untuk MOST_LEAST, setiap opsi memerlukan baris MOST dan LEAST.</div>
                                     </div>
                                 </div>
                                 <div class="mt-2">
