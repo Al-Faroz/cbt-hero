@@ -192,8 +192,13 @@
         } catch (error) { feedback(error.message, true); }
     });
 
+    $('psychItemSection').addEventListener('change', () => {
+        const section = (state.detail?.sections || []).find(item => Number(item.id) === Number($('psychItemSection').value));
+        if (section) $('psychItemType').value = section.response_mode;
+    });
+
     $('psychSectionType').addEventListener('change', () => {
-        $('psychResponseMode').value = $('psychSectionType').value === 'WRITTEN' ? 'TEXT' : 'SINGLE_CHOICE';
+        $('psychResponseMode').value = $('psychSectionType').value === 'WRITTEN' ? 'TEXT' : 'SELECT_ONE';
     });
     $('psychSectionForm').addEventListener('submit', async event => {
         event.preventDefault();
@@ -206,7 +211,7 @@
                 is_required: true,
             });
             await selectVersion(versionId); $('psychSectionForm').reset();
-            $('psychSectionOrder').value = '1'; $('psychResponseMode').value = 'SINGLE_CHOICE';
+            $('psychSectionOrder').value = '1'; $('psychResponseMode').value = 'SELECT_ONE';
             feedback('Section ditambahkan.');
         } catch (error) { feedback(error.message, true); }
     });
