@@ -83,8 +83,10 @@
                                     <div class="col-6">
                                         <label class="cbt-form-label" for="psychResponseMode">Respons</label>
                                         <select class="form-select" id="psychResponseMode">
-                                            <option value="SINGLE_CHOICE">Pilihan tunggal</option>
-                                            <option value="MULTIPLE_CHOICE">Pilihan jamak</option>
+                                            <option value="LIKERT">Likert — Skala bertingkat</option>
+                                            <option value="FORCED_CHOICE">Forced Choice — Pilihan paksa</option>
+                                            <option value="SELECT_ONE">SELECT_ONE — Pilih satu</option>
+                                            <option value="MOST_LEAST">MOST_LEAST — Sesuai / Tidak Sesuai</option>
                                             <option value="TEXT">Teks/isian</option>
                                         </select>
                                     </div>
@@ -132,7 +134,13 @@
                                     </div>
                                     <div class="col-md-3">
                                         <label class="cbt-form-label" for="psychItemType">Item Type</label>
-                                        <input class="form-control" id="psychItemType" value="SINGLE_CHOICE" required>
+                                        <select class="form-select" id="psychItemType" required>
+                                            <option value="LIKERT">Likert</option>
+                                            <option value="FORCED_CHOICE">Forced Choice</option>
+                                            <option value="SELECT_ONE" selected>SELECT_ONE</option>
+                                            <option value="MOST_LEAST">MOST_LEAST</option>
+                                            <option value="TEXT">Teks/isian</option>
+                                        </select>
                                     </div>
                                     <div class="col-md-1">
                                         <label class="cbt-form-label" for="psychItemOrder">Urutan</label>
