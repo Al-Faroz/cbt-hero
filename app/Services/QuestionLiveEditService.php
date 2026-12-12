@@ -201,7 +201,7 @@ class QuestionLiveEditService
 
             $db->table('soal')->where('id', $questionId)->update(['current_revision_no' => $next]);
             $this->refreshAssignments($db, $questionId, $revisionId, $data, $kind);
-            $serverRevisions = $this->touchActiveAttempts($db, $questionId);
+            $serverRevisions = $this->touchActiveAttempts($db, $questionId, $revisionId);
             if ($kind === 'STRUCTURAL' && $policy === 'REANSWER') {
                 $this->resetActiveAnswers($db, $questionId, $actor, $serverRevisions);
             } elseif (in_array($kind, ['KEY_WEIGHT', 'STRUCTURAL'], true)) {
@@ -638,23 +638,45 @@ class QuestionLiveEditService
         ));
     }
 
-    private function touchActiveAttempts($db, int $questionId): array
+    private function touchActiveAttempts($db, int $questionId, int $revisionId): array
     {
         $rows = $db->table('attempt AS a')
-            ->select('DISTINCT a.id, a.server_sync_revision', false)
+            ->select('a.id AS attempt_id, a.prepared_assignment_id, a.server_sync_revision, pai.id AS assignment_item_id', false)
             ->join('prepared_assignment_item AS pai', 'pai.prepared_assignment_id = a.prepared_assignment_id')
             ->where('pai.soal_id', $questionId)
             ->where('a.status', 'ACTIVE')
+            ->orderBy('a.id', 'ASC')->orderBy('pai.id', 'ASC')
             ->get()->getResultArray();
 
-        $result = [];
+        $byAttempt = [];
         foreach ($rows as $row) {
-            $next = ((int) $row['server_sync_revision']) + 1;
-            $db->table('attempt')->where('id', (int) $row['id'])->update([
+            $attemptId = (int) $row['attempt_id'];
+            if (!isset($byAttempt[$attemptId])) {
+                $byAttempt[$attemptId] = [
+                    'server_sync_revision' => (int) $row['server_sync_revision'] + 1,
+                    'items' => [],
+                ];
+            }
+            $byAttempt[$attemptId]['items'][] = (int) $row['assignment_item_id'];
+        }
+
+        $result = [];
+        foreach ($byAttempt as $attemptId => $entry) {
+            $next = (int) $entry['server_sync_revision'];
+            $db->table('attempt')->where('id', (int) $attemptId)->update([
                 'server_sync_revision' => $next,
                 'last_sync_at' => date('Y-m-d H:i:s'),
             ]);
-            $result[(int) $row['id']] = $next;
+
+            foreach ($entry['items'] as $assignmentItemId) {
+                $db->table('attempt_live_edit_revision')->insert([
+                    'attempt_id' => (int) $attemptId,
+                    'prepared_assignment_item_id' => $assignmentItemId,
+                    'soal_revision_id' => $revisionId,
+                    'server_sync_revision' => $next,
+                ]);
+            }
+            $result[(int) $attemptId] = $next;
         }
         return $result;
     }
