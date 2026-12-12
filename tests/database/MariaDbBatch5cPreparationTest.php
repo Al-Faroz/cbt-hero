@@ -104,7 +104,12 @@ final class MariaDbBatch5cPreparationTest extends CIUnitTestCase
             $key = 'ci-prep-' . $suffix;
 
             $first = $service->prepare($jadwalId, $payload, $key, $actor);
-            $this->assertTrue((bool) ($first['ok'] ?? false), 'Preparation must succeed: ' . json_encode($first));
+            $logFiles = glob(WRITEPATH . 'logs/log-*.log') ?: [];
+            $lastLog = $logFiles ? (string) file_get_contents(end($logFiles)) : '';
+            $this->assertTrue(
+                (bool) ($first['ok'] ?? false),
+                'Preparation must succeed: ' . json_encode($first) . ' Application log: ' . substr($lastLog, -6000)
+            );
             $this->assertSame(1, (int) $first['data']['processed_count']);
             $this->assertFalse((bool) $first['data']['has_more']);
             $this->assertSame(1, (int) $first['data']['ready']);
