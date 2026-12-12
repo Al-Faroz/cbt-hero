@@ -237,7 +237,8 @@ Sumber yang dibandingkan:
 - Sembilan tabel dump tidak didefinisikan dalam schema v1.0: `attempt_answer_mutations`, `psych_import_jobs`, `psych_import_staging_items`, `psych_instrument_version`, `psych_section`, `psych_version_dimension`, `psych_version_item`, `psych_version_item_dimension`, `psych_version_norm`.
 - ERD domain map lama berisi 49 nama tabel; 13 tabel pada dump belum tercantum di map. Empat di antaranya sudah ada di schema v1.0 (`attempt_control_operations`, `jadwal_operations`, `jadwal_type_selection`, `participant_operations`), sembilan lainnya adalah tabel baru di atas.
 - Lima kolom pada dump belum tercakup schema v1.0: `jadwal.psych_instrument_version_id`, `prepared_assignment.psych_instrument_version_id`, `prepared_assignment.psych_population_key_snapshot`, `psych_dimension_result.dimension_code_snapshot`, `psych_dimension_result.dimension_name_snapshot`.
-- Ada 18 indeks non-FK yang ada pada dump tetapi tidak pada schema v1.0. Schema v1.0 memiliki satu indeks Phase 5P yang tidak terdapat pada dump. (Rincian nama indeks tercantum pada Addendum ERD.)
+- Tiga kolom tambahan (`score_adjustment_log.idempotency_key`, `payload_hash`, `result_snapshot_id`) tidak ada pada dump maupun schema v1.0, tetapi ditambahkan oleh upgrade Phase 9 dan digunakan `ManualOverrideService`.
+- Ada 18 indeks non-FK yang ada pada dump tetapi tidak pada schema v1.0. Upgrade Phase 9 menambahkan unique index `uq_score_adjustment_idempotency_key`, sedangkan schema v1.0 memiliki indeks Phase 5P yang tidak terdapat pada dump. Candidate mencakup kedua upgrade.
 - Dump memiliki 117 FK constraint; schema v1.0 mendefinisikan 97. Dua puluh FK yang belum tercakup berhubungan dengan Answer Mutation dan model versioned psychology.
 - Tidak ditemukan definisi indeks dengan nama sama tetapi urutan kolom berbeda pada bagian yang dibandingkan.
 
@@ -249,10 +250,25 @@ Schema v1.0 tidak dapat digunakan sebagai satu-satunya baseline untuk instalasi 
 
 1. Peta domain pada `CBT-HERO_DATABASE_ERD_FINAL.md` diperbarui menjadi 62 tabel.
 2. Addendum ERD mencatat tabel, kolom, indeks, FK, bukti source/test, dan batas keamanan dump.
-3. DDL-only candidate dibuat di `CBT-HERO_SCHEMA_RECONCILED_CANDIDATE_2026-12-12.sql`. Tidak ada data dump atau seed AUTO_INCREMENT yang disalin. Indeks Phase 5P ditambahkan ke candidate.
+3. DDL-only candidate dibuat di `CBT-HERO_SCHEMA_RECONCILED_CANDIDATE_2026-12-12.sql`. Tidak ada data dump atau seed AUTO_INCREMENT yang disalin. Indeks Phase 5P dan kolom/index Phase 9 manual-score idempotency ditambahkan ke candidate.
 4. Schema v1.0 dan Dokumen Acuan Utama belum diganti secara diam-diam; candidate menunggu review sebelum ditetapkan sebagai baseline normatif.
 5. Tidak ada DDL/DML yang diterapkan ke database lokal.
 
 ### Catatan koreksi hitung indeks
 
 Rekonsiliasi berbasis nama/index key menunjukkan **18** indeks non-FK pada dump yang tidak ada pada schema v1.0, bukan 19. Schema v1.0 memiliki satu indeks tambahan `idx_attempt_root_status_membership` yang tidak terdapat pada dump. Total 19 perbedaan definisi indeks jika arah kedua sisi dihitung. Semua nama dan kolom key telah dibandingkan; tidak ditemukan benturan nama dengan definisi kolom berbeda.
+
+
+### Tambahan audit seluruh upgrade SQL dan diagnosis CI
+
+Seluruh upgrade SQL yang dipakai workflow MariaDB diperiksa terhadap dump. Mayoritas perubahan sudah tercermin pada dump: jadwal order, bank composition, Jadwal operations, Psychology versioning/dimension snapshot/population/import staging, Answer Sync mutation ledger + payload hash, participant operations, token `next_token`, attempt control operations, dan live scoring config.
+
+Satu perubahan yang belum tercermin pada dump adalah `CBT-HERO_PHASE_9_MANUAL_SCORE_IDEMPOTENCY_UPGRADE.sql`:
+- `score_adjustment_log.idempotency_key VARCHAR(128) NULL`
+- `score_adjustment_log.payload_hash CHAR(64) NULL`
+- `score_adjustment_log.result_snapshot_id BIGINT UNSIGNED NULL`
+- unique index `uq_score_adjustment_idempotency_key(idempotency_key)`
+
+Ini menjelaskan error pada pengujian candidate pertama: impor DDL berhasil, tetapi `ManualOverrideService` gagal pada jalur idempotensi koreksi nilai karena tiga kolom dan unique index Phase 9 belum dimasukkan ke candidate. Tidak ada bukti bahwa ini bug query baru; penyebab yang terlihat adalah schema candidate belum memasukkan satu upgrade yang dipakai source.
+
+Candidate diperbarui dengan perubahan Phase 9 yang sama persis dan nullable seperti file upgrade. Pengujian MariaDB candidate akan dijalankan ulang pada commit berikutnya.

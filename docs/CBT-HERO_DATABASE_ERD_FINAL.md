@@ -1641,7 +1641,7 @@ Addendum ini memperbarui inventaris fisik dan hubungan tabel berdasarkan dump st
 | `CBT-HERO_SCHEMA_v1.0.sql` | 53 | Seluruh tabelnya masih ditemukan dalam dump |
 | Dump 10 Desember 2026 | 62 | Seluruhnya InnoDB dan memiliki PK |
 
-Dump mendefinisikan 62 primary key, 41 unique key, 126 secondary key, dan 117 foreign-key constraint. Angka indeks tidak menghitung primary key sebagai secondary index.
+Dump mendefinisikan 62 primary key, 41 unique key, 126 secondary key, dan 117 foreign-key constraint. Candidate menambahkan satu unique index Phase 9 dan satu secondary index Phase 5P.
 
 ## 29.2 Tabel yang belum tercakup schema v1.0
 
@@ -1668,8 +1668,9 @@ Empat tabel lain sudah ada dalam schema v1.0 tetapi belum tercantum pada peta do
 | `prepared_assignment` | `psych_population_key_snapshot` | Snapshot kunci populasi untuk assignment psikologis |
 | `psych_dimension_result` | `dimension_code_snapshot` | Snapshot kode dimensi pada hasil |
 | `psych_dimension_result` | `dimension_name_snapshot` | Snapshot nama dimensi pada hasil |
+| `score_adjustment_log` | `idempotency_key`, `payload_hash`, `result_snapshot_id` | Idempotensi koreksi nilai dan referensi snapshot hasil |
 
-Kelima kolom tersebut ditemukan pada dump; tidak ditemukan kolom schema-v1.0-only pada tiga tabel yang berbeda ini.
+Lima kolom pertama ditemukan pada dump. Tiga kolom `score_adjustment_log` tidak ada pada dump maupun schema v1.0, tetapi diwajibkan oleh upgrade Phase 9 dan dipakai oleh `ManualOverrideService`. Jadi baseline untuk source saat ini memerlukan delapan kolom tambahan dibanding schema v1.0/dump.
 
 ## 29.4 Indeks dan foreign key yang belum tercakup
 
@@ -1686,8 +1687,9 @@ Terdapat 18 indeks non-FK pada dump yang belum ada di schema v1.0:
 - `psych_version_item`: `uq_psych_version_sequence`, `uq_psych_version_item`, `idx_psych_version_section`
 - `psych_version_item_dimension`: `uq_psych_version_item_dimension`, `idx_psych_item_dimension`
 - `psych_version_norm`: `idx_psych_version_norm`
+- `score_adjustment_log` (upgrade Phase 9): `uq_score_adjustment_idempotency_key`
 
-Jumlah yang benar pada daftar di atas adalah **18 indeks non-FK** yang ada pada dump tetapi tidak ada pada schema v1.0. Sebaliknya, schema v1.0 memiliki satu indeks Phase 5P (`idx_attempt_root_status_membership`) yang tidak terdapat pada dump. Jadi terdapat **19 perbedaan definisi secara dua arah** (18 dump-only dan 1 schema-only).
+Jumlah yang benar pada daftar dump-only di atas adalah **18 indeks non-FK**. Di luar dump, upgrade Phase 9 menambahkan satu unique index `uq_score_adjustment_idempotency_key`; schema v1.0 juga memiliki satu indeks Phase 5P (`idx_attempt_root_status_membership`) yang tidak terdapat pada dump. Candidate baseline memasukkan kedua perubahan upgrade tersebut.
 
 Ditemukan 20 FK constraint pada dump yang tidak ada pada schema v1.0:
 - `attempt_answer_mutations`: FK ke `attempt` dan `prepared_assignment_item`;
@@ -1702,7 +1704,7 @@ Karena itu, sembilan tabel dan lima kolom di atas bukan tabel/kolom spekulatif a
 
 ## 29.6 Baseline DDL kandidat
 
-`docs/CBT-HERO_SCHEMA_RECONCILED_CANDIDATE_2026-12-12.sql` berisi DDL-only hasil rekonstruksi struktur 62 tabel dari dump, tanpa statement data. File tersebut juga memasukkan indeks Phase 5P yang telah ditetapkan di schema repository tetapi belum ada pada dump.
+`docs/CBT-HERO_SCHEMA_RECONCILED_CANDIDATE_2026-12-12.sql` berisi DDL-only hasil rekonstruksi struktur 62 tabel dari dump, tanpa statement data. File tersebut juga memasukkan indeks Phase 5P yang telah ditetapkan di schema repository dan perubahan Phase 9 manual-score idempotency yang belum ada pada dump.
 
 File kandidat **belum menggantikan** `CBT-HERO_SCHEMA_v1.0.sql` sebagai baseline normatif sebelum review dan persetujuan. Jangan menjalankan file ini pada database yang sudah berisi data; ia merupakan baseline instalasi baru, bukan upgrade in-place.
 

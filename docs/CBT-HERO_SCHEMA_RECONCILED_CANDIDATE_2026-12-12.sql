@@ -1544,4 +1544,12 @@ ALTER TABLE attempt
   ADD INDEX idx_attempt_root_status_membership
   (root_jadwal_id, status, peserta_kegiatan_id);
 
+-- Repository-required Phase 9 manual-score idempotency upgrade. These nullable
+-- columns preserve all historical score_adjustment_log rows.
+ALTER TABLE score_adjustment_log
+  ADD COLUMN idempotency_key VARCHAR(128) NULL AFTER created_at,
+  ADD COLUMN payload_hash CHAR(64) NULL AFTER idempotency_key,
+  ADD COLUMN result_snapshot_id BIGINT UNSIGNED NULL AFTER payload_hash,
+  ADD UNIQUE KEY uq_score_adjustment_idempotency_key (idempotency_key);
+
 SET FOREIGN_KEY_CHECKS = 1;
