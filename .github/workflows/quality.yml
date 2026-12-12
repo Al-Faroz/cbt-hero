@@ -297,6 +297,19 @@ jobs:
         run: |
           mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_reconciled_test < docs/CBT-HERO_SCHEMA_RECONCILED_CANDIDATE_2026-12-12.sql
 
+      - name: Compare query plans with representative synthetic data
+        env:
+          CBT_HERO_TEST_DB_HOST: 127.0.0.1
+          CBT_HERO_TEST_DB_PORT: 3306
+          CBT_HERO_TEST_DB_USER: root
+          CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_TEST_DB_NAME: cbt_hero_reconciled_test
+        run: |
+          set -euo pipefail
+          php -l tests/database/query_plan_representative_fixture.php
+          php tests/database/query_plan_representative_fixture.php | tee /tmp/cbt-hero-query-plans.json
+          test -s /tmp/cbt-hero-query-plans.json
+
       - name: Run MariaDB psychology integration against candidate baseline
         env:
           CI_ENVIRONMENT: testing
