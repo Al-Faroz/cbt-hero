@@ -205,3 +205,18 @@ Ini bukan alasan untuk menjalankan seluruh upgrade SQL secara massal. Namun, unt
 3. **GAP terkonfirmasi pada database lokal:** indeks Phase 5P belum ada pada dump dan hasil SHOW INDEX lokal sebelumnya.
 4. **Tindakan DB ditahan:** tidak ada DDL/DML yang dijalankan. Penerapan Phase 5P tetap menunggu izin eksplisit dan backup yang diverifikasi.
 5. **Kandidat indeks `(jadwal_id, peserta_kegiatan_id)` tetap DEFERRED:** tidak ditambahkan ke baseline atau patch karena belum ada pengukuran dengan data Attempt representatif.
+
+
+### Temuan tambahan — baseline ERD/schema belum merepresentasikan database terkini
+
+Pemeriksaan silang dokumen menemukan ketertinggalan yang lebih luas daripada satu indeks:
+
+- `docs/CBT-HERO_DATABASE_ERD_FINAL.md` masih menyebut **49 tabel** dan bertanggal 25 September 2026.
+- `docs/CBT-HERO_SCHEMA_v1.0.sql` berisi **53 statement CREATE TABLE** dan sudah memasukkan indeks Phase 5P.
+- Dump database lokal yang diperiksa pada audit ini berisi **62 tabel**.
+
+Angka tersebut berasal dari artefak dengan tanggal/cakupan berbeda; karena itu tidak boleh dianggap sebagai bukti bahwa sembilan tabel tertentu hilang atau berlebih tanpa rekonsiliasi nama tabel satu per satu. Namun, perbedaan jumlah yang besar membuktikan dokumen ERD dan schema v1.0 tidak dapat diperlakukan sebagai representasi tunggal yang mutakhir untuk database berjalan.
+
+**Dampak:** operator/developer berisiko memakai baseline lama sebagai dasar instalasi baru atau mengira seluruh perubahan database sudah terwakili oleh schema v1.0. Ini perlu ditutup dengan rekonsiliasi tabel/kolom/index/FK terhadap dump terkini dan penetapan satu artefak schema baseline yang versioned.
+
+**Status:** GAP dokumentasi/schema baseline terkonfirmasi; rekonsiliasi detail seluruh 62 tabel belum dilakukan pada tahap audit query plan ini. Tidak ada schema yang diubah.
