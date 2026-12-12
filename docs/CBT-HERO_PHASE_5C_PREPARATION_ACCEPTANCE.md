@@ -133,6 +133,24 @@ nya masih sesuai tidak dibuat ulang.
 | P28 | Peserta sudah START pada Susulan itu sendiri; Attempt masih ACTIVE atau sudah FINISHED. | Target tidak dihitung invalid hanya karena Attempt pada Susulan tersebut sudah ada; assignment terpakai tetap dipertahankan dan status target tidak menghambat peserta lain. |
 | P29 | Satu media asset dipakai pada beberapa soal dengan sort_order relasi berbeda. | Manifest hanya menyimpan satu asset dan prefetch_order memakai sequence soal paling awal yang menggunakannya. |
 
-## Status
+## Eksekusi CI — 12 Desember 2026
 
-**DEFERRED — belum dijalankan.**
+**PASS — subset service/database yang benar-benar dijalankan.**
+
+Workflow MariaDB 10.4 disposable GitHub Actions:
+- Run: `48957520156`
+- Commit: `a6df3d7de9ef56af9105762f606ed15deb0fa489`
+- PHP lint + PHPUnit: PASS pada PHP 8.2 dan 8.3.
+- MariaDB schema/constraint smoke: PASS.
+- `MariaDbBatch5cPreparationTest`: **1 test, 36 assertions PASS**.
+
+Skenario yang terbukti:
+- P12: assignment menyimpan `soal_revision_id` yang dipin.
+- P14/P15: replay Preparation dengan key/payload sama idempotent; key sama dengan payload berbeda ditolak.
+- P10/P11: perubahan waktu Jadwal membuat assignment STALE; Bangun Ulang Terdampak membuat sequence baru dan mempertahankan histori STALE.
+- P17/P18: kredensial dan nomor peserta READY membuat preflight lulus serta `can_start=true`.
+- P23/P26: FIRST_ATTEMPT yang sudah mempunyai histori Attempt MAIN terdeteksi invalid; Preparation Susulan menolak target invalid tanpa membuat assignment.
+- Force rebuild tidak mengganti assignment yang sudah dipakai.
+- Constraint database menolak target Susulan duplikat dan idempotency key Preparation duplikat.
+
+**Masih DEFERRED:** acceptance yang tidak tercakup oleh skenario di atas, termasuk 100-target chunk/resume, variasi Susulan REPLACEMENT dan target aktif lintas jadwal, kombinasi multi-tipe dan shuffle, media manifest P13/P29, HTTP/API manager, browser UI, fault injection, dan race/concurrency. PASS subset tidak berarti seluruh P01–P29 selesai.
