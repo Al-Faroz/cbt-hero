@@ -216,13 +216,15 @@ const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
             return {syncResult, finalizeResult};
         }, {attemptId: fixture.attempt_id, mutation: raceMutation, revision: op01ServerRevision,
             clientId: fixture.client_uuid, generation: fixture.client_generation, key: finishKey});
-        assert.equal(race.syncResult.status, 200, 'OP-02 Sync must return a controlled HTTP response');
+        assert.ok([200, 409].includes(race.syncResult.status), 'OP-02 Sync must return HTTP 200 or controlled 409: ' + JSON.stringify(race.syncResult));
         assert.equal(race.finalizeResult.status, 200, 'OP-02 FINALIZE must return a controlled HTTP response');
         const raceSyncAccepted = race.syncResult.body?.ok === true
             && race.syncResult.body?.data?.acks?.some(ack => ack.accepted === true);
         let finalized = race.finalizeResult;
         let finalRevision = op01ServerRevision;
         if (race.finalizeResult.body?.ok === true) {
+            assert.equal(race.syncResult.status, 409,
+                'OP-02 if FINALIZE wins, the concurrent Sync must be rejected with HTTP 409');
             assert.equal(raceSyncAccepted, false,
                 'OP-02 if FINALIZE wins, the concurrent new mutation must be rejected');
         } else {
