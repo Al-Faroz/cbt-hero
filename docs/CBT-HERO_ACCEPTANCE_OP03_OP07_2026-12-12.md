@@ -10,7 +10,7 @@ Pengujian database berjalan hanya pada MariaDB disposable milik GitHub Actions. 
 
 | Skenario | Bukti | Status |
 |---|---|---|
-| OP-03 — Live Edit media pada Attempt ACTIVE | New MariaDB test runs the real QuestionLiveEditService in a separate PHP process while an independent session holds the ACTIVE Attempt row lock; then verifies the active assignment revision/media mapping, bootstrap manifest, cursor-based revision delta, and unchanged FINISHED assignment. Chromium E2E verifies the browser applies the returned content/media delta into runtime state and IndexedDB. | Implementation + tests added; awaiting PR CI. |
+| OP-03 — Live Edit media pada Attempt ACTIVE | MariaDB test runs the real QuestionLiveEditService in a separate PHP process while an independent session holds the ACTIVE Attempt row lock; verifies active assignment revision/media mapping, bootstrap manifest, cursor-based revision delta, and unchanged FINISHED assignment. Chromium E2E verifies browser applies content/media delta into runtime state and IndexedDB. | PASS in PR #24 CI. |
 | OP-04 — Media IDOR | Integration test checks assigned Psychology media for the owner, denial for another participant, and denial for media outside the assignment allowlist. | PASS in PR #21 CI. |
 | OP-05 — MAIN + multiple Susulan | Integration test exercises MAIN, two Susulan replacements, Rescore, finalization, latest-attempt official pointer, and historical snapshot retention. | PASS in PR #21 CI. |
 | OP-06 — Finalisasi vs koreksi/rescore | Real FinalizationService, ManualOverrideService, and RescoreService calls run in three separate PHPUnit/PHP processes, queued behind one held root Jadwal lock. Finalization wins; correction and Rescore receive RESULT_ALREADY_FINAL. | PASS in PR #23 CI. |
@@ -28,4 +28,4 @@ Pengujian database berjalan hanya pada MariaDB disposable milik GitHub Actions. 
 
 ## Exact concurrency limitation
 
-OP-03 now has a real service-level MariaDB lock test, bootstrap/manifest and cursor-delta assertions, plus a Chromium browser test for IndexedDB/runtime media application; all must pass in this PR CI before OP-03 is marked PASS. OP-06 passed in PR #23 CI. Load for 1.500–2.000 peserta and a full physical media download/render lifecycle remain outside this acceptance suite.
+OP-03 passed its service-level MariaDB lock test, bootstrap/manifest and cursor-delta assertions, and Chromium browser test for IndexedDB/runtime media application in PR #24 CI. OP-06 passed in PR #23 CI. Load for 1.500–2.000 peserta and a full physical media download/render lifecycle remain outside this acceptance suite.
