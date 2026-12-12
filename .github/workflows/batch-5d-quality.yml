@@ -55,3 +55,37 @@ jobs:
 
       - name: PHPUnit
         run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage
+
+  mariadb-5d-ledger:
+    name: MariaDB 10.4 — Batch 5D Answer Sync ledger
+    runs-on: ubuntu-24.04
+    services:
+      mariadb:
+        image: mariadb:10.4
+        env:
+          MYSQL_ROOT_PASSWORD: cbt-hero-ci
+          MYSQL_DATABASE: cbt_hero_batch5d_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+
+      - name: Verify Batch 5D Answer Sync ledger migration
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: 3306
+          MYSQL_USER: root
+          MYSQL_PASSWORD: cbt-hero-ci
+          MYSQL_DATABASE: cbt_hero_batch5d_test
+        run: bash tests/database/batch5d_ledger_mariadb.sh
