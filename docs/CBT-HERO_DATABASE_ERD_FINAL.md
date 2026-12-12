@@ -1641,7 +1641,7 @@ Addendum ini memperbarui inventaris fisik dan hubungan tabel berdasarkan dump st
 | `CBT-HERO_SCHEMA_v1.0.sql` | 53 | Seluruh tabelnya masih ditemukan dalam dump |
 | Dump 10 Desember 2026 | 62 | Seluruhnya InnoDB dan memiliki PK |
 
-Dump mendefinisikan 62 primary key, 41 unique key, 126 secondary key, dan 117 foreign-key constraint. Candidate menambahkan satu unique index Phase 9 dan satu secondary index Phase 5P.
+Dump mendefinisikan 62 primary key, 41 unique key, 126 secondary key, dan 117 foreign-key constraint. Candidate menambahkan satu unique index Phase 9, satu secondary index Phase 5P, serta satu secondary index query-plan idx_attempt_schedule_membership; total candidate menjadi 42 unique key dan 128 secondary key.
 
 ## 29.2 Tabel yang belum tercakup schema v1.0
 
@@ -1689,7 +1689,7 @@ Terdapat 18 indeks non-FK pada dump yang belum ada di schema v1.0:
 - `psych_version_norm`: `idx_psych_version_norm`
 
 
-Jumlah yang benar pada daftar dump-only di atas adalah **18 indeks non-FK**. Di luar dump, upgrade Phase 9 menambahkan satu unique index `uq_score_adjustment_idempotency_key`; schema v1.0 juga memiliki satu indeks Phase 5P (`idx_attempt_root_status_membership`) yang tidak terdapat pada dump. Candidate baseline memasukkan kedua perubahan upgrade tersebut.
+Jumlah yang benar pada daftar dump-only di atas adalah **18 indeks non-FK**. Di luar dump, upgrade Phase 9 menambahkan satu unique index `uq_score_adjustment_idempotency_key`; schema v1.0 juga memiliki satu indeks Phase 5P (`idx_attempt_root_status_membership`) yang tidak terdapat pada dump. Candidate baseline memasukkan kedua perubahan upgrade tersebut. Setelah benchmark Query Plan MariaDB 10.4 dengan data sintetis representatif, candidate juga memasukkan idx_attempt_schedule_membership(jadwal_id, peserta_kegiatan_id); lihat addendum Query Plan 12 Desember 2026.
 
 Upgrade tambahan yang belum ada pada dump: Phase 9 menambahkan unique index `uq_score_adjustment_idempotency_key` pada `score_adjustment_log`. Indeks ini dicatat terpisah dari 18 indeks dump-only di atas.
 
@@ -1706,7 +1706,7 @@ Karena itu, sembilan tabel dan lima kolom di atas bukan tabel/kolom spekulatif a
 
 ## 29.6 Baseline DDL kandidat
 
-`docs/CBT-HERO_SCHEMA_RECONCILED_CANDIDATE_2026-12-12.sql` berisi DDL-only hasil rekonstruksi struktur 62 tabel dari dump, tanpa statement data. File tersebut juga memasukkan indeks Phase 5P yang telah ditetapkan di schema repository dan perubahan Phase 9 manual-score idempotency yang belum ada pada dump.
+`docs/CBT-HERO_SCHEMA_RECONCILED_CANDIDATE_2026-12-12.sql` berisi DDL-only hasil rekonstruksi struktur 62 tabel dari dump, tanpa statement data. File tersebut juga memasukkan indeks Phase 5P yang telah ditetapkan di schema repository, indeks idx_attempt_schedule_membership yang didukung hasil EXPLAIN fixture MariaDB 10.4, serta perubahan Phase 9 manual-score idempotency yang belum ada pada dump.
 
 File kandidat **belum menggantikan** `CBT-HERO_SCHEMA_v1.0.sql` sebagai baseline normatif sebelum review dan persetujuan. Jangan menjalankan file ini pada database yang sudah berisi data; ia merupakan baseline instalasi baru, bukan upgrade in-place.
 
@@ -1715,3 +1715,17 @@ File kandidat **belum menggantikan** `CBT-HERO_SCHEMA_v1.0.sql` sebagai baseline
 Dump sumber memuat data operasional sensitif, termasuk record session dan kolom credential/token. Tidak ada nilai credential atau session yang disalin ke dokumen atau DDL kandidat. Dump mentah tidak boleh dimasukkan ke repository atau dibagikan sebagai artefak publik.
 
 Tidak ada DDL/DML yang dijalankan pada database lokal. Pembuatan DDL kandidat hanya dilakukan dari struktur; seluruh statement INSERT dan seed AUTO_INCREMENT dari dump dikecualikan.
+
+
+## 29.8 Addendum Query Plan dan indeks Attempt — 12 Desember 2026
+
+Benchmark dijalankan oleh GitHub Actions pada MariaDB 10.4.34 terisolasi, dengan data sintetis 1.000 Jadwal, 30.000 Prepared Assignment, 30.000 Attempt, 10.000 target peserta, dan 10.000 official result pointer. Database lokal tidak disentuh.
+
+- Sebelum indeks kandidat, lookup Attempt START memakai idx_attempt_monitor/fk_attempt_pk melalui strategi yang dilaporkan planner; estimasi 3 baris.
+- Setelah indeks idx_attempt_schedule_membership(jadwal_id, peserta_kegiatan_id) ditambahkan, lookup START memakai strategi index_merge yang melibatkan indeks kandidat, dengan estimasi 1 baris.
+- Query anti-join target Susulan memilih indeks kandidat sebagai index_subquery pada tabel Attempt, dengan estimasi 1 baris.
+- Preparation READY memilih idx_assignment_jadwal_status; Jadwal per kegiatan memilih idx_jadwal_kegiatan_time; lookup official pointer memilih unique uq_official_result.
+
+**Keputusan:** indeks idx_attempt_schedule_membership dimasukkan ke DDL candidate fresh-install karena dipakai optimizer pada dua jalur query yang diuji. Ini bukan pernyataan bahwa latency produksi telah meningkat; EXPLAIN berisi estimasi planner, dan distribusi data sintetis bukan beban produksi. Indeks belum diterapkan ke database lokal dan belum dibuatkan patch in-place. Penerapan pada database yang sudah berjalan memerlukan persetujuan dan upgrade terarah tersendiri.
+
+GitHub Actions run #48945767537: seluruh 6 job PASS, termasuk import candidate, benchmark Query Plan, dan 3 PHPUnit tests kelompok Psychology (171 assertions).
