@@ -361,7 +361,7 @@ final class MariaDbBatch5cPreparationTest extends CIUnitTestCase
                 'jadwal_id' => $jadwalId, 'question_type' => 'PG', 'selection_count' => 1,
             ]);
 
-            $service = new \\App\\Services\\PreparationService();
+            $service = new \App\Services\PreparationService();
             $actor = ['user_id' => $managerId, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit Batch 5C Chunk'];
             $force = $service->prepare(
                 $jadwalId,
