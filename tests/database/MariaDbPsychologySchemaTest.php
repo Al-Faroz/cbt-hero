@@ -67,7 +67,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
         $this->requireMariaDbIntegration();
         $db = Database::connect('tests');
         $db->transBegin();
-        $browserFixtureExported = false;
+        $transactionCommitted = false;
 
         try {
             $db->table('manager_users')->insert([
@@ -589,7 +589,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 $this->assertNotFalse($written, 'Could not write the isolated browser fixture.');
                 $this->assertTrue($db->transStatus(), 'Fixture transaction must remain healthy.');
                 $this->assertTrue($db->transCommit(), 'Could not commit the isolated browser fixture.');
-                $browserFixtureExported = true;
+                $transactionCommitted = true;
                 return;
             }
 
@@ -1016,9 +1016,77 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
                 ->get()->getRowArray();
             $this->assertSame((int) $finalSnapshot['id'], (int) $pointerAfterRejectedWrites['result_snapshot_id']);
+
+            // Commit the disposable fixture before opening independent DB sessions.
+            $this->assertTrue($db->transCommit(), 'Could not commit the isolated concurrency fixture.');
+            $transactionCommitted = true;
+
+            // OP-03 and OP-06 use the same root Jadwal FOR UPDATE serialization
+            // boundary. Prove a second MariaDB connection really waits on that row.
+            $this->assertIndependentMariaDbSessionWaitsForScheduleLock($jadwalId);
         } finally {
-            if (! $browserFixtureExported) {
+            if (! $transactionCommitted) {
                 $db->transRollback();
+            }
+        }
+    }
+
+    /**
+     * Proves InnoDB row-lock serialization with two genuinely independent sessions.
+     * The worker must remain blocked until this connection commits its root Jadwal lock.
+     */
+    private function assertIndependentMariaDbSessionWaitsForScheduleLock(int $jadwalId): void
+    {
+        $this->requireMariaDbIntegration();
+        $locker = Database::connect('tests', false);
+        $locker->transBegin();
+        $locked = $locker->query(
+            'SELECT id FROM jadwal WHERE id = ? FOR UPDATE',
+            [$jadwalId]
+        )->getRowArray();
+        $this->assertNotNull($locked, 'Concurrency fixture root Jadwal must exist.');
+
+        $command = [PHP_BINARY, __DIR__ . '/mariadb_schedule_lock_worker.php', (string) $jadwalId];
+        $pipes = [];
+        $process = proc_open($command, [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ], $pipes, dirname(__DIR__, 2), getenv());
+
+        $this->assertIsResource($process, 'Could not start the independent MariaDB lock worker.');
+        fclose($pipes[0]);
+
+        try {
+            $started = fgets($pipes[1]);
+            $this->assertSame("STARTED\\n", $started, 'Independent DB worker did not start.');
+
+            // The worker has announced startup and now attempts the same FOR UPDATE.
+            usleep(350000);
+            $status = proc_get_status($process);
+            $this->assertTrue(
+                $status['running'],
+                'Second MariaDB session should still be blocked by the first session lock.'
+            );
+
+            $this->assertTrue($locker->transCommit(), 'Could not release the root Jadwal lock.');
+            $output = stream_get_contents($pipes[1]);
+            $error = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            $exitCode = proc_close($process);
+            $process = null;
+
+            $this->assertSame(0, $exitCode, 'Independent DB worker failed: ' . $error);
+            $this->assertStringContainsString("ACQUIRED\\n", $output);
+        } finally {
+            if (is_resource($process)) {
+                $locker->transRollback();
+                foreach ([1, 2] as $pipe) {
+                    if (isset($pipes[$pipe]) && is_resource($pipes[$pipe])) fclose($pipes[$pipe]);
+                }
+                proc_terminate($process);
+                proc_close($process);
             }
         }
     }
