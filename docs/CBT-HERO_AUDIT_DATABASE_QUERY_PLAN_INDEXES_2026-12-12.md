@@ -296,3 +296,45 @@ Pada job schema candidate, langkah import DDL-only candidate berhasil dan penguj
 Run: https://github.com/Al-Faroz/cbt-hero/actions/runs/48943604899
 
 Tidak ada DDL/DML yang dijalankan pada database lokal. PR #17 tetap Draft/open dan belum di-merge.
+
+
+## Hasil benchmark Query Plan representatif — 12 Desember 2026
+
+### Lingkungan dan fixture
+
+- GitHub Actions, MariaDB 10.4.34 terisolasi, database disposable cbt_hero_reconciled_test.
+- Fixture: 1.000 Jadwal, 30.000 Prepared Assignment, 30.000 Attempt, 10.000 target peserta, 10.000 official result pointer.
+- Tujuh pola query dibandingkan: Attempt START, riwayat root, Preparation READY, Jadwal per kegiatan, child Jadwal berurutan, official result pointer, dan anti-join target Susulan.
+- Candidate baseline berisi indeks usulan; fixture melepasnya sementara pada database disposable, menangkap plan sebelum, lalu menambahkannya kembali dan menangkap plan sesudah. Tidak ada perubahan pada DB lokal.
+
+### Bukti EXPLAIN yang relevan
+
+| Query | Sebelum indeks kandidat | Sesudah indeks kandidat | Interpretasi |
+|---|---|---|---|
+| Attempt START (jadwal_id + peserta_kegiatan_id) | fk_attempt_pk, ref, estimasi 3 rows | index_merge melibatkan idx_attempt_schedule_membership, estimasi 1 row | Planner memakai indeks kandidat dalam strategi gabungan dan estimasi kandidat turun |
+| Susulan target anti-join | fk_attempt_pk, index_subquery | idx_attempt_schedule_membership, index_subquery, estimasi 1 row | Indeks komposit kandidat dipilih langsung untuk correlated lookup |
+| Preparation READY | idx_assignment_jadwal_status | Sama | Indeks yang ada sudah sesuai |
+| Jadwal per kegiatan | idx_jadwal_kegiatan_time | Sama | Indeks yang ada sudah sesuai |
+| Jadwal child order | idx_jadwal_parent | Sama, masih ada filesort | Belum cukup bukti untuk indeks urutan child baru |
+| Official pointer | uq_official_result | Sama | Unique lookup sesuai |
+
+### Keputusan indeks
+
+1. **DITERIMA untuk fresh-install candidate:** idx_attempt_schedule_membership(jadwal_id, peserta_kegiatan_id) karena dipakai optimizer untuk Attempt START (index_merge) dan Susulan anti-join (index_subquery).
+2. **TIDAK ada indeks tambahan untuk Jadwal child order:** idx_jadwal_parent sudah dipakai, tetapi filesort tetap terjadi. Dataset ini tidak cukup untuk membenarkan indeks gabungan baru.
+3. **Tidak mengubah indeks redundan yang terindikasi prefix.** Tidak ada DROP INDEX.
+4. Candidate DDL kini memuat 62 tabel, 62 PK, 42 unique key, 128 secondary key, dan 117 FK.
+5. Hasil ini adalah perbandingan rencana/estimasi MariaDB, bukan uji latency, throughput, concurrency, atau kapasitas produksi. Validasi final terhadap distribusi data riil tetap menjadi batas sebelum tuning produksi.
+
+### Hasil CI lengkap
+
+Run #48945767537 selesai dengan **6/6 job PASS**:
+
+- MariaDB 10.4 reconciled schema candidate: PASS (termasuk benchmark fixture dan Psychology integration, 3 tests / 171 assertions).
+- JavaScript syntax and browser E2E: PASS.
+- PHP 8.2 lint and PHPUnit: PASS.
+- MariaDB 10.4 Psychology integration database + real-backend Chromium E2E: PASS.
+- PHP 8.3 lint and PHPUnit: PASS.
+- MariaDB 10.4 Phase 9 idempotency migration: PASS.
+
+**Status keseluruhan tahap 1–4:** benchmark Query Plan selesai; indeks dinilai dan diterapkan pada DDL candidate; rekonsiliasi dump/schema/ERD/upgrades terdokumentasi; candidate lolos import dan integrasi pada CI. Database lokal tidak diubah. PR #17 tetap Draft/open, belum di-merge.
