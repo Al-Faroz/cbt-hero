@@ -20,13 +20,30 @@ class QuestionRuntimeItemService
         return $result;
     }
 
-    public function revisionChanges($db, int $attemptId, int $assignmentId): array
+    public function revisionChanges($db, int $attemptId, int $assignmentId, int $since = 0): array
     {
+        // Live Edit advances the assignment's scoring pin. Keep a durable,
+        // per-Attempt event so active clients can still receive every revision
+        // after that pin has moved.
+        $events = $db->table('attempt_live_edit_revision AS event')
+            ->select(
+                'event.id AS event_id, event.server_sync_revision AS event_server_revision, '
+                . 'pai.id AS item_id, pai.sequence_no, pai.option_order_json, pai.mapping_json, pai.soal_id, '
+                . 'sr.id AS current_revision_id, sr.question_type, sr.stimulus_html, sr.question_html, '
+                . 'sr.max_point, sr.short_answer_mode, sr.change_kind, sr.change_note, sr.metadata_json'
+            )
+            ->join('prepared_assignment_item AS pai', 'pai.id = event.prepared_assignment_item_id')
+            ->join('soal_revision AS sr', 'sr.id = event.soal_revision_id')
+            ->where('event.attempt_id', $attemptId)
+            ->where('pai.prepared_assignment_id', $assignmentId)
+            ->where('event.server_sync_revision >', max(0, $since))
+            ->orderBy('event.server_sync_revision', 'ASC')
+            ->orderBy('event.id', 'ASC')
+            ->get()->getResultArray();
+
         $changes = [];
-        foreach ($this->rows($db, $assignmentId) as $row) {
-            if ((int) $row['baseline_revision_id'] === (int) $row['current_revision_id']) {
-                continue;
-            }
+        foreach ($events as $row) {
+            $revisionId = (int) $row['current_revision_id'];
             $item = $this->build($db, $attemptId, $row);
             $meta = json_decode((string) ($row['metadata_json'] ?? ''), true);
             $live = is_array($meta) && is_array($meta['live_edit'] ?? null)
@@ -35,7 +52,8 @@ class QuestionRuntimeItemService
             $item['change_note'] = (string) ($row['change_note'] ?? '');
             $item['answer_policy'] = (string) ($live['active_answer_policy'] ?? 'PRESERVE');
             $item['voided'] = (string) ($row['change_kind'] ?? '') === 'VOID';
-            $item['media_manifest'] = $this->media($db, $attemptId, (int) $row['current_revision_id']);
+            $item['media_manifest'] = $this->media($db, $attemptId, $revisionId);
+            $item['server_sync_revision'] = (int) $row['event_server_revision'];
             $changes[] = $item;
         }
         return $changes;

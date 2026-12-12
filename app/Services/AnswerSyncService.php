@@ -113,7 +113,8 @@ class AnswerSyncService
                 'revision_changes' => (new QuestionRuntimeItemService())->revisionChanges(
                     $db,
                     $attemptId,
-                    (int) $attempt['prepared_assignment_id']
+                    (int) $attempt['prepared_assignment_id'],
+                    $baseRevision
                 ),
             ]];
         } catch (Throwable $e) {

@@ -1040,6 +1040,291 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
         }
     }
 
+    public function testLiveEditOnActiveAcademicAttemptPublishesMediaDelta(): void
+    {
+        $this->requireMariaDbIntegration();
+        $db = Database::connect('tests');
+        $db->transBegin();
+        $committed = false;
+
+        try {
+            $token = bin2hex(random_bytes(6));
+            $db->table('manager_users')->insert([
+                'username' => 'ci-live-edit-' . $token,
+                'nama' => 'Live Edit CI Manager',
+                'password_hash' => password_hash('fixture-password', PASSWORD_DEFAULT),
+                'role' => 'ADMIN', 'status' => 'ACTIVE',
+            ]);
+            $managerId = (int) $db->insertID();
+            $db->table('mata_pelajaran')->insert([
+                'kode_mapel' => 'CI-' . strtoupper($token),
+                'nama_mapel' => 'Live Edit Fixture',
+                'status' => 'ACTIVE',
+            ]);
+            $mapelId = (int) $db->insertID();
+            $db->table('rombel')->insert([
+                'tingkat' => 7, 'kode_rombel' => 'LE' . random_int(1000, 9999),
+                'display_name' => 'Live Edit Fixture', 'status' => 'ACTIVE',
+            ]);
+            $rombelId = (int) $db->insertID();
+            $db->table('peserta')->insert([
+                'nisn' => 'LE' . $token, 'nama' => 'Live Edit Participant',
+                'jenis_kelamin' => 'L', 'rombel_id' => $rombelId, 'status' => 'ACTIVE',
+            ]);
+            $participantId = (int) $db->insertID();
+            $db->table('kegiatan')->insert([
+                'nama' => 'Live Edit Academic Fixture', 'jenis' => 'AKADEMIK',
+                'tahun_pelajaran' => '2026/2027', 'semester' => 'GANJIL', 'status' => 'DRAFT',
+            ]);
+            $kegiatanId = (int) $db->insertID();
+            $db->table('peserta_kegiatan')->insert([
+                'kegiatan_id' => $kegiatanId, 'peserta_id' => $participantId,
+                'nisn_snapshot' => 'LE-' . $token, 'nama_snapshot' => 'Live Edit Participant',
+                'jenis_kelamin_snapshot' => 'L', 'rombel_snapshot' => '7-LE',
+                'assignment_source' => 'UNKNOWN',
+            ]);
+            $membershipId = (int) $db->insertID();
+
+            $db->table('bank_soal')->insert([
+                'kegiatan_id' => $kegiatanId, 'mapel_id' => $mapelId, 'tingkat' => 7,
+                'nama_bank' => 'Live Edit READY Bank', 'status' => 'READY', 'version_no' => 1,
+                'fingerprint' => hash('sha256', 'live-edit-bank-' . $token),
+                'created_by' => $managerId,
+            ]);
+            $bankId = (int) $db->insertID();
+            $db->table('bank_type_config')->insert([
+                'bank_soal_id' => $bankId, 'question_type' => 'PG',
+                'question_count' => 1, 'option_count' => 2, 'weight_percent' => 100,
+                'shuffle_questions' => 0, 'shuffle_options' => 0,
+            ]);
+
+            $db->table('media_assets')->insert([
+                'storage_type' => 'LOCAL', 'media_kind' => 'IMAGE',
+                'file_path' => 'question-media/' . bin2hex(random_bytes(20)) . '.png',
+                'mime_type' => 'image/png', 'size_bytes' => 1,
+                'sha256' => hash('sha256', 'live-edit-old-' . $token),
+                'status' => 'ACTIVE',
+            ]);
+            $oldMediaId = (int) $db->insertID();
+            $db->table('media_assets')->insert([
+                'storage_type' => 'LOCAL', 'media_kind' => 'IMAGE',
+                'file_path' => 'question-media/' . bin2hex(random_bytes(20)) . '.png',
+                'mime_type' => 'image/png', 'size_bytes' => 1,
+                'sha256' => hash('sha256', 'live-edit-new-' . $token),
+                'status' => 'ACTIVE',
+            ]);
+            $newMediaId = (int) $db->insertID();
+
+            $db->table('soal')->insert([
+                'bank_soal_id' => $bankId, 'stable_key' => 'live-edit-' . $token,
+                'current_revision_no' => 1, 'status' => 'ACTIVE', 'sort_order' => 1,
+            ]);
+            $questionId = (int) $db->insertID();
+            $db->table('soal_revision')->insert([
+                'soal_id' => $questionId, 'revision_no' => 1, 'question_type' => 'PG',
+                'question_html' => 'Question before Live Edit [[media:' . $oldMediaId . ']]',
+                'max_point' => 1, 'change_kind' => 'INITIAL',
+            ]);
+            $oldRevisionId = (int) $db->insertID();
+            $db->table('soal_opsi')->insertBatch([
+                ['soal_revision_id' => $oldRevisionId, 'option_key' => 'A', 'content_html' => 'Option A', 'is_correct' => 1, 'sort_order' => 1],
+                ['soal_revision_id' => $oldRevisionId, 'option_key' => 'B', 'content_html' => 'Option B', 'is_correct' => 0, 'sort_order' => 2],
+            ]);
+            $db->table('soal_revision_media')->insert([
+                'soal_revision_id' => $oldRevisionId, 'media_asset_id' => $oldMediaId,
+                'media_role' => 'QUESTION', 'sort_order' => 1,
+            ]);
+
+            $db->table('jadwal')->insert([
+                'kegiatan_id' => $kegiatanId, 'bank_soal_id' => $bankId,
+                'jenis_jadwal' => 'MAIN', 'mulai_at' => date('Y-m-d H:i:s'),
+                'batas_mulai_at' => date('Y-m-d H:i:s'), 'durasi_seconds' => 3600,
+                'access_state' => 'BUKA',
+            ]);
+            $jadwalId = (int) $db->insertID();
+
+            $assignments = [];
+            foreach ([1, 2] as $sequence) {
+                $db->table('prepared_assignment')->insert([
+                    'generated_for_jadwal_id' => $jadwalId,
+                    'peserta_kegiatan_id' => $membershipId,
+                    'assignment_seq' => $sequence, 'status' => 'READY',
+                    'used_at' => $sequence === 1 ? date('Y-m-d H:i:s') : date('Y-m-d H:i:s', time() - 60),
+                ]);
+                $assignmentId = (int) $db->insertID();
+                $db->table('prepared_assignment_media')->insert([
+                    'prepared_assignment_id' => $assignmentId,
+                    'media_asset_id' => $oldMediaId, 'is_critical' => 1, 'prefetch_order' => 1,
+                ]);
+                $db->table('prepared_assignment_item')->insert([
+                    'prepared_assignment_id' => $assignmentId, 'sequence_no' => 1,
+                    'soal_id' => $questionId, 'soal_revision_id' => $oldRevisionId,
+                    'option_order_json' => '["A","B"]', 'metadata_json' => '{"weight_percent":100}',
+                ]);
+                $assignments[$sequence] = ['id' => $assignmentId, 'item_id' => (int) $db->insertID()];
+            }
+
+            $clientUuid = 'ci-live-edit-client-' . $token;
+            $db->table('attempt')->insert([
+                'peserta_id' => $participantId, 'peserta_kegiatan_id' => $membershipId,
+                'jadwal_id' => $jadwalId, 'root_jadwal_id' => $jadwalId,
+                'prepared_assignment_id' => $assignments[1]['id'], 'attempt_no' => 1,
+                'status' => 'ACTIVE', 'client_uuid' => $clientUuid, 'client_generation' => 1,
+                'server_sync_revision' => 1, 'start_at' => date('Y-m-d H:i:s'),
+                'deadline_at' => date('Y-m-d H:i:s', time() + 3600),
+                'duration_seconds_snapshot' => 3600, 'nama_snapshot' => 'Live Edit Participant',
+                'rombel_snapshot' => '7-LE',
+            ]);
+            $activeAttemptId = (int) $db->insertID();
+            $db->table('attempt')->insert([
+                'peserta_id' => $participantId, 'peserta_kegiatan_id' => $membershipId,
+                'jadwal_id' => $jadwalId, 'root_jadwal_id' => $jadwalId,
+                'prepared_assignment_id' => $assignments[2]['id'], 'attempt_no' => 2,
+                'status' => 'FINISHED', 'client_uuid' => 'ci-live-edit-historical-' . $token,
+                'start_at' => date('Y-m-d H:i:s', time() - 3600),
+                'finish_at' => date('Y-m-d H:i:s', time() - 60),
+                'deadline_at' => date('Y-m-d H:i:s', time() - 1),
+                'duration_seconds_snapshot' => 3600, 'nama_snapshot' => 'Historical Participant',
+                'rombel_snapshot' => '7-LE',
+            ]);
+            $historicalAttemptId = (int) $db->insertID();
+
+            $this->assertTrue($db->transCommit(), 'Could not commit Live Edit fixture.');
+            $committed = true;
+
+            $payload = [
+                'expected_revision' => 1,
+                'change_kind' => 'CONTENT',
+                'change_note' => 'Add image while participant Attempt is ACTIVE',
+                'revision' => [
+                    'expected_revision' => 1,
+                    'question_type' => 'PG',
+                    'question_text' => 'Question after Live Edit [[media:' . $newMediaId . ']]',
+                    'stimulus_text' => '',
+                    'max_point' => 1,
+                    'correct_key' => 'A',
+                    'options' => [
+                        ['text' => 'Option A'],
+                        ['text' => 'Option B'],
+                    ],
+                ],
+            ];
+            $race = $this->raceLiveEditAgainstActiveAttempt(
+                $activeAttemptId, $bankId, $questionId, $payload, $managerId
+            );
+            $this->assertTrue((bool) ($race['ok'] ?? false),
+                'Live Edit service must complete after the active Attempt lock is released: ' . json_encode($race));
+            $this->assertSame(2, (int) $race['data']['revision_no']);
+            $this->assertSame(1, (int) $race['data']['active_attempt_count']);
+
+            $activeItem = $db->table('prepared_assignment_item')->where('id', $assignments[1]['item_id'])->get()->getRowArray();
+            $historicalItem = $db->table('prepared_assignment_item')->where('id', $assignments[2]['item_id'])->get()->getRowArray();
+            $this->assertSame(2, (int) $db->table('soal')->where('id', $questionId)->get()->getRowArray()['current_revision_no']);
+            $this->assertSame(2, (int) $db->table('soal_revision')->where('soal_id', $questionId)->countAllResults());
+            $this->assertNotSame($oldRevisionId, (int) $activeItem['soal_revision_id']);
+            $this->assertSame($oldRevisionId, (int) $historicalItem['soal_revision_id'],
+                'Finished Attempt assignment must retain its historical scoring revision.');
+            $this->assertSame(1, $db->table('prepared_assignment_media')
+                ->where('prepared_assignment_id', $assignments[2]['id'])->where('media_asset_id', $oldMediaId)->countAllResults());
+            $this->assertSame(0, $db->table('prepared_assignment_media')
+                ->where('prepared_assignment_id', $assignments[2]['id'])->where('media_asset_id', $newMediaId)->countAllResults());
+
+            $bootstrap = (new \App\Services\AttemptBootstrapService())->bootstrap(
+                $participantId, $activeAttemptId, $clientUuid, 1
+            );
+            $this->assertTrue((bool) ($bootstrap['ok'] ?? false),
+                'Active Attempt bootstrap must succeed after Live Edit: ' . json_encode($bootstrap));
+            $this->assertStringContainsString('Question after Live Edit', $bootstrap['data']['package']['items'][0]['question_text']);
+            $bootstrapMediaIds = array_map(static fn(array $row): int => (int) $row['id'], $bootstrap['data']['media_manifest']);
+            $this->assertContains($newMediaId, $bootstrapMediaIds);
+            $this->assertNotContains($oldMediaId, $bootstrapMediaIds);
+
+            $status = (new \App\Services\AttemptRuntimeService())->status(
+                $participantId, $activeAttemptId, $clientUuid, 1, 1
+            );
+            $this->assertTrue((bool) ($status['ok'] ?? false));
+            $this->assertSame(2, (int) $status['data']['server_sync_revision']);
+            $this->assertCount(1, $status['data']['revision_changes']);
+            $delta = $status['data']['revision_changes'][0];
+            $this->assertSame($assignments[1]['item_id'], (int) $delta['item_id']);
+            $this->assertSame((int) $activeItem['soal_revision_id'], (int) $delta['revision_id']);
+            $deltaMediaIds = array_map(static fn(array $row): int => (int) $row['id'], $delta['media_manifest']);
+            $this->assertContains($newMediaId, $deltaMediaIds);
+            $this->assertSame($activeAttemptId, (int) $db->table('attempt_live_edit_revision')
+                ->where('attempt_id', $activeAttemptId)->get()->getRowArray()['attempt_id']);
+            $this->assertSame(1, $db->table('attempt_live_edit_revision')
+                ->where('attempt_id', $activeAttemptId)->where('server_sync_revision', 2)->countAllResults());
+            $this->assertSame('FINISHED', $db->table('attempt')->where('id', $historicalAttemptId)->get()->getRowArray()['status']);
+        } finally {
+            if (!$committed) $db->transRollback();
+        }
+    }
+
+    private function raceLiveEditAgainstActiveAttempt(
+        int $attemptId,
+        int $bankId,
+        int $questionId,
+        array $payload,
+        int $actorId
+    ): array {
+        $locker = Database::connect('tests', false);
+        $locker->transBegin();
+        $locked = $locker->query('SELECT id FROM attempt WHERE id = ? FOR UPDATE', [$attemptId])->getRowArray();
+        $this->assertNotNull($locked, 'Active Attempt must exist before the Live Edit service race.');
+
+        $token = bin2hex(random_bytes(8));
+        $started = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'cbt-hero-live-edit-' . $token . '.started';
+        $result = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'cbt-hero-live-edit-' . $token . '.result.json';
+        $log = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'cbt-hero-live-edit-' . $token . '.stdout.log';
+        $error = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'cbt-hero-live-edit-' . $token . '.stderr.log';
+        $environment = getenv();
+        $environment['CBT_HERO_CONCURRENCY_ACTION'] = 'live_edit';
+        $environment['CBT_HERO_CONCURRENCY_STARTED_FILE'] = $started;
+        $environment['CBT_HERO_CONCURRENCY_RESULT_FILE'] = $result;
+        $environment['CBT_HERO_LIVE_EDIT_BANK_ID'] = (string) $bankId;
+        $environment['CBT_HERO_LIVE_EDIT_QUESTION_ID'] = (string) $questionId;
+        $environment['CBT_HERO_LIVE_EDIT_PAYLOAD'] = json_encode($payload, JSON_THROW_ON_ERROR);
+        $environment['CBT_HERO_CONCURRENCY_ACTOR_ID'] = (string) $actorId;
+
+        $command = [
+            PHP_BINARY,
+            dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'phpunit',
+            '-c', 'phpunit.dist.xml', '--no-coverage', '--filter', 'testOperationalConcurrencyWorker',
+        ];
+        $pipes = [];
+        $process = proc_open($command, [
+            0 => ['pipe', 'r'],
+            1 => ['file', $log, 'w'],
+            2 => ['file', $error, 'w'],
+        ], $pipes, dirname(__DIR__, 2), $environment);
+        $this->assertIsResource($process, 'Could not start Live Edit service worker.');
+        fclose($pipes[0]);
+
+        try {
+            for ($i = 0; $i < 200 && !is_file($started); $i++) usleep(50000);
+            $this->assertFileExists($started, 'Live Edit worker did not reach its service call.');
+            usleep(350000);
+            $status = proc_get_status($process);
+            $this->assertTrue($status['running'], 'Live Edit must wait for the ACTIVE Attempt row lock.');
+            $this->assertTrue($locker->transCommit(), 'Could not release ACTIVE Attempt row lock.');
+            $exitCode = proc_close($process);
+            $process = null;
+            $this->assertSame(0, $exitCode,
+                'Live Edit worker failed: ' . (is_file($log) ? file_get_contents($log) : '')
+                . (is_file($error) ? file_get_contents($error) : ''));
+            $this->assertFileExists($result, 'Live Edit worker did not return a result.');
+            $decoded = json_decode((string) file_get_contents($result), true);
+            $this->assertIsArray($decoded);
+            return $decoded;
+        } finally {
+            if (is_resource($process)) {
+                $locker->transRollback();
+                proc_terminate($process);
+                proc_close($process);
+            }
+        }
+    }
+
     /**
      * Child PHPUnit entrypoint used only by the disposable MariaDB concurrency test.
      * Each invocation runs one real application service in its own PHP process/session.
@@ -1072,6 +1357,14 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             );
         } elseif ($action === 'rescore') {
             $result = (new \App\Services\RescoreService())->execute($jadwalId, $key, $actor);
+        } elseif ($action === 'live_edit') {
+            $payload = json_decode((string) getenv('CBT_HERO_LIVE_EDIT_PAYLOAD'), true);
+            $result = (new \App\Services\QuestionLiveEditService())->revise(
+                (int) getenv('CBT_HERO_LIVE_EDIT_BANK_ID'),
+                (int) getenv('CBT_HERO_LIVE_EDIT_QUESTION_ID'),
+                is_array($payload) ? $payload : [],
+                $actor
+            );
         } else {
             $this->fail('Unsupported concurrency worker action: ' . $action);
             return;

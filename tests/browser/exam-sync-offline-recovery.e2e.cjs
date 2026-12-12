@@ -105,6 +105,58 @@ async function waitForState(page, predicate) {
     try {
         await boot(page);
         await page.evaluate(async id => {
+            const runtime = window.CbtExamRuntime;
+            runtime.bootstrap.package.items = [{
+                item_id: 7, sequence_no: 1, revision_id: 1,
+                question_type: 'PG', question_text: 'Question before Live Edit',
+                max_point: 1, options: [{option_key: 'A', content_text: 'A'}]
+            }];
+            runtime.currentIndex = 0;
+            runtime.mediaMap = {};
+            let prepared = [];
+            let appliedEvents = [];
+            window.CbtExamMedia = {prepare: async items => { prepared = items; }};
+            window.CbtExamRenderer = {flushPending: async () => {}, renderIndex: () => {}};
+            runtime.setSyncState = (label, state) => { runtime.lastSyncState = {label, state}; };
+            runtime.emit = (name, detail) => { appliedEvents.push({name, detail}); };
+            const changed = await window.CbtExamSync.applyRevisionChanges([{
+                item_id: 7, sequence_no: 1, revision_id: 2,
+                question_type: 'PG', question_text: 'Question after Live Edit',
+                max_point: 1, options: [{option_key: 'A', content_text: 'A'}],
+                change_kind: 'CONTENT', change_note: 'New image',
+                answer_policy: 'PRESERVE',
+                media_manifest: [{
+                    id: 88, kind: 'IMAGE', provider: null,
+                    url: 'https://cbt-hero.test/api/attempt/' + id + '/media/88',
+                    critical: true, prefetch_order: 1
+                }]
+            }]);
+            const cachedQuestion = await window.CbtExamDb.question_cache.get([id, 7]);
+            const cachedMedia = await window.CbtExamDb.media_manifest.get([id, 88]);
+            window.__liveEditBrowserResult = {
+                changed,
+                revisionId: runtime.bootstrap.package.items[0].revision_id,
+                questionText: runtime.bootstrap.package.items[0].question_text,
+                cachedRevisionId: cachedQuestion?.revision_id,
+                cachedMediaId: cachedMedia?.media_id,
+                mediaUrl: runtime.mediaMap['88']?.url,
+                preparedCount: prepared.length,
+                eventName: appliedEvents[0]?.name
+            };
+        }, attemptId);
+        const liveEditBrowserResult = await page.evaluate(() => window.__liveEditBrowserResult);
+        assert.deepEqual(liveEditBrowserResult, {
+            changed: true,
+            revisionId: 2,
+            questionText: 'Question after Live Edit',
+            cachedRevisionId: 2,
+            cachedMediaId: 88,
+            mediaUrl: 'https://cbt-hero.test/api/attempt/' + attemptId + '/media/88',
+            preparedCount: 1,
+            eventName: 'cbt:revision-applied'
+        }, 'browser must apply Live Edit content and persist its new media manifest');
+
+        await page.evaluate(async id => {
             await window.CbtExamDb.sync_queue.put({
                 mutation_id: 'mutation-rejected-1',
                 attempt_id: id,
