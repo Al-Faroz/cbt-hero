@@ -1,0 +1,211 @@
+(() => {
+    'use strict';
+    const app = document.getElementById('psychResultApp');
+    if (!app) return;
+    const $ = id => document.getElementById(id);
+    const base = app.dataset.api;
+    const jadwalApi = app.dataset.jadwalApi;
+    const scoringApi = app.dataset.scoringApi;
+    let schedule = null;
+
+    const feedback = (message, error = false) => {
+        $('psychResultFeedback').textContent = message || '';
+        $('psychResultFeedback').className = 'cbt-inline-feedback mt-2' + (message ? (error ? ' is-error' : ' is-info') : '');
+    };
+    const api = async (url, method = 'GET', payload = null, extraHeaders = {}) => {
+        const headers = {Accept: 'application/json', ...extraHeaders};
+        if (method !== 'GET') headers['X-CSRF-TOKEN'] = document.querySelector('meta[name="csrf-token"]').content;
+        if (payload !== null) headers['Content-Type'] = 'application/json';
+        const response = await fetch(url, {
+            method, credentials: 'same-origin', headers,
+            ...(payload === null ? {} : {body: JSON.stringify(payload)}),
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok || result?.ok !== true) throw new Error(result?.error?.message || 'Permintaan gagal.');
+        return result.data;
+    };
+    const cell = value => {
+        const td = document.createElement('td'); td.textContent = value == null || value === '' ? '-' : String(value); return td;
+    };
+    const htmlToText = value => {
+        const parsed = new DOMParser().parseFromString(String(value || ''), 'text/html');
+        return (parsed.body.textContent || '').replace(/\s+/g, ' ').trim();
+    };
+    const loadSchedules = async () => {
+        const options = await api(jadwalApi + '/options');
+        const rows = options.psychology_schedules || [];
+        $('psychResultSchedule').replaceChildren(new Option('Pilih Jadwal Psikologis', ''),
+            ...rows.map(item => new Option(item.kegiatan_nama + ' · ' + item.psych_instrument_name + ' · ' + item.psych_version_label
+                + ' · ' + item.mulai_at, item.id)));
+    };
+    const renderSummary = summary => {
+        const root = $('psychResultSummary'); root.replaceChildren();
+        if (!summary) { root.textContent = 'Ringkasan belum tersedia.'; return; }
+        const counts = document.createElement('div');
+        counts.className = 'mb-2 fw-semibold';
+        counts.textContent = 'Hasil: ' + summary.result_count + ' · Scoring lengkap: ' + summary.complete_count
+            + ' · Menunggu: ' + summary.pending_count;
+        root.append(counts);
+        const format = stats => stats && stats.count
+            ? 'n=' + stats.count + ' · mean ' + stats.mean + ' · median ' + stats.median
+                + ' · min ' + stats.min + ' · max ' + stats.max + ' · SD ' + stats.standard_deviation
+            : 'Belum ada skor lengkap.';
+        const raw = document.createElement('div');
+        raw.textContent = 'Total skor mentah: ' + format(summary.raw_score);
+        root.append(raw);
+        for (const dimension of summary.dimensions || []) {
+            const line = document.createElement('div');
+            line.textContent = dimension.code + ' · ' + dimension.name + ': ' + format(dimension.statistics);
+            root.append(line);
+        }
+        const note = document.createElement('div');
+        note.className = 'text-secondary mt-2';
+        note.textContent = summary.note || 'Statistik deskriptif, bukan interpretasi klinis.';
+        root.append(note);
+    };
+    const loadResults = async () => {
+        const id = Number($('psychResultSchedule').value || 0);
+        if (!id) return;
+        const data = await api(base + '/jadwal/' + id + '/results');
+        schedule = data.schedule;
+        renderSummary(data.summary);
+        $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at);
+        $('psychExportResults').disabled = false;
+        $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : 'Finalisasi Hasil';
+        const body = $('psychResultRows'); body.replaceChildren();
+        for (const item of data.items || []) {
+            const tr = document.createElement('tr');
+            tr.append(cell(item.nomor_peserta_snapshot + ' · ' + item.nama_snapshot));
+            tr.append(cell(item.final_score));
+            tr.append(cell(item.is_final ? 'FINAL' : item.scoring_status));
+            const action = document.createElement('td');
+            const button = document.createElement('button');
+            button.type = 'button'; button.className = 'btn btn-sm btn-outline-primary';
+            button.textContent = 'Detail';
+            button.addEventListener('click', () => loadDetail(item.result_snapshot_id));
+            action.append(button); tr.append(action); body.append(tr);
+        }
+        if (!data.items?.length) {
+            const tr = document.createElement('tr'); const td = cell('Belum ada hasil yang tersedia.'); td.colSpan = 4; tr.append(td); body.append(tr);
+        }
+        await loadPending();
+        feedback((data.items || []).length + ' hasil tersedia · ' + (schedule.instrument_name || 'Instrumen Psikologi'));
+    };
+    const loadPending = async () => {
+        const id = Number($('psychResultSchedule').value || 0);
+        const data = await api(base + '/jadwal/' + id + '/pending-scoring');
+        const root = $('psychPendingRows'); root.replaceChildren();
+        if (!data.items?.length) {
+            root.textContent = 'Tidak ada koreksi tertunda.';
+            return;
+        }
+        for (const item of data.items) {
+            const meta = item.metadata_json ? JSON.parse(item.metadata_json) : {};
+            const card = document.createElement('div'); card.className = 'border rounded p-3';
+            const title = document.createElement('div'); title.className = 'fw-semibold';
+            title.textContent = item.nomor_peserta_snapshot + ' · ' + item.nama_snapshot + ' · Item ' + item.sequence_no;
+            const question = document.createElement('div'); question.className = 'mt-2';
+            question.textContent = htmlToText(item.content_html);
+            const answer = document.createElement('div'); answer.className = 'small text-secondary mt-2';
+            const value = item.answer?.text ?? item.answer?.selected ?? '';
+            answer.textContent = 'Jawaban: ' + (Array.isArray(value) ? value.join(', ') : String(value || '(kosong)'));
+            const form = document.createElement('form'); form.className = 'mt-2';
+            const score = document.createElement('input'); score.type = 'number'; score.min = '0'; score.max = String(item.max_point);
+            score.step = '0.01'; score.required = true; score.className = 'form-control form-control-sm mb-2';
+            score.placeholder = 'Nilai 0–' + item.max_point;
+            const reason = document.createElement('input'); reason.type = 'text'; reason.required = true;
+            reason.maxLength = 500; reason.className = 'form-control form-control-sm mb-2';
+            reason.placeholder = 'Alasan penilaian';
+            const submit = document.createElement('button'); submit.type = 'submit';
+            submit.className = 'btn btn-sm btn-cbt-primary'; submit.textContent = 'Simpan Nilai';
+            form.append(score, reason, submit);
+            form.addEventListener('submit', async event => {
+                event.preventDefault(); submit.disabled = true;
+                try {
+                    await api(scoringApi + '/responses/' + item.response_id + '/manual-score', 'POST', {
+                        score: Number(score.value), reason: reason.value.trim(),
+                    });
+                    await loadResults();
+                    feedback('Nilai manual tersimpan.');
+                } catch (error) { feedback(error.message, true); submit.disabled = false; }
+            });
+            card.append(title, question, answer, form); root.append(card);
+        }
+    };
+    const loadDetail = async snapshotId => {
+        try {
+            const data = await api(base + '/results/' + snapshotId);
+            const root = $('psychResultDetail'); root.replaceChildren();
+            const heading = document.createElement('div'); heading.className = 'fw-semibold mb-2';
+            heading.textContent = data.result.nama_snapshot + ' · ' + data.result.nomor_peserta_snapshot;
+            root.append(heading);
+            const score = document.createElement('div'); score.className = 'fs-5 fw-semibold mb-3';
+            score.textContent = 'Skor mentah: ' + (data.result.final_score ?? 'Belum lengkap');
+            root.append(score);
+            const dimensions = document.createElement('div'); dimensions.className = 'mb-3';
+            const dimTitle = document.createElement('div'); dimTitle.className = 'fw-semibold'; dimTitle.textContent = 'Dimensi';
+            dimensions.append(dimTitle);
+            for (const dimension of data.dimensions || []) {
+                const line = document.createElement('div');
+                line.textContent = dimension.code + ' · ' + dimension.name + ': ' + dimension.raw_score
+                    + (dimension.category ? ' · ' + dimension.category : '');
+                dimensions.append(line);
+            }
+            root.append(dimensions);
+            const note = document.createElement('div'); note.className = 'small text-secondary mb-3';
+            note.textContent = 'Norma: ' + (data.payload?.norm_status || 'belum diterapkan')
+                + '. Skor mentah bukan diagnosis atau interpretasi klinis.';
+            root.append(note);
+            const list = document.createElement('ol'); list.className = 'small ps-3';
+            for (const item of data.items || []) {
+                const li = document.createElement('li');
+                li.textContent = item.question_type + ' · skor ' + (item.raw_score ?? 'menunggu penilaian');
+                list.append(li);
+            }
+            root.append(list);
+        } catch (error) { feedback(error.message, true); }
+    };
+    $('psychExportResults').addEventListener('click', async () => {
+        const id = Number($('psychResultSchedule').value || 0);
+        if (!id) return;
+        $('psychExportResults').disabled = true;
+        try {
+            const response = await fetch(base + '/jadwal/' + id + '/export', {
+                method: 'GET', credentials: 'same-origin', headers: {Accept: 'text/csv'},
+            });
+            if (!response.ok) {
+                const result = await response.json().catch(() => null);
+                throw new Error(result?.error?.message || 'Export CSV gagal.');
+            }
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url; link.download = 'hasil-psikologi-jadwal-' + id + '.csv';
+            document.body.append(link); link.click(); link.remove();
+            URL.revokeObjectURL(url);
+            feedback('Export CSV berhasil dibuat.');
+        } catch (error) {
+            feedback(error.message, true);
+        } finally {
+            $('psychExportResults').disabled = false;
+        }
+    });
+    $('psychFinalizeResults').addEventListener('click', async () => {
+        const id = Number($('psychResultSchedule').value || 0);
+        if (!id || !schedule || schedule.results_finalized_at) return;
+        if (!window.confirm('Finalisasi hasil Psikologi? Setelah FINAL, koreksi dan perubahan hasil tidak dapat dilakukan.')) return;
+        const key = 'psych-result-finalize:' + (window.crypto?.randomUUID?.() || (Date.now() + '-' + Math.random().toString(36).slice(2)));
+        $('psychFinalizeResults').disabled = true;
+        try {
+            await api(base.replace('/psychology', '/results') + '/jadwal/' + id + '/finalize',
+                'POST', {}, {'Idempotency-Key': key});
+            await loadResults();
+            feedback('Hasil Psikologi berhasil difinalisasi.');
+        } catch (error) {
+            feedback(error.message, true);
+            $('psychFinalizeResults').disabled = false;
+        }
+    });
+    $('psychResultSchedule').addEventListener('change', () => loadResults().catch(error => feedback(error.message, true)));
+    loadSchedules().catch(error => feedback(error.message, true));
+})();

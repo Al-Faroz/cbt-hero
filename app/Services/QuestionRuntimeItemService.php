@@ -6,6 +6,12 @@ class QuestionRuntimeItemService
 {
     public function items($db, int $attemptId, int $assignmentId): array
     {
+        $psychologyCount = (int) $db->table('prepared_assignment_item')
+            ->where('prepared_assignment_id', $assignmentId)
+            ->where('psych_item_id IS NOT NULL', null, false)->countAllResults();
+        if ($psychologyCount > 0) {
+            return (new PsychologyRuntimeItemService())->items($db, $attemptId, $assignmentId);
+        }
         $rows = $this->rows($db, $assignmentId);
         $result = [];
         foreach ($rows as $row) {

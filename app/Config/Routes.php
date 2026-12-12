@@ -174,6 +174,8 @@ $routes->group(
             ['filter' => 'manager-role:master.exam.manage']);
         $routes->get('master-ujian/bank-soal', 'Manager\\Bank\\BankSoalController::index',
             ['filter' => 'manager-role:master.exam.manage']);
+        $routes->get('master-ujian/psikologi', 'Manager\\Psychology\\InstrumentController::index',
+            ['filter' => 'manager-role:master.exam.manage']);
         $routes->get('master-ujian/jadwal', 'Manager\\Schedule\\JadwalController::index',
             ['filter' => 'manager-role:master.exam.manage']);
         $routes->get('master-ujian/jadwal/(:num)/susulan', 'Manager\\Schedule\\SusulanController::index/$1',
@@ -195,6 +197,8 @@ $routes->group(
         $routes->get('hasil/rekap', 'Manager\\Report\\RekapNilaiController::index',
             ['filter' => 'manager-role:master.exam.manage']);
         $routes->get('hasil/analisis', 'Manager\\Report\\AnalisisSoalController::index',
+            ['filter' => 'manager-role:master.exam.manage']);
+        $routes->get('hasil/psikologi', 'Manager\\Psychology\\ResultController::index',
             ['filter' => 'manager-role:master.exam.manage']);
         $routes->get('hasil/export/(:segment)/xlsx', 'Manager\\Report\\ReportExportController::xlsx/$1',
             ['filter' => 'manager-role:master.exam.manage']);
@@ -284,6 +288,25 @@ $routes->group(
         $routes->put('mapel/(:num)', $mapel . 'update/$1', $filter);
         $routes->patch('mapel/(:num)/status', $mapel . 'status/$1', $filter);
         $routes->delete('mapel/(:num)', $mapel . 'remove/$1', $filter);
+
+        $psychology = 'Api\\Manager\\Psychology\\PsychologyInstrumentController::';
+        $routes->get('psychology/instruments', $psychology . 'index', $examFilter);
+        $routes->post('psychology/kegiatan/(:num)/instruments', $psychology . 'create/$1', $examFilter);
+        $routes->get('psychology/versions/(:num)', $psychology . 'detail/$1', $examFilter);
+        $routes->post('psychology/instruments/(:num)/versions', $psychology . 'createVersion/$1', $examFilter);
+        $routes->post('psychology/versions/(:num)/sections', $psychology . 'saveSection/$1', $examFilter);
+        $routes->put('psychology/versions/(:num)/sections/(:num)', $psychology . 'updateSection/$1/$2', $examFilter);
+        $routes->post('psychology/versions/(:num)/items', $psychology . 'assignItem/$1', $examFilter);
+        $routes->post('psychology/versions/(:num)/items/create', $psychology . 'createItem/$1', $examFilter);
+        $routes->put('psychology/versions/(:num)/items/revise', $psychology . 'reviseItem/$1', $examFilter);
+        $routes->post('psychology/versions/(:num)/dimensions', $psychology . 'createDimension/$1', $examFilter);
+        $routes->post('psychology/versions/(:num)/norms', $psychology . 'saveNorm/$1', $examFilter);
+        $routes->get('psychology/versions/(:num)/preflight', $psychology . 'preflight/$1', $examFilter);
+        $routes->post('psychology/versions/(:num)/publish', $psychology . 'publish/$1', $examFilter);
+        $routes->get('psychology/jadwal/(:num)/results', 'Api\\Manager\\Psychology\\PsychologyResultController::index/$1', $examFilter);
+        $routes->get('psychology/jadwal/(:num)/pending-scoring', 'Api\\Manager\\Psychology\\PsychologyResultController::pendingScoring/$1', $examFilter);
+        $routes->get('psychology/jadwal/(:num)/export', 'Api\\Manager\\Psychology\\PsychologyResultController::export/$1', $examFilter);
+        $routes->get('psychology/results/(:num)', 'Api\\Manager\\Psychology\\PsychologyResultController::detail/$1', $examFilter);
 
         $kegiatan = 'Api\\Manager\\Exam\\KegiatanController::';
         $examFilter = ['filter' => 'manager-role:master.exam.manage,api'];
