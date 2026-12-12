@@ -948,11 +948,24 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame(4, (int) $afterRescore['snapshot_version']);
             $this->assertSame(0, (int) $afterRescore['is_final']);
 
-            $finalized = (new \App\Services\ResultFinalizationService())->finalize(
+            // Commit fixture data so independent PHPUnit worker processes can see it.
+            $this->assertTrue($db->transCommit(), 'Could not commit the isolated service-race fixture.');
+            $transactionCommitted = true;
+
+            // OP-06: finalization takes the root lock first; correction and Rescore
+            // queue behind it on separate PHP processes and must reject after FINAL.
+            $raceResults = $this->raceFinalizationAgainstCorrectionAndRescore(
                 $jadwalId,
-                'ci-finalize-' . bin2hex(random_bytes(6)),
-                ['role' => 'ADMIN', 'user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit']
+                (int) $secondTextResponse['id'],
+                $managerUserId
             );
+            $finalized = $raceResults['finalize'];
+            $manualRace = $raceResults['manual'];
+            $rescoreRace = $raceResults['rescore'];
+            $this->assertFalse((bool) ($manualRace['ok'] ?? false));
+            $this->assertSame('RESULT_ALREADY_FINAL', $manualRace['code'] ?? null);
+            $this->assertFalse((bool) ($rescoreRace['ok'] ?? false));
+            $this->assertSame('RESULT_ALREADY_FINAL', $rescoreRace['code'] ?? null);
             $this->assertTrue((bool) ($finalized['ok'] ?? false), 'Manager finalization must complete: ' . json_encode($finalized));
             $this->assertTrue((bool) $finalized['data']['final']);
             $this->assertSame($susulanAttemptIds[1], (int) $db->table('official_result_pointer')
@@ -1017,18 +1030,154 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ->get()->getRowArray();
             $this->assertSame((int) $finalSnapshot['id'], (int) $pointerAfterRejectedWrites['result_snapshot_id']);
 
-            // Commit the disposable fixture before opening independent DB sessions.
-            $this->assertTrue($db->transCommit(), 'Could not commit the isolated concurrency fixture.');
-            $transactionCommitted = true;
-
-            // OP-03 and OP-06 use the same root Jadwal FOR UPDATE serialization
-            // boundary. Prove a second MariaDB connection really waits on that row.
+            // OP-03 shares the same root Jadwal lock boundary; retain the independent
+            // two-session lock probe while its full Live Edit request race is pending.
             $this->assertIndependentMariaDbSessionWaitsForScheduleLock($jadwalId);
         } finally {
             if (! $transactionCommitted) {
                 $db->transRollback();
             }
         }
+    }
+
+    /**
+     * Child PHPUnit entrypoint used only by the disposable MariaDB concurrency test.
+     * Each invocation runs one real application service in its own PHP process/session.
+     */
+    public function testOperationalConcurrencyWorker(): void
+    {
+        $this->requireMariaDbIntegration();
+        $action = (string) (getenv('CBT_HERO_CONCURRENCY_ACTION') ?: '');
+        if ($action === '') {
+            $this->markTestSkipped('Worker entrypoint is only used by the service-race parent test.');
+        }
+
+        $startedPath = (string) getenv('CBT_HERO_CONCURRENCY_STARTED_FILE');
+        $resultPath = (string) getenv('CBT_HERO_CONCURRENCY_RESULT_FILE');
+        $jadwalId = (int) getenv('CBT_HERO_CONCURRENCY_JADWAL_ID');
+        $responseId = (int) getenv('CBT_HERO_CONCURRENCY_RESPONSE_ID');
+        $actorId = (int) getenv('CBT_HERO_CONCURRENCY_ACTOR_ID');
+        $key = (string) getenv('CBT_HERO_CONCURRENCY_IDEMPOTENCY_KEY');
+        $actor = ['role' => 'ADMIN', 'user_id' => $actorId, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit concurrency'];
+
+        $this->assertNotSame('', $startedPath);
+        $this->assertNotSame('', $resultPath);
+        file_put_contents($startedPath, 'started', LOCK_EX);
+
+        if ($action === 'finalize') {
+            $result = (new \App\Services\ResultFinalizationService())->finalize($jadwalId, $key, $actor);
+        } elseif ($action === 'manual') {
+            $result = (new \App\Services\ManualOverrideService())->apply(
+                $responseId, 1, 'Concurrent correction must lose to finalization', $key, $actor
+            );
+        } elseif ($action === 'rescore') {
+            $result = (new \App\Services\RescoreService())->execute($jadwalId, $key, $actor);
+        } else {
+            $this->fail('Unsupported concurrency worker action: ' . $action);
+            return;
+        }
+
+        file_put_contents($resultPath, json_encode($result, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), LOCK_EX);
+        $this->assertIsArray($result);
+    }
+
+    /**
+     * Queue three real service calls behind one held root Jadwal lock.
+     * Finalization is started first; ManualOverride and Rescore must observe FINAL.
+     */
+    private function raceFinalizationAgainstCorrectionAndRescore(
+        int $jadwalId,
+        int $responseId,
+        int $actorId
+    ): array {
+        $locker = Database::connect('tests', false);
+        $locker->transBegin();
+        $locked = $locker->query('SELECT id FROM jadwal WHERE id = ? FOR UPDATE', [$jadwalId])->getRowArray();
+        $this->assertNotNull($locked, 'Root Jadwal must exist before the service race.');
+
+        $workers = [];
+        $released = false;
+        try {
+            $workers['finalize'] = $this->startConcurrencyWorker('finalize', $jadwalId, $responseId, $actorId);
+            usleep(250000);
+            $workers['manual'] = $this->startConcurrencyWorker('manual', $jadwalId, $responseId, $actorId);
+            usleep(250000);
+            $workers['rescore'] = $this->startConcurrencyWorker('rescore', $jadwalId, $responseId, $actorId);
+            usleep(250000);
+
+            $this->assertTrue($locker->transCommit(), 'Could not release root Jadwal lock for service race.');
+            $released = true;
+
+            $results = [];
+            foreach ($workers as $name => $worker) {
+                $exitCode = proc_close($worker['process']);
+                $workers[$name]['process'] = null;
+                $this->assertSame(
+                    0,
+                    $exitCode,
+                    'Concurrency worker ' . $name . ' failed: ' . (is_file($worker['log']) ? file_get_contents($worker['log']) : '')
+                        . (is_file($worker['error']) ? file_get_contents($worker['error']) : '')
+                );
+                $this->assertFileExists($worker['result']);
+                $decoded = json_decode((string) file_get_contents($worker['result']), true);
+                $this->assertIsArray($decoded, 'Worker ' . $name . ' did not return JSON result.');
+                $results[$name] = $decoded;
+            }
+
+            $this->assertTrue((bool) ($results['finalize']['ok'] ?? false),
+                'Finalization must win the queued root lock: ' . json_encode($results['finalize']));
+            return $results;
+        } finally {
+            if (! $released) $locker->transRollback();
+            foreach ($workers as $worker) {
+                if (is_resource($worker['process'] ?? null)) {
+                    proc_terminate($worker['process']);
+                    proc_close($worker['process']);
+                }
+            }
+        }
+    }
+
+    private function startConcurrencyWorker(
+        string $action,
+        int $jadwalId,
+        int $responseId,
+        int $actorId
+    ): array {
+        $token = bin2hex(random_bytes(8));
+        $base = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'cbt-hero-race-' . $token;
+        $started = $base . '.started';
+        $result = $base . '.result.json';
+        $log = $base . '.stdout.log';
+        $error = $base . '.stderr.log';
+        $environment = getenv();
+        $environment['CBT_HERO_CONCURRENCY_ACTION'] = $action;
+        $environment['CBT_HERO_CONCURRENCY_STARTED_FILE'] = $started;
+        $environment['CBT_HERO_CONCURRENCY_RESULT_FILE'] = $result;
+        $environment['CBT_HERO_CONCURRENCY_JADWAL_ID'] = (string) $jadwalId;
+        $environment['CBT_HERO_CONCURRENCY_RESPONSE_ID'] = (string) $responseId;
+        $environment['CBT_HERO_CONCURRENCY_ACTOR_ID'] = (string) $actorId;
+        $environment['CBT_HERO_CONCURRENCY_IDEMPOTENCY_KEY'] = 'ci-race-' . $action . '-' . $token;
+
+        $command = [
+            PHP_BINARY,
+            dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . 'phpunit',
+            '-c', 'phpunit.dist.xml', '--no-coverage', '--filter', 'testOperationalConcurrencyWorker',
+        ];
+        $pipes = [];
+        $process = proc_open($command, [
+            0 => ['pipe', 'r'],
+            1 => ['file', $log, 'w'],
+            2 => ['file', $error, 'w'],
+        ], $pipes, dirname(__DIR__, 2), $environment);
+        $this->assertIsResource($process, 'Could not start ' . $action . ' service worker.');
+        fclose($pipes[0]);
+
+        for ($attempt = 0; $attempt < 200 && ! is_file($started); $attempt++) {
+            usleep(50000);
+        }
+        $this->assertFileExists($started, 'Worker ' . $action . ' did not reach its service call.');
+        return compact('process', 'started', 'result', 'log', 'error');
     }
 
     /**
