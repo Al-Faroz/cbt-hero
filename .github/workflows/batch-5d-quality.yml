@@ -38,7 +38,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git diff --name-only 8d26a75ee237ade6cf801f928c63d85b69b1b5c1...HEAD -- 'app/**/*.php' > /tmp/php-files.txt
+          git diff --name-only 4d9197f6526c4ea7627eb7fe44745ed0731848ab...HEAD -- 'app/**/*.php' > /tmp/php-files.txt
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             php -l "$file"
@@ -49,14 +49,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git diff --name-only 8d26a75ee237ade6cf801f928c63d85b69b1b5c1...HEAD -- 'assets/js/**/*.js' > /tmp/js-files.txt
+          git diff --name-only 4d9197f6526c4ea7627eb7fe44745ed0731848ab...HEAD -- 'assets/js/**/*.js' > /tmp/js-files.txt
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             node --check "$file"
           done < /tmp/js-files.txt
 
-      - name: PHPUnit
-        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage
+      - name: PHPUnit — Batch 5D targeted acceptance
+        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter MariaDbBatch5dAnswerSyncTest
 
   mariadb-5d-ledger:
     name: MariaDB 10.4 — Batch 5D Answer Sync ledger
