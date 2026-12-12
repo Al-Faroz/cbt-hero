@@ -304,6 +304,16 @@ class PsychologyInstrumentService
             if ($section === null || $item === null || $revision === null) {
                 $db->transRollback(); return $this->error(422, 'ITEM_VERSION_MISMATCH', 'Item, revisi, dan section harus berasal dari instrumen/versi yang sama.');
             }
+            if ((string) $revision['item_type'] !== (string) $section['response_mode']) {
+                $db->transRollback(); return $this->error(422, 'ITEM_TYPE_MISMATCH', 'Tipe revisi item harus sama dengan tipe respons section.');
+            }
+            $optionCount = $db->table('psych_option')->where('psych_item_revision_id', $revisionId)->countAllResults();
+            if ($section['section_type'] === 'OBJECTIVE' && $optionCount < 2) {
+                $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Item objektif memerlukan minimal dua opsi respons.');
+            }
+            if ($section['section_type'] === 'WRITTEN' && $optionCount > 0) {
+                $db->transRollback(); return $this->error(422, 'OPTIONS_NOT_ALLOWED', 'Item isian tidak menggunakan opsi respons.');
+            }
             $db->table('psych_version_item')->insert([
                 'psych_instrument_version_id' => $versionId, 'psych_section_id' => $sectionId,
                 'psych_item_id' => $itemId, 'psych_item_revision_id' => $revisionId,
