@@ -2,7 +2,7 @@
 
 Tanggal: 30 November 2026  
 Branch: `feat/batch-5g-integration-hardening`  
-Status: **SOURCE AUDIT + FIXES APPLIED — NOT TESTED**
+Status: **SOURCE AUDIT + FIXES APPLIED — FOCUSED CI PASS; FULL OPERATIONAL ACCEPTANCE DEFERRED**
 
 ## Cakupan audit
 
@@ -143,3 +143,8 @@ Seluruh halaman dan API Hasil Psikologi saat ini dilindungi permission `master.e
 **Temuan:** START/RESUME hanya menolak proof kosong. String sembarang yang tidak kosong berpotensi lolos, padahal verifier signature/challenge APK belum dibuat. Acceptance E65 sudah menyebut verifier sebagai syarat, tetapi implementasi belum memenuhi verifikasi tersebut.
 
 **Perbaikan pengamanan sementara:** Jadwal dengan `exam_browser_required=1` kini fail-closed. Proof kosong ditolak `EXAM_BROWSER_REQUIRED`; proof non-kosong ditolak `EXAM_BROWSER_VERIFIER_UNAVAILABLE` sampai verifier APK/server tersedia. Tidak ada klaim bahwa Exambro sudah tervalidasi. Implementasi verifier dan acceptance E65 positif/negatif tetap menjadi pekerjaan batch APK tersendiri.
+
+
+## Focused CI follow-up — 12 December 2026
+
+Batch 5G workflow run `48962719169`: PHP 8.2/8.3 changed-file lint, JavaScript syntax, PHPUnit (16 tests / 72 assertions per PHP version), ordered MariaDB 10.4 migrations and Psychology runtime regression (1 test / 30 assertions) PASS. This evidence does not claim full HTTP/browser, concurrency/fault-injection, media lifecycle, physical mobile/Exambro, export-fixture or operational-scale load acceptance; those remain deferred as recorded in the Batch 5G acceptance document.
