@@ -1,6 +1,6 @@
 # CBT-HERO — Phase 5F Psychology Acceptance
 
-Status: **IN PROGRESS — PHP/JS syntax, focused PHPUnit, MariaDB migration and response-service checks have passed; full runtime/operational acceptance remains open.**  
+Status: **FOCUSED PASS — PHP 8.2/8.3, JavaScript syntax, PHPUnit and MariaDB 10.4 runtime/migration checks pass. Full HTTP/browser/mobile and operational acceptance remain deferred.**  
 Scope: Psychology instrument authoring, immutable versions, Jadwal, Preparation, Attempt, sync, scoring, result snapshot, and manager review.
 
 | ID | Scenario | Acceptance |
@@ -51,3 +51,18 @@ Scope: Psychology instrument authoring, immutable versions, Jadwal, Preparation,
 | P33 | Jawab item LIKERT, FORCED_CHOICE, dan SELECT_ONE. | Ketiganya menerima tepat satu opsi yang tersedia dan menggunakan aturan skor eksplisit pada matriks. |
 | P34 | Publikasikan matriks MOST_LEAST. | Setiap opsi mempunyai aturan MOST dan LEAST; preflight menghitung maksimum dari seluruh pasangan terurut yang berbeda dan menolak jika melampaui Max Point. |
 | P35 | Buat snapshot MATRIX dan MANUAL untuk MOST_LEAST. | Snapshot MATRIX menjumlahkan poin MOST/LEAST ke skor mentah dan dimensi; mode MANUAL menunggu koreksi, lalu memasukkan skor manual ke dimensi sesuai bobot versi. |
+
+## Verified CI evidence — 2026-12-12
+
+- Workflow run: `48961024026` — all three jobs PASS.
+- PHP 8.2 and 8.3: changed-file PHP lint, changed-file JavaScript syntax, and PHPUnit `OK (6 tests, 16 assertions)`.
+- MariaDB 10.4 disposable database: base schema + Phase 6D prerequisite + Phase 5F migration; InnoDB tables, unique indexes, exact-version foreign keys, and dimension allocation constraints PASS.
+- MariaDB Psychology runtime service acceptance: `OK (1 test, 30 assertions)`; covers LIKERT validation, MOST_LEAST distinct/unknown/partial validation and role scoring, MATRIX/MANUAL snapshot scoring, exact-version Preparation, frozen runtime metadata, and Psychology Attempt bootstrap returning MOST_LEAST items/options/answers.
+- No local or production database was modified.
+
+### Deferred, non-blocking acceptance
+
+- Full browser/HTTP end-to-end for START → bootstrap → MOST_LEAST UI → durable Answer Sync → finalization.
+- Susulan replacement/reconciliation with Psychology attempts; media extraction/manifest full lifecycle; real-device/mobile and offline recovery.
+- Load/concurrency testing at operational scale and granular Psychology-result permissions beyond `master.exam.manage`.
+- Norm application remains explicit-only; advanced analysis/report templates remain outside this Batch 5F merge.
