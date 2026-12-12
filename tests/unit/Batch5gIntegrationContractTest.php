@@ -32,7 +32,7 @@ final class Batch5gIntegrationContractTest extends CIUnitTestCase
     {
         foreach (['Services/ResultFinalizationService.php', 'Services/RescoreService.php'] as $path) {
             $source = $this->source($path);
-            self::assertStringContainsString("where('a.root_jadwal_id', \\$jadwalId)", $source);
+            self::assertStringContainsString("where('a.root_jadwal_id', \$jadwalId)", $source);
             self::assertStringContainsString('PSYCHOLOGY_VERSION_MISMATCH', $source);
         }
     }
