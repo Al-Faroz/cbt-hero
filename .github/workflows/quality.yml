@@ -156,6 +156,7 @@ jobs:
           mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_6D_ANSWER_SYNC_IDEMPOTENCY_UPGRADE.sql
           mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql
           mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_9_MANUAL_SCORE_IDEMPOTENCY_UPGRADE.sql
+          mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_psychology_test < docs/CBT-HERO_PHASE_OP03_LIVE_EDIT_REVISION_EVENTS_UPGRADE.sql
 
       - name: Verify MariaDB Psychology integration connection and schema
         env:
