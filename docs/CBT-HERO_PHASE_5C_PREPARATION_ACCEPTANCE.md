@@ -138,8 +138,8 @@ nya masih sesuai tidak dibuat ulang.
 **PASS — subset service/database yang benar-benar dijalankan.**
 
 Workflow MariaDB 10.4 disposable GitHub Actions:
-- Run: `48957920325`
-- Commit: `c54e62213ea92814a5731d3adca73c8c7d9d12f3`
+- Run: `48958117505`
+- Commit: `d9e1366accbcd9b92c10e787388d52c45b2df33b`
 - PHP lint + PHPUnit: PASS pada PHP 8.2 dan 8.3.
 - MariaDB schema/constraint smoke: PASS.
 - `MariaDbBatch5cPreparationTest`: **2 tests, 58 assertions PASS**.
