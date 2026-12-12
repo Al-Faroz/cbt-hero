@@ -70,3 +70,7 @@ Jangan merge atau deploy berdasarkan audit source saja. Sebelum produksi, dua ke
 - norma/populasi mana yang boleh dipakai untuk interpretasi Psikologi, jika fitur itu memang dikehendaki.
 
 Pekerjaan verifier APK/server Exambro harus diselesaikan sebelum Jadwal Exambro-required diaktifkan. Sampai saat itu, fail-closed guard tetap berlaku.
+
+## Focused CI follow-up — 12 December 2026
+
+Batch 5G workflow run `48962719169`: PHP 8.2/8.3 changed-file lint, JavaScript syntax, PHPUnit (16 tests / 72 assertions per PHP version), ordered MariaDB 10.4 migrations and Psychology runtime regression (1 test / 30 assertions) PASS. This evidence does not claim full HTTP/browser, concurrency/fault-injection, media lifecycle, physical mobile/Exambro, export-fixture or operational-scale load acceptance; those remain deferred as recorded in the Batch 5G acceptance document.
