@@ -1687,7 +1687,7 @@ Terdapat 18 indeks non-FK pada dump yang belum ada di schema v1.0:
 - `psych_version_item`: `uq_psych_version_sequence`, `uq_psych_version_item`, `idx_psych_version_section`
 - `psych_version_item_dimension`: `uq_psych_version_item_dimension`, `idx_psych_item_dimension`
 - `psych_version_norm`: `idx_psych_version_norm`
-- `score_adjustment_log` (upgrade Phase 9): `uq_score_adjustment_idempotency_key`
+
 
 Jumlah yang benar pada daftar dump-only di atas adalah **18 indeks non-FK**. Di luar dump, upgrade Phase 9 menambahkan satu unique index `uq_score_adjustment_idempotency_key`; schema v1.0 juga memiliki satu indeks Phase 5P (`idx_attempt_root_status_membership`) yang tidak terdapat pada dump. Candidate baseline memasukkan kedua perubahan upgrade tersebut.
 
@@ -1713,3 +1713,6 @@ File kandidat **belum menggantikan** `CBT-HERO_SCHEMA_v1.0.sql` sebagai baseline
 Dump sumber memuat data operasional sensitif, termasuk record session dan kolom credential/token. Tidak ada nilai credential atau session yang disalin ke dokumen atau DDL kandidat. Dump mentah tidak boleh dimasukkan ke repository atau dibagikan sebagai artefak publik.
 
 Tidak ada DDL/DML yang dijalankan pada database lokal. Pembuatan DDL kandidat hanya dilakukan dari struktur; seluruh statement INSERT dan seed AUTO_INCREMENT dari dump dikecualikan.
+
+
+Upgrade tambahan yang belum ada pada dump: Phase 9 menambahkan unique index `uq_score_adjustment_idempotency_key` pada `score_adjustment_log`. Indeks ini dicatat terpisah dari 18 indeks dump-only di atas.
