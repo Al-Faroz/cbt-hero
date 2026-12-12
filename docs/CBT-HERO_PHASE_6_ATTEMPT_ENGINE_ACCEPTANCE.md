@@ -144,8 +144,8 @@ phase operasional; browser biasa tanpa proof ditolak.
 **PASS — subset Answer Sync service/database.**
 
 Workflow MariaDB 10.4 disposable GitHub Actions:
-- Run: `48957937026`
-- Commit test: `fbd1b4bf0cacca59f218cc9bf7eb84dd65aab6ee`
+- Run: `48958127455`
+- Commit test: `056b5f41f95c35efee37c55ea26481a159ba5639`
 - PHP lint + PHPUnit: PASS pada PHP 8.2 dan 8.3.
 - Migration ledger + FK/unique/index smoke: PASS.
 - `MariaDbBatch5dAnswerSyncTest`: **1 test, 30 assertions PASS** (termasuk ParticipantOperationService replay).
