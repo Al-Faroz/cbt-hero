@@ -254,3 +254,75 @@ jobs:
             find writable/logs -maxdepth 1 -type f -name '*.log' -print -exec tail -n 160 {} \; 2>/dev/null || true
             exit 1
           }
+
+  mariadb-reconciled-schema-candidate:
+    name: MariaDB 10.4 — reconciled schema candidate
+    runs-on: ubuntu-24.04
+    services:
+      mariadb:
+        image: mariadb:10.4
+        env:
+          MYSQL_ROOT_PASSWORD: cbt-hero-ci
+          MYSQL_DATABASE: cbt_hero_reconciled_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: curl, fileinfo, gd, intl, mbstring, mysqli, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+
+      - name: Import reconciled DDL-only candidate
+        env:
+          MYSQL_PWD: cbt-hero-ci
+        run: |
+          mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_reconciled_test < docs/CBT-HERO_SCHEMA_RECONCILED_CANDIDATE_2026-12-12.sql
+
+      - name: Compare query plans with representative synthetic data
+        env:
+          CBT_HERO_TEST_DB_HOST: 127.0.0.1
+          CBT_HERO_TEST_DB_PORT: 3306
+          CBT_HERO_TEST_DB_USER: root
+          CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_TEST_DB_NAME: cbt_hero_reconciled_test
+        run: |
+          set -euo pipefail
+          php -l tests/database/query_plan_representative_fixture.php
+          php tests/database/query_plan_representative_fixture.php | tee /tmp/cbt-hero-query-plans.json
+          test -s /tmp/cbt-hero-query-plans.json
+
+      - name: Run MariaDB psychology integration against candidate baseline
+        env:
+          CI_ENVIRONMENT: testing
+          CBT_HERO_WEB_DB_DRIVER: MySQLi
+          CBT_HERO_WEB_DB_HOST: 127.0.0.1
+          CBT_HERO_WEB_DB_PORT: 3306
+          CBT_HERO_WEB_DB_USER: root
+          CBT_HERO_WEB_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_WEB_DB_NAME: cbt_hero_reconciled_test
+          CBT_HERO_TEST_DB_DRIVER: MySQLi
+          CBT_HERO_TEST_DB_HOST: 127.0.0.1
+          CBT_HERO_TEST_DB_PORT: 3306
+          CBT_HERO_TEST_DB_USER: root
+          CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_TEST_DB_NAME: cbt_hero_reconciled_test
+        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter MariaDbPsychologySchemaTest
