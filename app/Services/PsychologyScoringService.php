@@ -86,11 +86,16 @@ class PsychologyScoringService
                     $selected = is_array($value) ? array_map('strval', $value)
                         : (is_string($value) && $value !== '' ? [$value] : []);
                 }
-                if ((string) $version['scoring_model'] === 'MANUAL') {
-                    if (!$selected) {
-                        $raw = 0.0;
-                        $state = 'AUTO_ZERO';
-                    } elseif ($row['effective_score'] === null) {
+                $most = is_array($answer) ? (string) ($answer['most'] ?? '') : '';
+                $least = is_array($answer) ? (string) ($answer['least'] ?? '') : '';
+                $hasResponse = $mode === 'MOST_LEAST'
+                    ? ($most !== '' && $least !== '' && $most !== $least)
+                    : (bool) $selected;
+                if (!$hasResponse) {
+                    $raw = 0.0;
+                    $state = 'AUTO_ZERO';
+                } elseif ((string) $version['scoring_model'] === 'MANUAL') {
+                    if ($row['effective_score'] === null) {
                         $complete = false; $manualPending++;
                         $state = 'PENDING_MANUAL';
                     } else {
@@ -104,14 +109,19 @@ class PsychologyScoringService
                         }
                         $state = 'MANUAL_COMPLETE';
                     }
-                } elseif ($selected) {
+                } else {
+                    $lookupKeys = $mode === 'MOST_LEAST' ? [$most, $least] : $selected;
                     $matrix = $db->table('psych_scoring_matrix AS sm')
                         ->select('sm.psych_dimension_id, sm.points, sm.response_role, o.option_key')
                         ->join('psych_option AS o', 'o.id = sm.psych_option_id')
                         ->where('sm.psych_item_revision_id', (int) $row['psych_item_revision_id'])
-                        ->whereIn('o.option_key', $selected)->get()->getResultArray();
+                        ->whereIn('o.option_key', $lookupKeys)->get()->getResultArray();
                     foreach ($matrix as $entry) {
-                        if ($entry['response_role'] === 'IGNORE') continue;
+                        $applies = $mode === 'MOST_LEAST'
+                            ? (($entry['response_role'] === 'MOST' && $entry['option_key'] === $most)
+                                || ($entry['response_role'] === 'LEAST' && $entry['option_key'] === $least))
+                            : ($entry['response_role'] !== 'IGNORE');
+                        if (!$applies) continue;
                         $dimensionId = (int) $entry['psych_dimension_id'];
                         if (isset($dimensionScores[$dimensionId]))
                             $dimensionScores[$dimensionId]['raw_score'] += (float) $entry['points'];
