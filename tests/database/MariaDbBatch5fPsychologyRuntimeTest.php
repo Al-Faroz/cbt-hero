@@ -126,6 +126,124 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             ], ['selected' => 'SETUJU']);
             $this->assertTrue($likert['ok']);
             $this->assertEquals(3.0, $likert['auto_score']);
+
+            $db->table('psych_instrument_version')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'version_no' => 1,
+                'version_label' => 'v1',
+                'status' => 'READY',
+                'scoring_model' => 'MATRIX',
+                'fingerprint' => str_repeat('b', 64),
+            ]);
+            $versionId = (int) $db->insertID();
+            $db->table('psych_version_dimension')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'psych_dimension_id' => $dimensionId,
+                'sort_order' => 1,
+            ]);
+
+            $db->table('rombel')->insert([
+                'tingkat' => 7,
+                'kode_rombel' => 'T' . strtoupper(substr($suffix, 0, 5)),
+                'display_name' => 'Test ' . $suffix,
+            ]);
+            $rombelId = (int) $db->insertID();
+            $db->table('peserta')->insert([
+                'nisn' => 'N' . strtoupper(substr($suffix, 0, 10)),
+                'nama' => 'Peserta ' . $suffix,
+                'jenis_kelamin' => 'L',
+                'rombel_id' => $rombelId,
+            ]);
+            $pesertaId = (int) $db->insertID();
+            $db->table('peserta_kegiatan')->insert([
+                'kegiatan_id' => $kegiatanId,
+                'peserta_id' => $pesertaId,
+                'nisn_snapshot' => 'N' . strtoupper(substr($suffix, 0, 10)),
+                'nama_snapshot' => 'Peserta ' . $suffix,
+                'jenis_kelamin_snapshot' => 'L',
+                'rombel_snapshot' => 'Test ' . $suffix,
+            ]);
+            $pesertaKegiatanId = (int) $db->insertID();
+            $db->table('jadwal')->insert([
+                'kegiatan_id' => $kegiatanId,
+                'psych_instrument_id' => $instrumentId,
+                'psych_instrument_version_id' => $versionId,
+                'mulai_at' => '2026-12-12 08:00:00',
+                'batas_mulai_at' => '2026-12-12 09:00:00',
+                'durasi_seconds' => 3600,
+            ]);
+            $jadwalId = (int) $db->insertID();
+            $db->table('prepared_assignment')->insert([
+                'generated_for_jadwal_id' => $jadwalId,
+                'psych_instrument_version_id' => $versionId,
+                'peserta_kegiatan_id' => $pesertaKegiatanId,
+                'source_version' => 'psych-v1',
+                'fingerprint' => str_repeat('b', 64),
+                'status' => 'READY',
+            ]);
+            $assignmentId = (int) $db->insertID();
+            $db->table('prepared_assignment_item')->insert([
+                'prepared_assignment_id' => $assignmentId,
+                'sequence_no' => 1,
+                'psych_item_id' => $mostItemId,
+                'psych_item_revision_id' => $mostRevisionId,
+                'metadata_json' => json_encode([
+                    'domain' => 'PSYCHOLOGY',
+                    'section_type' => 'OBJECTIVE',
+                    'response_mode' => 'MOST_LEAST',
+                    'scoring_model' => 'MATRIX',
+                    'max_point' => 3,
+                    'dimension_map' => [['psych_dimension_id' => $dimensionId, 'weight_percent' => 100]],
+                ]),
+            ]);
+            $assignmentItemId = (int) $db->insertID();
+            $db->table('attempt')->insert([
+                'peserta_id' => $pesertaId,
+                'peserta_kegiatan_id' => $pesertaKegiatanId,
+                'jadwal_id' => $jadwalId,
+                'root_jadwal_id' => $jadwalId,
+                'prepared_assignment_id' => $assignmentId,
+                'start_at' => '2026-12-12 08:00:00',
+                'deadline_at' => '2026-12-12 09:00:00',
+                'duration_seconds_snapshot' => 3600,
+                'nama_snapshot' => 'Peserta ' . $suffix,
+                'rombel_snapshot' => 'Test ' . $suffix,
+            ]);
+            $attemptId = (int) $db->insertID();
+            $db->table('attempt_response')->insert([
+                'attempt_id' => $attemptId,
+                'prepared_assignment_item_id' => $assignmentItemId,
+                'answer_payload' => json_encode(['most' => 'A', 'least' => 'B']),
+                'auto_score' => 2.5,
+                'effective_score' => 2.5,
+                'scoring_state' => 'AUTO',
+            ]);
+
+            $attempt = ['id' => $attemptId, 'prepared_assignment_id' => $assignmentId];
+            $snapshot = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt);
+            $this->assertSame('COMPLETE', $snapshot['scoring_status']);
+            $this->assertEquals(2.5, $snapshot['final_score']);
+            $this->assertEquals(2.5, $snapshot['dimensions'][0]['raw_score']);
+
+            $db->table('psych_instrument_version')->where('id', $versionId)->update(['scoring_model' => 'MANUAL']);
+            $db->table('attempt_response')->where('attempt_id', $attemptId)->update([
+                'effective_score' => null,
+                'manual_score' => null,
+                'scoring_state' => 'PENDING_MANUAL',
+            ]);
+            $pendingSnapshot = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt);
+            $this->assertSame('IN_PROCESS', $pendingSnapshot['scoring_status']);
+            $this->assertNull($pendingSnapshot['final_score']);
+
+            $db->table('attempt_response')->where('attempt_id', $attemptId)->update([
+                'effective_score' => 1.5,
+                'manual_score' => 1.5,
+                'scoring_state' => 'MANUAL',
+            ]);
+            $manualSnapshot = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt);
+            $this->assertSame('COMPLETE', $manualSnapshot['scoring_status']);
+            $this->assertEquals(1.5, $manualSnapshot['final_score']);
+            $this->assertEquals(1.5, $manualSnapshot['dimensions'][0]['raw_score']);
         } finally {
             $db->transRollback();
         }
