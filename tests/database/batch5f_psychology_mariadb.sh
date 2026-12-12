@@ -31,9 +31,9 @@ for table in psych_instrument_version psych_section psych_version_item psych_ver
   assert_equals "InnoDB" "$engine" "$table uses InnoDB"
 done
 
-assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_instrument_version' AND INDEX_NAME='uq_psych_instrument_version' AND NON_UNIQUE=0")" "instrument version number is unique"
-assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_version_item' AND INDEX_NAME='uq_psych_version_sequence' AND NON_UNIQUE=0")" "item sequence is unique per version"
-assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_version_item_dimension' AND INDEX_NAME='uq_psych_version_item_dimension' AND NON_UNIQUE=0")" "dimension allocation is unique per version item"
+assert_equals "1" "$(query "SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_instrument_version' AND INDEX_NAME='uq_psych_instrument_version' AND NON_UNIQUE=0")" "instrument version number is unique"
+assert_equals "1" "$(query "SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_version_item' AND INDEX_NAME='uq_psych_version_sequence' AND NON_UNIQUE=0")" "item sequence is unique per version"
+assert_equals "1" "$(query "SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_version_item_dimension' AND INDEX_NAME='uq_psych_version_item_dimension' AND NON_UNIQUE=0")" "dimension allocation is unique per version item"
 
 for table in prepared_assignment jadwal; do
   fk="$(query "SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table' AND COLUMN_NAME='psych_instrument_version_id' AND REFERENCED_TABLE_NAME='psych_instrument_version'")"
