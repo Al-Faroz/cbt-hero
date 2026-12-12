@@ -75,6 +75,14 @@ final class Batch5gIntegrationContractTest extends CIUnitTestCase
         self::assertStringContainsString('VERSION_MISMATCH', $results);
     }
 
+    public function testParticipantDiscoveryUsesTheMatchingDomainPreparationGate(): void
+    {
+        $source = $this->source('Services/ParticipantExamDiscoveryService.php');
+        self::assertStringContainsString('new PsychologyPreparationService()', $source);
+        self::assertStringContainsString('new PreparationService()', $source);
+        self::assertStringContainsString('readyAssignmentForStart', $source);
+    }
+
     public function testPsychologyResultPageAndAdjustmentHistoryRemainProtectedAndPrivate(): void
     {
         $routes = file_get_contents(APPPATH . 'Config/Routes.php');
