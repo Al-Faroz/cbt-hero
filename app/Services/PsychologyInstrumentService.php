@@ -750,19 +750,42 @@ class PsychologyInstrumentService
                 $optionPoints = [];
                 foreach ($matrixRows as $matrixRow) {
                     $optionId = (int) $matrixRow['psych_option_id'];
-                    $optionPoints[$optionId] = ($optionPoints[$optionId] ?? 0.0)
-                        + ((string) $matrixRow['response_role'] === 'IGNORE' ? 0.0 : (float) $matrixRow['points']);
-                }
-                foreach ($optionRows as $option) {
-                    if (!array_key_exists((int) $option['id'], $optionPoints)) {
-                        $errors[] = 'Opsi ' . $option['id'] . ' pada item #' . $item['psych_item_id'] . ' belum memiliki aturan skor.';
+                    $role = (string) $matrixRow['response_role'];
+                    if ($role !== 'IGNORE') {
+                        $optionPoints[$optionId][$role] = ($optionPoints[$optionId][$role] ?? 0.0)
+                            + (float) $matrixRow['points'];
                     }
                 }
-                $possibleScores = array_values($optionPoints);
                 $responseMode = (string) ($item['response_mode'] ?? '');
-                $maximumPossible = $responseMode === 'SINGLE_CHOICE'
-                    ? max([0.0, ...$possibleScores])
-                    : array_sum(array_map(static fn(float $score): float => max(0.0, $score), $possibleScores));
+                foreach ($optionRows as $option) {
+                    $optionId = (int) $option['id'];
+                    if ($responseMode === 'MOST_LEAST') {
+                        if (!isset($optionPoints[$optionId]['MOST']) || !isset($optionPoints[$optionId]['LEAST'])) {
+                            $errors[] = 'Opsi ' . $optionId . ' pada item MOST_LEAST #' . $item['psych_item_id']
+                                . ' harus memiliki aturan skor MOST dan LEAST.';
+                        }
+                    } elseif (!isset($optionPoints[$optionId]['SELECT']) && !isset($optionPoints[$optionId]['REVERSE'])) {
+                        $errors[] = 'Opsi ' . $optionId . ' pada item #' . $item['psych_item_id'] . ' belum memiliki aturan skor.';
+                    }
+                }
+                if ($responseMode === 'MOST_LEAST') {
+                    $maximumPossible = 0.0;
+                    foreach ($optionRows as $mostOption) {
+                        foreach ($optionRows as $leastOption) {
+                            if ((int) $mostOption['id'] === (int) $leastOption['id']) continue;
+                            $pairScore = (float) ($optionPoints[(int) $mostOption['id']]['MOST'] ?? 0)
+                                + (float) ($optionPoints[(int) $leastOption['id']]['LEAST'] ?? 0);
+                            $maximumPossible = max($maximumPossible, $pairScore);
+                        }
+                    }
+                } else {
+                    $possibleScores = array_map(static function (array $roles): float {
+                        return (float) ($roles['SELECT'] ?? $roles['REVERSE'] ?? 0.0);
+                    }, $optionPoints);
+                    $maximumPossible = in_array($responseMode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)
+                        ? max([0.0, ...$possibleScores])
+                        : array_sum(array_map(static fn(float $score): float => max(0.0, $score), $possibleScores));
+                }
                 if ($maximumPossible > (float) $item['max_point'] + 0.0001) {
                     $errors[] = 'Skor maksimum matriks item #' . $item['psych_item_id']
                         . ' melebihi Max Point yang ditetapkan (' . $item['max_point'] . ').';
