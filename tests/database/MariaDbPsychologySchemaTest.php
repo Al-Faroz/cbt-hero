@@ -1691,7 +1691,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 'rombel_snapshot' => '7-OP03',
             ]);
 
-            $liveEdit = (new \\App\\Services\\QuestionLiveEditService())->revise(
+            $liveEdit = (new \App\Services\QuestionLiveEditService())->revise(
                 $bankId,
                 $questionId,
                 [
@@ -1727,7 +1727,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ->where('media_asset_id', $newMediaId)->countAllResults());
 
             $attempt = $db->table('attempt')->where('id', $activeAttemptId)->get()->getRowArray();
-            $delta = (new \\App\\Services\\AttemptRuntimeService())->revisions(
+            $delta = (new \App\Services\AttemptRuntimeService())->revisions(
                 $pesertaId, $activeAttemptId, $clientUuid, 1, 1
             );
             $this->assertTrue((bool) ($delta['ok'] ?? false),
@@ -1743,7 +1743,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 (string) $change['media_manifest'][0]['url']
             );
 
-            $bootstrap = (new \\App\\Services\\AttemptBootstrapService())->bootstrap(
+            $bootstrap = (new \App\Services\AttemptBootstrapService())->bootstrap(
                 $pesertaId, $activeAttemptId, $clientUuid, 1
             );
             $this->assertTrue((bool) ($bootstrap['ok'] ?? false),
@@ -1751,11 +1751,11 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertCount(1, $bootstrap['data']['media_manifest']);
             $this->assertSame($newMediaId, (int) $bootstrap['data']['media_manifest'][0]['id']);
 
-            $ownedMedia = (new \\App\\Services\\AttemptBootstrapService())->media(
+            $ownedMedia = (new \App\Services\AttemptBootstrapService())->media(
                 $pesertaId, $activeAttemptId, $newMediaId
             );
             $this->assertTrue((bool) ($ownedMedia['ok'] ?? false));
-            $oldMedia = (new \\App\\Services\\AttemptBootstrapService())->media(
+            $oldMedia = (new \App\Services\AttemptBootstrapService())->media(
                 $pesertaId, $activeAttemptId, $oldMediaId
             );
             $this->assertFalse((bool) ($oldMedia['ok'] ?? false));
