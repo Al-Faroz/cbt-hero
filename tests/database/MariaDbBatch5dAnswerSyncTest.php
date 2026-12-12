@@ -204,7 +204,7 @@ final class MariaDbBatch5dAnswerSyncTest extends CIUnitTestCase
 
             // START/RESUME first-use idempotency record persists the completed
             // result so a retry after a lost response replays the same Attempt.
-            $operations = new \\App\\Services\\ParticipantOperationService();
+            $operations = new \App\Services\ParticipantOperationService();
             $operationKey = 'ci-participant-op-' . $suffix;
             $operationHash = hash('sha256', 'start-' . $suffix);
             $begun = $operations->begin(
