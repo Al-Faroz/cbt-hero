@@ -169,7 +169,7 @@
         if (question.stimulus_text) article.append(node('div', question.stimulus_text, 'border-start ps-3 mb-3', media));
         article.append(node('div', question.question_text, 'fw-semibold mb-3', media));
         const type = question.question_type || 'PG';
-        if (['PG', 'PG_KOMPLEKS', 'PG_BERTINGKAT'].includes(type)) {
+        if (['PG', 'PG_KOMPLEKS', 'PG_BERTINGKAT', 'MOST_LEAST'].includes(type)) {
             const list = document.createElement('div'); list.className = 'd-grid gap-2';
             for (const option of question.options || []) {
                 const line = document.createElement('div');

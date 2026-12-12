@@ -19,11 +19,13 @@ class SusulanService
         $items = $db->query(
             "SELECT j.id, j.parent_jadwal_id, j.mulai_at, j.batas_mulai_at, j.durasi_seconds,
                     j.access_state, j.tampilkan_nilai_saat_selesai, j.first_attempt_started_at,
-                    j.results_finalized_at,
+                    j.results_finalized_at, pi.nama AS psych_instrument_name, pv.version_label AS psych_version_label,
                     (SELECT COUNT(*) FROM jadwal_peserta_target t WHERE t.jadwal_id = j.id AND t.status = 'TARGETED') AS target_count,
                     (SELECT COUNT(*) FROM attempt a WHERE a.jadwal_id = j.id) AS attempt_count,
                     (SELECT COUNT(*) FROM attempt a WHERE a.jadwal_id = j.id AND a.status = 'ACTIVE') AS active_attempt_count
              FROM jadwal j
+             LEFT JOIN psych_instrument pi ON pi.id = j.psych_instrument_id
+             LEFT JOIN psych_instrument_version pv ON pv.id = j.psych_instrument_version_id
              WHERE j.parent_jadwal_id = ? AND j.jenis_jadwal = 'SUSULAN'
              ORDER BY j.id ASC",
             [$mainId]
@@ -46,10 +48,12 @@ class SusulanService
     {
         $db = Database::connect();
         $row = $db->table('jadwal AS j')
-            ->select('j.*, k.nama AS kegiatan_nama, b.nama_bank, b.tingkat, m.nama_mapel AS mapel_nama')
+            ->select('j.*, k.nama AS kegiatan_nama, b.nama_bank, b.tingkat, m.nama_mapel AS mapel_nama, pi.nama AS psych_instrument_name, pv.version_label AS psych_version_label')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
-            ->join('bank_soal AS b', 'b.id = j.bank_soal_id')
-            ->join('mata_pelajaran AS m', 'm.id = b.mapel_id')
+            ->join('bank_soal AS b', 'b.id = j.bank_soal_id', 'left')
+            ->join('mata_pelajaran AS m', 'm.id = b.mapel_id', 'left')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id', 'left')
+            ->join('psych_instrument_version AS pv', 'pv.id = j.psych_instrument_version_id', 'left')
             ->where('j.id', $susulanId)->where('j.jenis_jadwal', 'SUSULAN')
             ->get()->getRowArray();
         if ($row === null) return null;
@@ -84,8 +88,8 @@ class SusulanService
             ->join('rombel AS rb', 'rb.id = p.rombel_id')
             ->join('ruang AS r', 'r.id = pk.ruang_id', 'left')
             ->where('pk.kegiatan_id', (int) $main['kegiatan_id'])
-            ->where('rb.tingkat', (int) $main['tingkat'])
             ->where('pk.status', 'ACTIVE')->where('p.status', 'ACTIVE');
+        if ($main['psych_instrument_id'] === null) $builder->where('rb.tingkat', (int) $main['tingkat']);
         $total = (int) $builder->countAllResults(false);
         if ($q !== '') {
             $builder->groupStart()->like('pk.nama_snapshot', $q)->orLike('pk.rombel_snapshot', $q)
@@ -207,8 +211,9 @@ class SusulanService
 
             $db->table('jadwal')->insert([
                 'kegiatan_id' => (int) $main['kegiatan_id'],
-                'bank_soal_id' => (int) $main['bank_soal_id'],
-                'psych_instrument_id' => null,
+                'bank_soal_id' => $main['bank_soal_id'] === null ? null : (int) $main['bank_soal_id'],
+                'psych_instrument_id' => $main['psych_instrument_id'] === null ? null : (int) $main['psych_instrument_id'],
+                'psych_instrument_version_id' => $main['psych_instrument_version_id'] === null ? null : (int) $main['psych_instrument_version_id'],
                 'parent_jadwal_id' => $mainId,
                 'jenis_jadwal' => 'SUSULAN',
                 'urutan_ujian' => max(1, (int) ($main['urutan_ujian'] ?? 1)),
@@ -503,7 +508,7 @@ class SusulanService
             $member = $memberMap[$pkId] ?? null;
             if ($member === null || $member['status'] !== 'ACTIVE' || $member['peserta_status'] !== 'ACTIVE')
                 return $this->error(422, 'VALIDATION_FAILED', 'Peserta target tidak aktif pada Kegiatan ini.');
-            if ((int) $member['tingkat'] !== (int) $main['tingkat'])
+            if ($main['psych_instrument_id'] === null && (int) $member['tingkat'] !== (int) $main['tingkat'])
                 return $this->error(422, 'VALIDATION_FAILED', 'Peserta target tidak sesuai tingkat Bank/Jadwal utama.');
             if (isset($activeMap[(int) $member['peserta_id']]))
                 return $this->error(409, 'ACTIVE_ATTEMPT_EXISTS', 'Peserta masih mempunyai Attempt aktif pada Jadwal lain.');
@@ -530,25 +535,37 @@ class SusulanService
         if ($lock) {
             $row = $db->query(
                 "SELECT j.*, k.status AS kegiatan_status, k.jenis AS kegiatan_jenis,
-                        b.status AS bank_status, b.nama_bank, b.tingkat, m.nama_mapel
+                        b.status AS bank_status, b.nama_bank, b.tingkat, m.nama_mapel,
+                        pi.nama AS psych_instrument_name, v.status AS psych_version_status,
+                        v.version_label AS psych_version_label
                  FROM jadwal j
                  JOIN kegiatan k ON k.id = j.kegiatan_id
-                 JOIN bank_soal b ON b.id = j.bank_soal_id
-                 JOIN mata_pelajaran m ON m.id = b.mapel_id
+                 LEFT JOIN bank_soal b ON b.id = j.bank_soal_id
+                 LEFT JOIN mata_pelajaran m ON m.id = b.mapel_id
+                 LEFT JOIN psych_instrument pi ON pi.id = j.psych_instrument_id
+                 LEFT JOIN psych_instrument_version v ON v.id = j.psych_instrument_version_id
                  WHERE j.id = ? FOR UPDATE",
                 [$mainId]
             )->getRowArray();
         } else {
             $row = $db->table('jadwal AS j')
                 ->select('j.*, k.status AS kegiatan_status, k.jenis AS kegiatan_jenis, '
-                    . 'b.status AS bank_status, b.nama_bank, b.tingkat, m.nama_mapel')
+                    . 'b.status AS bank_status, b.nama_bank, b.tingkat, m.nama_mapel, '
+                    . 'pi.nama AS psych_instrument_name, v.status AS psych_version_status, v.version_label AS psych_version_label')
                 ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
-                ->join('bank_soal AS b', 'b.id = j.bank_soal_id')
-                ->join('mata_pelajaran AS m', 'm.id = b.mapel_id')
+                ->join('bank_soal AS b', 'b.id = j.bank_soal_id', 'left')
+                ->join('mata_pelajaran AS m', 'm.id = b.mapel_id', 'left')
+                ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id', 'left')
+                ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id', 'left')
                 ->where('j.id', $mainId)->get()->getRowArray();
         }
-        if ($row === null || $row['jenis_jadwal'] !== 'MAIN' || $row['parent_jadwal_id'] !== null
-            || $row['kegiatan_jenis'] !== 'AKADEMIK' || $row['psych_instrument_id'] !== null) return null;
+        if ($row === null || $row['jenis_jadwal'] !== 'MAIN' || $row['parent_jadwal_id'] !== null) return null;
+        $academic = $row['kegiatan_jenis'] === 'AKADEMIK' && $row['bank_soal_id'] !== null
+            && $row['psych_instrument_id'] === null && $row['bank_status'] === 'READY';
+        $psychology = $row['kegiatan_jenis'] === 'PSIKOLOGIS' && $row['bank_soal_id'] === null
+            && $row['psych_instrument_id'] !== null && $row['psych_instrument_version_id'] !== null
+            && in_array($row['psych_version_status'], ['READY', 'LOCKED'], true);
+        if (!$academic && !$psychology) return null;
         return $row;
     }
 
@@ -573,10 +590,14 @@ class SusulanService
             'id' => (int) $main['id'],
             'kegiatan_id' => (int) $main['kegiatan_id'],
             'kegiatan_status' => $main['kegiatan_status'],
-            'bank_soal_id' => (int) $main['bank_soal_id'],
+            'bank_soal_id' => $main['bank_soal_id'] === null ? null : (int) $main['bank_soal_id'],
+            'psych_instrument_id' => $main['psych_instrument_id'] === null ? null : (int) $main['psych_instrument_id'],
+            'psych_instrument_version_id' => $main['psych_instrument_version_id'] === null ? null : (int) $main['psych_instrument_version_id'],
             'nama_bank' => $main['nama_bank'],
             'mapel_nama' => $main['nama_mapel'],
-            'tingkat' => (int) $main['tingkat'],
+            'psych_instrument_name' => $main['psych_instrument_name'],
+            'psych_version_label' => $main['psych_version_label'],
+            'tingkat' => $main['tingkat'] === null ? null : (int) $main['tingkat'],
             'mulai_at' => $main['mulai_at'],
             'batas_mulai_at' => $main['batas_mulai_at'],
             'durasi_seconds' => (int) $main['durasi_seconds'],

@@ -8,7 +8,7 @@
     const uiBase = app.dataset.uiBase;
     const modal = bootstrap.Modal.getOrCreateInstance($('jadwalModal'));
     const operationModal = bootstrap.Modal.getOrCreateInstance($('jadwalOperationModal'));
-    const state = {page: 1, pages: 1, editing: null, options: {kegiatan: [], banks: []}, sequence: 0, operationKey: null};
+    const state = {page: 1, pages: 1, editing: null, options: {kegiatan: [], banks: [], psychological_kegiatan: [], psychology_versions: []}, sequence: 0, operationKey: null};
     let debounce;
 
     const feedback = (id, text, error = false) => {
@@ -129,40 +129,65 @@
         BATAS_MULAI_LEWAT: 'Batas mulai lewat'
     }[value] || value);
 
+    const allActivities = () => [
+        ...state.options.kegiatan.map(item => ({...item, kind: 'AKADEMIK'})),
+        ...(state.options.psychological_kegiatan || []).map(item => ({...item, kind: 'PSIKOLOGIS'})),
+    ];
+    const selectedActivity = () => allActivities().find(item => Number(item.id) === Number($('jadwalKegiatan').value)) ?? null;
+    const isPsychology = () => selectedActivity()?.kind === 'PSIKOLOGIS';
+
     const populateFilter = () => {
         const current = $('jadwalKegiatanFilter').value;
         $('jadwalKegiatanFilter').replaceChildren(new Option('Semua Kegiatan', ''),
-            ...state.options.kegiatan.map(item => new Option(item.nama, item.id)));
+            ...allActivities().map(item => new Option((item.kind === 'PSIKOLOGIS' ? '[Psikologi] ' : '[Akademik] ') + item.nama, item.id)));
         if ([...$('jadwalKegiatanFilter').options].some(option => option.value === current))
             $('jadwalKegiatanFilter').value = current;
     };
 
     const populateKegiatanForm = selected => {
-        const activities = state.options.kegiatan;
         $('jadwalKegiatan').replaceChildren(new Option('Pilih Kegiatan', ''),
-            ...activities.map(item => new Option(item.nama + ' · ' + item.tahun_pelajaran + ' · ' + item.semester, item.id)));
+            ...allActivities().map(item => new Option(
+                (item.kind === 'PSIKOLOGIS' ? '[Psikologi] ' : '[Akademik] ')
+                    + item.nama + ' · ' + item.tahun_pelajaran + ' · ' + item.semester, item.id)));
         if (selected != null) $('jadwalKegiatan').value = String(selected);
     };
 
     const currentBank = () =>
         state.options.banks.find(item => Number(item.id) === Number($('jadwalBank').value)) ?? null;
 
-    const populateBankForm = selected => {
+    const populateBankForm = (selected, selectedPsychVersion = null) => {
+        const activity = selectedActivity();
         const kegiatanId = Number($('jadwalKegiatan').value || 0);
+        const psych = activity?.kind === 'PSIKOLOGIS';
+        $('jadwalBankWrap').classList.toggle('d-none', psych);
+        $('jadwalPsychWrap').classList.toggle('d-none', !psych);
+        $('jadwalSelectionWrap').classList.toggle('d-none', psych);
+        $('jadwalBank').required = !psych;
+        $('jadwalPsychVersion').required = psych;
+
         const banks = state.options.banks.filter(item => Number(item.kegiatan_id) === kegiatanId);
         $('jadwalBank').replaceChildren(
             new Option(kegiatanId ? 'Pilih Bank Soal READY' : 'Pilih Kegiatan dahulu', ''),
-            ...banks.map(item => new Option(
-                item.nama_bank + ' · ' + item.mapel_nama + ' · Tingkat ' + item.tingkat,
-                item.id
-            ))
+            ...banks.map(item => new Option(item.nama_bank + ' · ' + item.mapel_nama + ' · Tingkat ' + item.tingkat, item.id))
         );
         if (selected != null && banks.some(item => Number(item.id) === Number(selected)))
             $('jadwalBank').value = String(selected);
-        $('jadwalBank').disabled = kegiatanId < 1 || banks.length === 0;
+        $('jadwalBank').disabled = psych || kegiatanId < 1 || banks.length === 0;
         $('jadwalBankHint').textContent = kegiatanId < 1
             ? 'Pilih Kegiatan terlebih dahulu.'
             : (banks.length ? banks.length + ' Bank READY tersedia.' : 'Belum ada Bank READY pada Kegiatan ini.');
+
+        const versions = (state.options.psychology_versions || []).filter(item => Number(item.kegiatan_id) === kegiatanId);
+        $('jadwalPsychVersion').replaceChildren(
+            new Option(kegiatanId ? 'Pilih Versi Instrumen READY' : 'Pilih Kegiatan dahulu', ''),
+            ...versions.map(item => new Option(item.instrument_name + ' · ' + item.version_label + ' · ' + item.status, item.id))
+        );
+        if (selectedPsychVersion != null && versions.some(item => Number(item.id) === Number(selectedPsychVersion)))
+            $('jadwalPsychVersion').value = String(selectedPsychVersion);
+        $('jadwalPsychVersion').disabled = !psych || versions.length === 0;
+        $('jadwalPsychHint').textContent = psych
+            ? (versions.length ? versions.length + ' versi instrumen tersedia.' : 'Belum ada versi instrumen READY pada Kegiatan ini.')
+            : '';
     };
 
     const renderSelection = (selected = []) => {
@@ -221,8 +246,8 @@
             const item = data.item;
             state.editing = Number(item.id);
             populateKegiatanForm(item.kegiatan_id);
-            populateBankForm(item.bank_soal_id);
-            $('jadwalBank').value = String(item.bank_soal_id);
+            populateBankForm(item.bank_soal_id, item.psych_instrument_version_id);
+            if (item.bank_soal_id) $('jadwalBank').value = String(item.bank_soal_id);
             $('jadwalMulai').value = inputDate(item.mulai_at);
             $('jadwalBatasMulai').value = inputDate(item.batas_mulai_at);
             $('jadwalUrutan').value = String(Math.max(1, Number(item.urutan_ujian) || 1));
@@ -231,7 +256,7 @@
             $('jadwalShowScore').checked = Number(item.tampilkan_nilai_saat_selesai) === 1;
             renderSelection(item.type_selection || []);
             $('jadwalModalTitle').textContent = 'Edit Jadwal · '
-                + (item.nama_mapel || item.nama_bank || ('#' + item.id));
+                + (item.psych_instrument_name || item.nama_mapel || item.nama_bank || ('#' + item.id));
             feedback('jadwalFormFeedback', '');
             feedback('jadwalFeedback', '');
             modal.show();
@@ -308,8 +333,9 @@
                 kegiatanName.textContent = item.kegiatan_nama || '-';
                 const bankDetail = document.createElement('div');
                 bankDetail.className = 'small text-secondary';
-                bankDetail.textContent = (item.nama_bank || '-') + ' · ' + (item.mapel_nama || '-')
-                    + ' · Tingkat ' + (item.tingkat || '-');
+                bankDetail.textContent = item.kegiatan_jenis === 'PSIKOLOGIS'
+                    ? ((item.psych_instrument_name || 'Instrumen Psikologi') + ' · ' + (item.psych_version_label || 'Versi belum dipilih'))
+                    : ((item.nama_bank || '-') + ' · ' + (item.mapel_nama || '-') + ' · Tingkat ' + (item.tingkat || '-'));
                 contextCell.append(kegiatanName, bankDetail);
 
                 const startCell = document.createElement('td');
@@ -359,7 +385,7 @@
                 preparation.type = 'button';
                 preparation.className = 'btn btn-outline-primary btn-sm js-preparation';
                 preparation.dataset.jadwalId = String(item.id);
-                preparation.dataset.title = (item.mapel_nama || item.nama_bank || ('Jadwal #' + item.id));
+                preparation.dataset.title = (item.psych_instrument_name || item.mapel_nama || item.nama_bank || ('Jadwal #' + item.id));
                 preparation.textContent = 'Preparation';
                 actionGroup.append(preparation);
 
@@ -499,14 +525,15 @@
                 state.editing === null ? 'POST' : 'PUT',
                 {
                     kegiatan_id: Number($('jadwalKegiatan').value),
-                    bank_soal_id: Number($('jadwalBank').value),
+                    bank_soal_id: isPsychology() ? null : Number($('jadwalBank').value),
+                    psych_instrument_version_id: isPsychology() ? Number($('jadwalPsychVersion').value) : null,
                     mulai_at: $('jadwalMulai').value,
                     batas_mulai_at: $('jadwalBatasMulai').value,
                     urutan_ujian: Number($('jadwalUrutan').value || 1),
                     durasi_seconds: Math.round(durationMinutes * 60),
                     access_state: $('jadwalAccess').value,
                     tampilkan_nilai_saat_selesai: $('jadwalShowScore').checked,
-                    type_selection: collectSelection(),
+                    type_selection: isPsychology() ? null : collectSelection(),
                 }
             );
             modal.hide();

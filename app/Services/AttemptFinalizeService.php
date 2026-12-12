@@ -87,7 +87,9 @@ class AttemptFinalizeService
             }
             if ($deadlineTs !== false && $nowTs > $deadlineTs) $reason = 'TIMEOUT';
 
-            $snapshot = (new AcademicScoringService())->snapshot($db, $attempt, true);
+            $snapshot = $attempt['psych_instrument_id'] !== null
+                ? (new PsychologyScoringService())->snapshot($db, $attempt, true)
+                : (new AcademicScoringService())->snapshot($db, $attempt, true);
             $finishAt = date('Y-m-d H:i:s');
 
             $db->table('attempt')->where('id', $attemptId)->update([
@@ -120,6 +122,10 @@ class AttemptFinalizeService
         if ($attemptId < 1)
             throw new RuntimeException('Attempt tidak valid.');
 
+        $scheduleDomain = $db->table('jadwal')->select('psych_instrument_id')
+            ->where('id', (int) ($attempt['jadwal_id'] ?? 0))->get()->getRowArray();
+        $attempt['psych_instrument_id'] = $scheduleDomain['psych_instrument_id'] ?? null;
+
         if (in_array((string) ($attempt['status'] ?? ''), ['FINISHED', 'SUPERSEDED'], true)) {
             $snapshot = $db->table('result_snapshot')
                 ->where('attempt_id', $attemptId)
@@ -134,7 +140,9 @@ class AttemptFinalizeService
         if (($attempt['status'] ?? '') !== 'ACTIVE')
             throw new RuntimeException('Attempt sudah tidak aktif.');
 
-        $snapshot = (new AcademicScoringService())->snapshot($db, $attempt, true);
+        $snapshot = ($attempt['psych_instrument_id'] ?? null) !== null
+            ? (new PsychologyScoringService())->snapshot($db, $attempt, true)
+            : (new AcademicScoringService())->snapshot($db, $attempt, true);
         $finishAt = date('Y-m-d H:i:s');
 
         $db->table('attempt')->where('id', $attemptId)->update([

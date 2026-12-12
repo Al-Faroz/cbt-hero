@@ -14,20 +14,19 @@ class MonitoringService
             ->distinct()
             ->select('k.id, k.nama, k.status, k.tahun_pelajaran, k.semester')
             ->join('jadwal AS j', 'j.kegiatan_id = k.id')
-            ->where('k.jenis', 'AKADEMIK')
-            ->where('j.psych_instrument_id', null)
+            ->whereIn('k.jenis', ['AKADEMIK', 'PSIKOLOGIS'])
             ->orderBy('k.id', 'DESC')
             ->get()->getResultArray();
 
         $jadwal = $db->table('jadwal AS j')
             ->select('j.id, j.kegiatan_id, j.parent_jadwal_id, j.jenis_jadwal, j.mulai_at, j.access_state, '
                 . 'j.results_finalized_at, j.results_finalized_by, '
-                . 'k.nama AS kegiatan_nama, k.status AS kegiatan_status, b.nama_bank, b.tingkat, m.nama_mapel')
+                . 'k.nama AS kegiatan_nama, k.status AS kegiatan_status, b.nama_bank, b.tingkat, m.nama_mapel, pi.nama AS psych_instrument_name')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
-            ->join('bank_soal AS b', 'b.id = j.bank_soal_id')
-            ->join('mata_pelajaran AS m', 'm.id = b.mapel_id')
-            ->where('k.jenis', 'AKADEMIK')
-            ->where('j.psych_instrument_id', null)
+            ->join('bank_soal AS b', 'b.id = j.bank_soal_id', 'left')
+            ->join('mata_pelajaran AS m', 'm.id = b.mapel_id', 'left')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id', 'left')
+            ->whereIn('k.jenis', ['AKADEMIK', 'PSIKOLOGIS'])
             ->orderBy('j.mulai_at', 'DESC')->orderBy('j.id', 'DESC')
             ->get()->getResultArray();
 
@@ -112,7 +111,7 @@ class MonitoringService
                 'nama' => $row['nama'],
                 'rombel' => $row['rombel'],
                 'ruang' => $row['ruang'],
-                'ujian' => $schedule['nama_mapel'],
+                'ujian' => $schedule['psych_instrument_name'] ?: ($schedule['nama_mapel'] ?: $schedule['nama_bank']),
                 'jenis_jadwal' => $schedule['jenis_jadwal'],
                 'status' => $state['status'],
                 'attempt_status' => $row['attempt_status'],
@@ -150,11 +149,12 @@ class MonitoringService
         $db = Database::connect();
         $attempt = $db->table('attempt AS a')
             ->select('a.*, j.jenis_jadwal, j.access_state, k.nama AS kegiatan_nama, '
-                . 'b.nama_bank, b.tingkat, m.nama_mapel')
+                . 'b.nama_bank, b.tingkat, m.nama_mapel, pi.nama AS psych_instrument_name')
             ->join('jadwal AS j', 'j.id = a.jadwal_id')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
-            ->join('bank_soal AS b', 'b.id = j.bank_soal_id')
-            ->join('mata_pelajaran AS m', 'm.id = b.mapel_id')
+            ->join('bank_soal AS b', 'b.id = j.bank_soal_id', 'left')
+            ->join('mata_pelajaran AS m', 'm.id = b.mapel_id', 'left')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id', 'left')
             ->where('a.id', $attemptId)->get()->getRowArray();
         if ($attempt === null)
             return $this->error(404, 'NOT_FOUND', 'Attempt tidak ditemukan.');
@@ -208,7 +208,7 @@ class MonitoringService
                 'rombel' => $attempt['rombel_snapshot'],
                 'ruang' => $attempt['ruang_snapshot'],
                 'kegiatan' => $attempt['kegiatan_nama'],
-                'ujian' => $attempt['nama_mapel'],
+                'ujian' => $attempt['psych_instrument_name'] ?: ($attempt['nama_mapel'] ?: $attempt['nama_bank']),
                 'jenis_jadwal' => $attempt['jenis_jadwal'],
                 'start_at' => $attempt['start_at'],
                 'finish_at' => $attempt['finish_at'],
@@ -239,14 +239,15 @@ class MonitoringService
     {
         $row = $db->table('jadwal AS j')
             ->select('j.*, k.nama AS kegiatan_nama, k.jenis AS kegiatan_jenis, k.status AS kegiatan_status, '
-                . 'b.nama_bank, b.tingkat AS bank_tingkat, m.nama_mapel')
+                . 'b.nama_bank, b.tingkat AS bank_tingkat, m.nama_mapel, pi.nama AS psych_instrument_name')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
-            ->join('bank_soal AS b', 'b.id = j.bank_soal_id')
-            ->join('mata_pelajaran AS m', 'm.id = b.mapel_id')
+            ->join('bank_soal AS b', 'b.id = j.bank_soal_id', 'left')
+            ->join('mata_pelajaran AS m', 'm.id = b.mapel_id', 'left')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id', 'left')
             ->where('j.id', $jadwalId)->get()->getRowArray();
 
-        if ($row === null || $row['kegiatan_jenis'] !== 'AKADEMIK' || $row['bank_soal_id'] === null)
-            return null;
+        if ($row === null || !in_array($row['kegiatan_jenis'], ['AKADEMIK', 'PSIKOLOGIS'], true)
+            || ($row['bank_soal_id'] === null && $row['psych_instrument_id'] === null)) return null;
         return $row;
     }
 
@@ -275,9 +276,11 @@ class MonitoringService
                 false
             );
         } else {
-            $builder->join('rombel AS rb', 'rb.id = p.rombel_id')
-                ->where('pk.kegiatan_id', (int) $schedule['kegiatan_id'])
-                ->where('rb.tingkat', (int) $schedule['bank_tingkat']);
+            $builder->where('pk.kegiatan_id', (int) $schedule['kegiatan_id']);
+            if ($schedule['psych_instrument_id'] === null) {
+                $builder->join('rombel AS rb', 'rb.id = p.rombel_id')
+                    ->where('rb.tingkat', (int) $schedule['bank_tingkat']);
+            }
         }
 
         $q = (string) ($filters['q'] ?? '');
@@ -392,6 +395,8 @@ class MonitoringService
             'jenis_jadwal' => $schedule['jenis_jadwal'],
             'nama_bank' => $schedule['nama_bank'],
             'nama_mapel' => $schedule['nama_mapel'],
+            'psych_instrument_name' => $schedule['psych_instrument_name'],
+            'tipe' => $schedule['psych_instrument_id'] !== null ? 'PSIKOLOGIS' : 'AKADEMIK',
             'tingkat' => (int) $schedule['bank_tingkat'],
             'access_state' => $schedule['access_state'],
         ];

@@ -1,0 +1,266 @@
+<?php
+
+namespace App\Services;
+
+use Config\Database;
+
+class PsychologyResultService
+{
+    public function index(int $jadwalId, array $actor): array
+    {
+        if ($jadwalId < 1) return $this->error(422, 'JADWAL_REQUIRED', 'Pilih Jadwal Psikologi.');
+        $db = Database::connect();
+        $schedule = $db->table('jadwal AS j')
+            ->select('j.id, j.kegiatan_id, j.psych_instrument_id, j.psych_instrument_version_id, '
+                . 'j.results_finalized_at, k.nama AS kegiatan_nama, pi.nama AS instrument_name, v.version_label')
+            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
+            ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')->get()->getRowArray();
+        if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+
+        $rows = $db->table('official_result_pointer AS op')
+            ->select('op.result_snapshot_id, op.attempt_id, a.nomor_peserta_snapshot, a.nama_snapshot, '
+                . 'a.rombel_snapshot, rs.final_score, rs.scoring_status, rs.is_final, rs.finalized_at, rs.created_at')
+            ->join('attempt AS a', 'a.id = op.attempt_id')
+            ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id')
+            ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
+            ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
+            ->get()->getResultArray();
+
+        foreach ($rows as &$row) {
+            $row['attempt_id'] = (int) $row['attempt_id'];
+            $row['result_snapshot_id'] = (int) $row['result_snapshot_id'];
+            $row['is_final'] = (bool) $row['is_final'];
+        }
+        unset($row);
+
+        $completeRows = array_values(array_filter($rows, static fn(array $row): bool =>
+            (string) $row['scoring_status'] === 'COMPLETE' && $row['final_score'] !== null
+        ));
+        $rawScores = array_map(static fn(array $row): float => (float) $row['final_score'], $completeRows);
+        $summaryDimensions = [];
+        $completeSnapshotIds = array_values(array_unique(array_map(
+            static fn(array $row): int => (int) $row['result_snapshot_id'], $completeRows
+        )));
+        if ($completeSnapshotIds !== []) {
+            $dimensionRows = $db->table('psych_dimension_result AS dr')
+                ->select('dr.psych_dimension_id, d.code, d.name, dr.raw_score')
+                ->join('psych_dimension AS d', 'd.id = dr.psych_dimension_id')
+                ->whereIn('dr.result_snapshot_id', $completeSnapshotIds)
+                ->orderBy('dr.sort_order', 'ASC')->get()->getResultArray();
+            $byDimension = [];
+            foreach ($dimensionRows as $dimensionRow) {
+                $dimensionId = (int) $dimensionRow['psych_dimension_id'];
+                $byDimension[$dimensionId]['code'] = (string) $dimensionRow['code'];
+                $byDimension[$dimensionId]['name'] = (string) $dimensionRow['name'];
+                $byDimension[$dimensionId]['scores'][] = (float) $dimensionRow['raw_score'];
+            }
+            foreach ($byDimension as $dimension) {
+                $summaryDimensions[] = [
+                    'code' => $dimension['code'], 'name' => $dimension['name'],
+                    'statistics' => $this->descriptiveStatistics($dimension['scores']),
+                ];
+            }
+        }
+        $summary = [
+            'result_count' => count($rows),
+            'complete_count' => count($completeRows),
+            'pending_count' => count($rows) - count($completeRows),
+            'raw_score' => $this->descriptiveStatistics($rawScores),
+            'dimensions' => $summaryDimensions,
+            'note' => 'Statistik deskriptif dari skor mentah; bukan norma, diagnosis, atau interpretasi klinis.',
+        ];
+
+        (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+            'VIEW_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT', 'Melihat daftar hasil psikologi Jadwal #' . $jadwalId,
+            (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+            'jadwal', $jadwalId, null, ['result_count' => count($rows)]);
+        return ['ok' => true, 'status' => 200, 'data' => ['schedule' => $schedule, 'items' => $rows, 'summary' => $summary]];
+    }
+
+    public function exportCsv(int $jadwalId, array $actor): array
+    {
+        $db = Database::connect();
+        $schedule = $db->table('jadwal AS j')
+            ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, pi.nama AS instrument_name, v.version_label')
+            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
+            ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')->get()->getRowArray();
+        if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+
+        $dimensions = $db->table('psych_version_dimension AS vd')
+            ->select('d.id, d.code, d.name')->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
+            ->where('vd.psych_instrument_version_id', (int) $schedule['psych_instrument_version_id'])
+            ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
+        $results = $db->table('official_result_pointer AS op')
+            ->select('op.result_snapshot_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
+                . 'rs.final_score, rs.scoring_status, rs.is_final')
+            ->join('attempt AS a', 'a.id = op.attempt_id')
+            ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id')
+            ->where('op.root_jadwal_id', $jadwalId)->where('rs.result_type', 'PSYCHOLOGY')
+            ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
+            ->get()->getResultArray();
+
+        $snapshotIds = array_values(array_unique(array_map(
+            static fn(array $result): int => (int) $result['result_snapshot_id'], $results
+        )));
+        $dimensionScoreMap = [];
+        if ($snapshotIds !== []) {
+            $dimensionRows = $db->table('psych_dimension_result')
+                ->whereIn('result_snapshot_id', $snapshotIds)->get()->getResultArray();
+            foreach ($dimensionRows as $dimensionRow) {
+                $dimensionScoreMap[(int) $dimensionRow['result_snapshot_id']][(int) $dimensionRow['psych_dimension_id']]
+                    = $dimensionRow['raw_score'];
+            }
+        }
+
+        $stream = fopen('php://temp', 'r+');
+        $header = ['Nomor Peserta', 'Nama', 'Rombel', 'Instrumen', 'Versi', 'Skor Mentah', 'Status Scoring', 'Final'];
+        foreach ($dimensions as $dimension) $header[] = $this->csvSafe($dimension['code'] . ' — ' . $dimension['name']);
+        fputcsv($stream, $header);
+        foreach ($results as $result) {
+            $scores = $dimensionScoreMap[(int) $result['result_snapshot_id']] ?? [];
+            $row = [
+                $this->csvSafe($result['nomor_peserta_snapshot']), $this->csvSafe($result['nama_snapshot']), $this->csvSafe($result['rombel_snapshot']),
+                $this->csvSafe($schedule['instrument_name']), $this->csvSafe($schedule['version_label']), $result['final_score'],
+                $result['scoring_status'], (int) $result['is_final'] === 1 ? 'FINAL' : 'PROVISIONAL',
+            ];
+            foreach ($dimensions as $dimension) $row[] = $scores[(int) $dimension['id']] ?? '';
+            fputcsv($stream, $row);
+        }
+        rewind($stream);
+        $csv = "\xEF\xBB\xBF" . stream_get_contents($stream);
+        fclose($stream);
+
+        (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+            'EXPORT_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT', 'Export CSV hasil psikologi Jadwal #' . $jadwalId,
+            (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+            'jadwal', $jadwalId, null, ['result_count' => count($results)]);
+        return ['ok' => true, 'status' => 200, 'data' => [
+            'csv' => $csv, 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.csv',
+        ]];
+    }
+
+    public function pendingScoring(int $jadwalId, array $actor): array
+    {
+        $db = Database::connect();
+        $schedule = $db->table('jadwal AS j')
+            ->select('j.id, j.results_finalized_at, pi.nama AS instrument_name')
+            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
+            ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')->get()->getRowArray();
+        if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+        if ($schedule['results_finalized_at'] !== null) {
+            return ['ok' => true, 'status' => 200, 'data' => [
+                'schedule' => $schedule, 'pending_count' => 0, 'items' => [], 'finalized' => true,
+            ]];
+        }
+
+        $rows = $db->table('attempt_response AS ar')
+            ->select('ar.id AS response_id, ar.answer_payload, ar.auto_score, ar.manual_score, ar.effective_score, '
+                . 'ar.scoring_state, a.id AS attempt_id, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
+                . 'pai.sequence_no, pai.metadata_json, pai.psych_item_revision_id, pir.item_type, pir.content_html')
+            ->join('attempt AS a', 'a.id = ar.attempt_id')
+            ->join('prepared_assignment_item AS pai', 'pai.id = ar.prepared_assignment_item_id')
+            ->join('psych_item_revision AS pir', 'pir.id = pai.psych_item_revision_id')
+            ->where('a.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')
+            ->whereIn('ar.scoring_state', ['PENDING_MANUAL', 'NEEDS_REVIEW'])
+            ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
+            ->orderBy('pai.sequence_no', 'ASC')->get()->getResultArray();
+        foreach ($rows as &$row) {
+            $row['answer'] = $row['answer_payload'] ? json_decode((string) $row['answer_payload'], true) : null;
+            $meta = json_decode((string) $row['metadata_json'], true);
+            $row['max_point'] = is_array($meta) ? (float) ($meta['max_point'] ?? 0) : 0;
+            unset($row['answer_payload'], $row['metadata_json']);
+        }
+        unset($row);
+
+        (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+            'VIEW_PSYCHOLOGY_PENDING_SCORING', 'PSYCHOLOGY_RESULT',
+            'Melihat koreksi tertunda Jadwal Psikologi #' . $jadwalId,
+            (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+            'jadwal', $jadwalId, null, ['pending_count' => count($rows)]);
+        return ['ok' => true, 'status' => 200, 'data' => [
+            'schedule' => $schedule, 'pending_count' => count($rows), 'items' => $rows,
+        ]];
+    }
+
+    public function detail(int $snapshotId, array $actor): array
+    {
+        $db = Database::connect();
+        $header = $db->table('result_snapshot AS rs')
+            ->select('rs.*, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
+                . 'a.jadwal_id, a.root_jadwal_id, pi.nama AS instrument_name, v.version_label')
+            ->join('attempt AS a', 'a.id = rs.attempt_id')
+            ->join('jadwal AS j', 'j.id = a.jadwal_id')
+            ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
+            ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
+            ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
+            ->where('rs.id', $snapshotId)->where('rs.result_type', 'PSYCHOLOGY')->where('k.jenis', 'PSIKOLOGIS')
+            ->get()->getRowArray();
+        if ($header === null) return $this->error(404, 'NOT_FOUND', 'Hasil Psikologi tidak ditemukan.');
+
+        $items = $db->table('result_item_snapshot AS ris')
+            ->select('ris.*, pai.sequence_no, pai.psych_item_id, pai.psych_item_revision_id, '
+                . 'pir.item_type, pir.content_html, pir.reverse_scoring, pai.metadata_json')
+            ->join('prepared_assignment_item AS pai', 'pai.id = ris.prepared_assignment_item_id')
+            ->join('psych_item_revision AS pir', 'pir.id = pai.psych_item_revision_id')
+            ->where('ris.result_snapshot_id', $snapshotId)
+            ->orderBy('pai.sequence_no', 'ASC')->get()->getResultArray();
+        foreach ($items as &$item) {
+            $item['payload'] = $item['payload_json'] ? json_decode((string) $item['payload_json'], true) : null;
+            unset($item['payload_json']);
+        }
+        unset($item);
+
+        $dimensions = $db->table('psych_dimension_result AS dr')
+            ->select('dr.*, d.code, d.name')
+            ->join('psych_dimension AS d', 'd.id = dr.psych_dimension_id')
+            ->where('dr.result_snapshot_id', $snapshotId)->orderBy('dr.sort_order', 'ASC')
+            ->get()->getResultArray();
+        $payload = $header['payload_json'] ? json_decode((string) $header['payload_json'], true) : null;
+        unset($header['payload_json']);
+
+        (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+            'VIEW_PSYCHOLOGY_RESULT_DETAIL', 'PSYCHOLOGY_RESULT',
+            'Melihat hasil psikologi snapshot #' . $snapshotId,
+            (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+            'result_snapshot', $snapshotId, null, [
+                'attempt_id' => (int) $header['attempt_id'],
+                'jadwal_id' => (int) $header['jadwal_id'],
+            ]);
+        return ['ok' => true, 'status' => 200, 'data' => [
+            'result' => $header, 'payload' => $payload, 'items' => $items, 'dimensions' => $dimensions,
+        ]];
+    }
+
+    private function descriptiveStatistics(array $values): array
+    {
+        $values = array_values(array_map('floatval', $values));
+        $count = count($values);
+        if ($count === 0) return ['count' => 0, 'mean' => null, 'median' => null, 'min' => null, 'max' => null, 'standard_deviation' => null];
+        sort($values, SORT_NUMERIC);
+        $mean = array_sum($values) / $count;
+        $middle = intdiv($count, 2);
+        $median = $count % 2 === 1 ? $values[$middle] : ($values[$middle - 1] + $values[$middle]) / 2;
+        $variance = array_sum(array_map(static fn(float $value): float => ($value - $mean) ** 2, $values)) / $count;
+        return [
+            'count' => $count, 'mean' => round($mean, 2), 'median' => round($median, 2),
+            'min' => round($values[0], 2), 'max' => round($values[$count - 1], 2),
+            'standard_deviation' => round(sqrt($variance), 2),
+        ];
+    }
+
+    private function csvSafe(mixed $value): string
+    {
+        $text = (string) $value;
+        return preg_match('/^[=+@-]/', ltrim($text)) ? "'" . $text : $text;
+    }
+
+    private function error(int $status, string $code, string $message): array
+    {
+        return compact('status', 'code', 'message') + ['ok' => false];
+    }
+}

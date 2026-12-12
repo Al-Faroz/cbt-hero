@@ -5,6 +5,7 @@ namespace App\Controllers\Api\Manager\Schedule;
 use App\Controllers\BaseController;
 use App\Services\PreparationService;
 use App\Traits\ApiResponseTrait;
+use Config\Database;
 
 class PreparationController extends BaseController
 {
@@ -12,13 +13,13 @@ class PreparationController extends BaseController
 
     public function status(string $jadwalId)
     {
-        return $this->respondData((new PreparationService())->status((int) $jadwalId));
+        return $this->respondData($this->service((int) $jadwalId)->status((int) $jadwalId));
     }
 
     public function prepare(string $jadwalId)
     {
         $key = trim((string) $this->request->getHeaderLine('Idempotency-Key'));
-        return $this->respondData((new PreparationService())->prepare(
+        return $this->respondData($this->service((int) $jadwalId)->prepare(
             (int) $jadwalId,
             $this->payload(),
             $key,
@@ -30,7 +31,7 @@ class PreparationController extends BaseController
     public function rebuild(string $jadwalId)
     {
         $key = trim((string) $this->request->getHeaderLine('Idempotency-Key'));
-        return $this->respondData((new PreparationService())->prepare(
+        return $this->respondData($this->service((int) $jadwalId)->prepare(
             (int) $jadwalId,
             $this->payload(),
             $key,
@@ -41,12 +42,28 @@ class PreparationController extends BaseController
 
     public function assignments(string $jadwalId)
     {
-        return $this->respondData((new PreparationService())->assignments((int) $jadwalId, $this->request->getGet()));
+        $service = $this->service((int) $jadwalId);
+        return $this->respondData($service instanceof \App\Services\PsychologyPreparationService
+            ? $service->assignments((int) $jadwalId)
+            : $service->assignments((int) $jadwalId, $this->request->getGet()));
     }
 
     public function detail(string $assignmentId)
     {
-        return $this->respondData((new PreparationService())->detail((int) $assignmentId));
+        $db = Database::connect();
+        $row = $db->table('prepared_assignment')->where('id', (int) $assignmentId)->get()->getRowArray();
+        return $this->respondData($row !== null && !empty($row['psych_instrument_version_id'])
+            ? (new \App\Services\PsychologyPreparationService())->detail((int) $assignmentId)
+            : (new PreparationService())->detail((int) $assignmentId));
+    }
+
+    private function service(int $jadwalId): PreparationService|\App\Services\PsychologyPreparationService
+    {
+        $row = Database::connect()->table('jadwal')->select('psych_instrument_id')
+            ->where('id', $jadwalId)->get()->getRowArray();
+        return $row !== null && $row['psych_instrument_id'] !== null
+            ? new \App\Services\PsychologyPreparationService()
+            : new PreparationService();
     }
 
     private function payload(): array

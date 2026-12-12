@@ -248,6 +248,10 @@ class PreparationService
     public function readyAssignmentForStart(int $jadwalId, int $pesertaKegiatanId): ?array
     {
         $db = Database::connect();
+        $scheduleType = $db->table('jadwal')->select('psych_instrument_id')->where('id', $jadwalId)->get()->getRowArray();
+        if ($scheduleType !== null && $scheduleType['psych_instrument_id'] !== null) {
+            return (new PsychologyPreparationService())->readyAssignmentForStart($jadwalId, $pesertaKegiatanId);
+        }
         $context = $this->context($db, $jadwalId);
         if ($context === null || $context['bank_status'] !== 'READY') return null;
 

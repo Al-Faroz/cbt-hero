@@ -25,12 +25,14 @@ class AttemptBootstrapService
                 ->where('ended_at', null)->orderBy('id', 'DESC')->get()->getRowArray()
             : null;
 
-        $items = (new QuestionRuntimeItemService())->items($db, $attemptId, (int) $attempt['prepared_assignment_id']);
+        $items = !empty($attempt['psych_instrument_id'])
+            ? (new PsychologyRuntimeItemService())->items($db, $attemptId, (int) $attempt['prepared_assignment_id'])
+            : (new QuestionRuntimeItemService())->items($db, $attemptId, (int) $attempt['prepared_assignment_id']);
         $responses = $db->table('attempt_response AS ar')
             ->select('ar.prepared_assignment_item_id, ar.answer_payload, ar.client_revision, ar.server_revision, ar.is_flagged, '
                 . 'pai.mapping_json, sr.question_type')
             ->join('prepared_assignment_item AS pai', 'pai.id = ar.prepared_assignment_item_id')
-            ->join('soal AS s', 's.id = pai.soal_id')
+            ->join('soal AS s', 's.id = pai.soal_id', 'left')
             ->join('soal_revision AS sr', 'sr.soal_id = s.id AND sr.revision_no = s.current_revision_no', 'left', false)
             ->where('ar.attempt_id', $attemptId)->get()->getResultArray();
         $answers = [];
@@ -99,7 +101,7 @@ class AttemptBootstrapService
             'exam' => [
                 'jadwal_id' => (int) $attempt['jadwal_id'],
                 'kegiatan_nama' => $attempt['kegiatan_nama'],
-                'nama_ujian' => $attempt['nama_mapel'] ?: $attempt['nama_bank'],
+                'nama_ujian' => $attempt['psych_instrument_name'] ?: ($attempt['nama_mapel'] ?: $attempt['nama_bank']),
                 'tingkat' => $attempt['tingkat'] === null ? null : (int) $attempt['tingkat'],
             ],
             'package' => [

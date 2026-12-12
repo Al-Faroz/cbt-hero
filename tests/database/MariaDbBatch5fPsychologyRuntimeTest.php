@@ -1,0 +1,353 @@
+<?php
+
+use App\Services\PsychologyAnswerService;
+use CodeIgniter\Test\CIUnitTestCase;
+use Config\Database;
+
+/**
+ * @internal
+ */
+final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
+{
+    public function testLikertAndMostLeastResponsesAreValidatedAndScoredByRole(): void
+    {
+        if (getenv('CBT_HERO_TEST_DB_DRIVER') !== 'MySQLi') {
+            $this->markTestSkipped('Requires the disposable MariaDB integration job.');
+        }
+
+        $db = Database::connect('tests');
+        $db->transBegin();
+
+        try {
+            $suffix = bin2hex(random_bytes(6));
+            $db->table('kegiatan')->insert([
+                'nama' => 'Batch 5F Runtime ' . $suffix,
+                'jenis' => 'PSIKOLOGIS',
+                'tahun_pelajaran' => '2026/2027',
+                'semester' => 'GANJIL',
+                'status' => 'DRAFT',
+            ]);
+            $kegiatanId = (int) $db->insertID();
+
+            $db->table('psych_instrument')->insert([
+                'kegiatan_id' => $kegiatanId,
+                'nama' => 'Psychology Runtime ' . $suffix,
+                'status' => 'DRAFT',
+                'scoring_model' => 'MATRIX',
+            ]);
+            $instrumentId = (int) $db->insertID();
+
+            $db->table('psych_dimension')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'code' => 'DIM_' . strtoupper(substr($suffix, 0, 6)),
+                'name' => 'Dimension Runtime',
+            ]);
+            $dimensionId = (int) $db->insertID();
+
+            $db->table('psych_item')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'stable_key' => 'MOST_' . $suffix,
+            ]);
+            $mostItemId = (int) $db->insertID();
+            $db->table('psych_item_revision')->insert([
+                'psych_item_id' => $mostItemId,
+                'revision_no' => 1,
+                'item_type' => 'MOST_LEAST',
+                'content_html' => '<p>Pilih pernyataan.</p>',
+            ]);
+            $mostRevisionId = (int) $db->insertID();
+
+            $db->table('psych_option')->insertBatch([
+                ['psych_item_revision_id' => $mostRevisionId, 'option_key' => 'A', 'content_html' => 'Pernyataan A', 'sort_order' => 1],
+                ['psych_item_revision_id' => $mostRevisionId, 'option_key' => 'B', 'content_html' => 'Pernyataan B', 'sort_order' => 2],
+                ['psych_item_revision_id' => $mostRevisionId, 'option_key' => 'C', 'content_html' => 'Pernyataan C', 'sort_order' => 3],
+            ]);
+            $optionRows = $db->table('psych_option')->where('psych_item_revision_id', $mostRevisionId)->get()->getResultArray();
+            $optionIds = array_column($optionRows, 'id', 'option_key');
+            $db->table('psych_scoring_matrix')->insertBatch([
+                ['psych_item_revision_id' => $mostRevisionId, 'psych_option_id' => $optionIds['A'], 'psych_dimension_id' => $dimensionId, 'response_role' => 'MOST', 'points' => 2.0],
+                ['psych_item_revision_id' => $mostRevisionId, 'psych_option_id' => $optionIds['A'], 'psych_dimension_id' => $dimensionId, 'response_role' => 'LEAST', 'points' => -1.0],
+                ['psych_item_revision_id' => $mostRevisionId, 'psych_option_id' => $optionIds['B'], 'psych_dimension_id' => $dimensionId, 'response_role' => 'MOST', 'points' => 1.0],
+                ['psych_item_revision_id' => $mostRevisionId, 'psych_option_id' => $optionIds['B'], 'psych_dimension_id' => $dimensionId, 'response_role' => 'LEAST', 'points' => 0.5],
+                ['psych_item_revision_id' => $mostRevisionId, 'psych_option_id' => $optionIds['C'], 'psych_dimension_id' => $dimensionId, 'response_role' => 'MOST', 'points' => 0.0],
+                ['psych_item_revision_id' => $mostRevisionId, 'psych_option_id' => $optionIds['C'], 'psych_dimension_id' => $dimensionId, 'response_role' => 'LEAST', 'points' => 2.0],
+            ]);
+
+            $service = new PsychologyAnswerService();
+            $mostItem = [
+                'psych_item_revision_id' => $mostRevisionId,
+                'metadata_json' => json_encode(['response_mode' => 'MOST_LEAST', 'scoring_model' => 'MATRIX']),
+            ];
+            $valid = $service->validate($db, $mostItem, ['most' => 'A', 'least' => 'B']);
+            $this->assertTrue($valid['ok']);
+            $this->assertSame(['most' => 'A', 'least' => 'B'], $valid['payload']);
+            $this->assertEquals(2.5, $valid['auto_score']);
+
+            $sameOption = $service->validate($db, $mostItem, ['most' => 'A', 'least' => 'A']);
+            $this->assertFalse($sameOption['ok']);
+
+            $unknownOption = $service->validate($db, $mostItem, ['most' => 'A', 'least' => 'UNKNOWN']);
+            $this->assertFalse($unknownOption['ok']);
+
+            $partial = $service->validate($db, $mostItem, ['most' => 'A', 'least' => null]);
+            $this->assertTrue($partial['ok']);
+            $this->assertSame('AUTO_ZERO', $partial['scoring_state']);
+            $this->assertSame(0.0, $partial['auto_score']);
+
+            $db->table('psych_item')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'stable_key' => 'LIKERT_' . $suffix,
+            ]);
+            $likertItemId = (int) $db->insertID();
+            $db->table('psych_item_revision')->insert([
+                'psych_item_id' => $likertItemId,
+                'revision_no' => 1,
+                'item_type' => 'LIKERT',
+                'content_html' => '<p>Saya menyelesaikan tugas tepat waktu.</p>',
+            ]);
+            $likertRevisionId = (int) $db->insertID();
+            $db->table('psych_option')->insert([
+                'psych_item_revision_id' => $likertRevisionId,
+                'option_key' => 'SETUJU',
+                'content_html' => 'Setuju',
+                'sort_order' => 1,
+            ]);
+            $likertOptionId = (int) $db->insertID();
+            $db->table('psych_scoring_matrix')->insert([
+                'psych_item_revision_id' => $likertRevisionId,
+                'psych_option_id' => $likertOptionId,
+                'psych_dimension_id' => $dimensionId,
+                'response_role' => 'SELECT',
+                'points' => 3.0,
+            ]);
+            $likert = $service->validate($db, [
+                'psych_item_revision_id' => $likertRevisionId,
+                'metadata_json' => json_encode(['response_mode' => 'LIKERT', 'scoring_model' => 'MATRIX']),
+            ], ['selected' => 'SETUJU']);
+            $this->assertTrue($likert['ok']);
+            $this->assertEquals(3.0, $likert['auto_score']);
+
+            $db->table('psych_instrument_version')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'version_no' => 1,
+                'version_label' => 'v1',
+                'status' => 'READY',
+                'scoring_model' => 'MATRIX',
+                'fingerprint' => str_repeat('b', 64),
+            ]);
+            $versionId = (int) $db->insertID();
+            $db->table('psych_version_dimension')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'psych_dimension_id' => $dimensionId,
+                'sort_order' => 1,
+            ]);
+
+            $db->table('rombel')->insert([
+                'tingkat' => 7,
+                'kode_rombel' => 'T' . strtoupper(substr($suffix, 0, 5)),
+                'display_name' => 'Test ' . $suffix,
+            ]);
+            $rombelId = (int) $db->insertID();
+            $db->table('peserta')->insert([
+                'nisn' => 'N' . strtoupper(substr($suffix, 0, 10)),
+                'nama' => 'Peserta ' . $suffix,
+                'jenis_kelamin' => 'L',
+                'rombel_id' => $rombelId,
+            ]);
+            $pesertaId = (int) $db->insertID();
+            $db->table('peserta_kegiatan')->insert([
+                'kegiatan_id' => $kegiatanId,
+                'peserta_id' => $pesertaId,
+                'nisn_snapshot' => 'N' . strtoupper(substr($suffix, 0, 10)),
+                'nama_snapshot' => 'Peserta ' . $suffix,
+                'jenis_kelamin_snapshot' => 'L',
+                'rombel_snapshot' => 'Test ' . $suffix,
+            ]);
+            $pesertaKegiatanId = (int) $db->insertID();
+            $db->table('jadwal')->insert([
+                'kegiatan_id' => $kegiatanId,
+                'psych_instrument_id' => $instrumentId,
+                'psych_instrument_version_id' => $versionId,
+                'mulai_at' => '2026-12-12 08:00:00',
+                'batas_mulai_at' => '2026-12-12 09:00:00',
+                'durasi_seconds' => 3600,
+            ]);
+            $jadwalId = (int) $db->insertID();
+            $db->table('prepared_assignment')->insert([
+                'generated_for_jadwal_id' => $jadwalId,
+                'psych_instrument_version_id' => $versionId,
+                'peserta_kegiatan_id' => $pesertaKegiatanId,
+                'source_version' => 'psych-v1',
+                'fingerprint' => str_repeat('b', 64),
+                'status' => 'READY',
+            ]);
+            $assignmentId = (int) $db->insertID();
+            $db->table('prepared_assignment_item')->insert([
+                'prepared_assignment_id' => $assignmentId,
+                'sequence_no' => 1,
+                'psych_item_id' => $mostItemId,
+                'psych_item_revision_id' => $mostRevisionId,
+                'metadata_json' => json_encode([
+                    'domain' => 'PSYCHOLOGY',
+                    'section_type' => 'OBJECTIVE',
+                    'response_mode' => 'MOST_LEAST',
+                    'scoring_model' => 'MATRIX',
+                    'max_point' => 3,
+                    'dimension_map' => [['psych_dimension_id' => $dimensionId, 'weight_percent' => 100]],
+                ]),
+            ]);
+            $assignmentItemId = (int) $db->insertID();
+            $db->table('attempt')->insert([
+                'peserta_id' => $pesertaId,
+                'peserta_kegiatan_id' => $pesertaKegiatanId,
+                'jadwal_id' => $jadwalId,
+                'root_jadwal_id' => $jadwalId,
+                'prepared_assignment_id' => $assignmentId,
+                'start_at' => '2026-12-12 08:00:00',
+                'deadline_at' => '2026-12-12 09:00:00',
+                'duration_seconds_snapshot' => 3600,
+                'nama_snapshot' => 'Peserta ' . $suffix,
+                'rombel_snapshot' => 'Test ' . $suffix,
+            ]);
+            $attemptId = (int) $db->insertID();
+            $db->table('attempt_response')->insert([
+                'attempt_id' => $attemptId,
+                'prepared_assignment_item_id' => $assignmentItemId,
+                'answer_payload' => json_encode(['most' => 'A', 'least' => 'B']),
+                'auto_score' => 2.5,
+                'effective_score' => 2.5,
+                'scoring_state' => 'AUTO',
+            ]);
+
+            $attempt = ['id' => $attemptId, 'prepared_assignment_id' => $assignmentId];
+            $snapshot = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt);
+            $this->assertSame('COMPLETE', $snapshot['scoring_status']);
+            $this->assertEquals(2.5, $snapshot['final_score']);
+            $this->assertEquals(2.5, $snapshot['dimensions'][0]['raw_score']);
+
+            $db->table('psych_instrument_version')->where('id', $versionId)->update(['scoring_model' => 'MANUAL']);
+            $db->table('attempt_response')->where('attempt_id', $attemptId)->update([
+                'effective_score' => null,
+                'manual_score' => null,
+                'scoring_state' => 'PENDING_MANUAL',
+            ]);
+            $pendingSnapshot = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt);
+            $this->assertSame('IN_PROCESS', $pendingSnapshot['scoring_status']);
+            $this->assertNull($pendingSnapshot['final_score']);
+
+            $db->table('attempt_response')->where('attempt_id', $attemptId)->update([
+                'effective_score' => 1.5,
+                'manual_score' => 1.5,
+                'scoring_state' => 'MANUAL',
+            ]);
+            $manualSnapshot = (new \App\Services\PsychologyScoringService())->snapshot($db, $attempt);
+            $this->assertSame('COMPLETE', $manualSnapshot['scoring_status']);
+            $this->assertEquals(1.5, $manualSnapshot['final_score']);
+            $this->assertEquals(1.5, $manualSnapshot['dimensions'][0]['raw_score']);
+
+            $db->table('psych_instrument_version')->where('id', $versionId)->update([
+                'status' => 'READY',
+                'locked_at' => null,
+                'scoring_model' => 'MATRIX',
+            ]);
+            $db->table('peserta')->where('id', $pesertaId)->update([
+                'username' => 'psych_' . $suffix,
+                'password_hash' => password_hash('ci-test-password', PASSWORD_DEFAULT),
+                'credential_status' => 'READY',
+            ]);
+            $db->table('peserta_kegiatan')->where('id', $pesertaKegiatanId)->update([
+                'nomor_peserta' => 'PSY-' . strtoupper(substr($suffix, 0, 8)),
+            ]);
+            $db->table('psych_section')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'section_key' => 'MOST_LEAST',
+                'name' => 'Forced Choice',
+                'section_type' => 'OBJECTIVE',
+                'response_mode' => 'MOST_LEAST',
+                'sort_order' => 1,
+            ]);
+            $sectionId = (int) $db->insertID();
+            $db->table('psych_version_item')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'psych_section_id' => $sectionId,
+                'psych_item_id' => $mostItemId,
+                'psych_item_revision_id' => $mostRevisionId,
+                'sequence_no' => 1,
+                'max_point' => 3,
+            ]);
+            $versionItemId = (int) $db->insertID();
+            $db->table('psych_version_item_dimension')->insert([
+                'psych_version_item_id' => $versionItemId,
+                'psych_dimension_id' => $dimensionId,
+                'weight_percent' => 100,
+            ]);
+            $db->table('jadwal')->insert([
+                'kegiatan_id' => $kegiatanId,
+                'psych_instrument_id' => $instrumentId,
+                'psych_instrument_version_id' => $versionId,
+                'mulai_at' => '2026-12-12 10:00:00',
+                'batas_mulai_at' => '2026-12-12 11:00:00',
+                'durasi_seconds' => 3600,
+            ]);
+            $preparationJadwalId = (int) $db->insertID();
+            $preparation = (new \App\Services\PsychologyPreparationService())->prepare(
+                $preparationJadwalId,
+                ['scope' => 'ALL', 'force_rebuild' => false],
+                'prep-' . $suffix,
+                []
+            );
+            $this->assertTrue($preparation['ok']);
+            $this->assertSame(1, $preparation['data']['ready']);
+            $this->assertTrue($preparation['data']['assignments_ready']);
+            $readyAssignment = (new \App\Services\PsychologyPreparationService())
+                ->readyAssignmentForStart($preparationJadwalId, $pesertaKegiatanId);
+            $this->assertNotNull($readyAssignment);
+            $this->assertSame($versionId, (int) $readyAssignment['psych_instrument_version_id']);
+            $preparedItem = $db->table('prepared_assignment_item')
+                ->where('prepared_assignment_id', (int) $readyAssignment['id'])->get()->getRowArray();
+            $preparedMetadata = json_decode((string) $preparedItem['metadata_json'], true);
+            $this->assertSame('MOST_LEAST', $preparedMetadata['runtime_question_type']);
+            $this->assertSame($versionId, (int) $readyAssignment['psych_instrument_version_id']);
+
+            $clientUuid = 'psych-client-' . substr($suffix, 0, 8);
+            $db->table('attempt')->insert([
+                'peserta_id' => $pesertaId,
+                'peserta_kegiatan_id' => $pesertaKegiatanId,
+                'jadwal_id' => $preparationJadwalId,
+                'root_jadwal_id' => $preparationJadwalId,
+                'prepared_assignment_id' => (int) $readyAssignment['id'],
+                'status' => 'ACTIVE',
+                'client_uuid' => $clientUuid,
+                'start_at' => '2026-12-12 10:00:00',
+                'deadline_at' => '2026-12-12 11:00:00',
+                'duration_seconds_snapshot' => 3600,
+                'nama_snapshot' => 'Peserta ' . $suffix,
+                'rombel_snapshot' => 'Test ' . $suffix,
+            ]);
+            $runtimeAttemptId = (int) $db->insertID();
+            $db->table('attempt_response')->insert([
+                'attempt_id' => $runtimeAttemptId,
+                'prepared_assignment_item_id' => (int) $preparedItem['id'],
+                'answer_payload' => json_encode(['most' => 'A', 'least' => 'B']),
+                'client_revision' => 1,
+                'server_revision' => 1,
+                'auto_score' => 2.5,
+                'effective_score' => 2.5,
+                'scoring_state' => 'AUTO',
+            ]);
+            $bootstrap = (new \App\Services\AttemptBootstrapService())->bootstrap(
+                $pesertaId,
+                $runtimeAttemptId,
+                $clientUuid,
+                1
+            );
+            $this->assertTrue($bootstrap['ok']);
+            $this->assertSame(1, $bootstrap['data']['package']['item_count']);
+            $this->assertSame('MOST_LEAST', $bootstrap['data']['package']['items'][0]['question_type']);
+            $this->assertCount(3, $bootstrap['data']['package']['items'][0]['options']);
+            $this->assertSame(['most' => 'A', 'least' => 'B'], $bootstrap['data']['answers'][(int) $preparedItem['id']]['answer_payload']);
+        } finally {
+            $db->transRollback();
+        }
+    }
+}

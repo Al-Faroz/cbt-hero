@@ -27,7 +27,7 @@ class ResultSnapshotService
             'attempt_id' => $attemptId,
             'jadwal_id' => (int) $attempt['jadwal_id'],
             'snapshot_version' => $version,
-            'result_type' => 'ACADEMIC',
+            'result_type' => ($attempt['psych_instrument_id'] ?? null) !== null ? 'PSYCHOLOGY' : 'ACADEMIC',
             'click_score' => $snapshot['click_score'],
             'typed_score' => $snapshot['typed_score'],
             'final_score' => $snapshot['final_score'],
@@ -53,6 +53,20 @@ class ResultSnapshotService
                     'scoring_revision_id' => (int) ($item['scoring_revision_id'] ?? 0),
                 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]);
+        }
+
+        if (($attempt['psych_instrument_id'] ?? null) !== null) {
+            foreach (($snapshot['dimensions'] ?? []) as $dimension) {
+                $db->table('psych_dimension_result')->insert([
+                    'result_snapshot_id' => $resultId,
+                    'psych_dimension_id' => (int) $dimension['psych_dimension_id'],
+                    'raw_score' => (float) $dimension['raw_score'],
+                    'normalized_score' => $dimension['normalized_score'] ?? null,
+                    'category' => $dimension['category'] ?? null,
+                    'interpretation' => $dimension['interpretation'] ?? null,
+                    'sort_order' => (int) ($dimension['sort_order'] ?? 0),
+                ]);
+            }
         }
 
         $db->table('attempt')->where('id', $attemptId)->update([
