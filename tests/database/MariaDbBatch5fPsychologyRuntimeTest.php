@@ -308,6 +308,44 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $preparedMetadata = json_decode((string) $preparedItem['metadata_json'], true);
             $this->assertSame('MOST_LEAST', $preparedMetadata['runtime_question_type']);
             $this->assertSame($versionId, (int) $readyAssignment['psych_instrument_version_id']);
+
+            $clientUuid = 'psych-client-' . substr($suffix, 0, 8);
+            $db->table('attempt')->insert([
+                'peserta_id' => $pesertaId,
+                'peserta_kegiatan_id' => $pesertaKegiatanId,
+                'jadwal_id' => $preparationJadwalId,
+                'root_jadwal_id' => $preparationJadwalId,
+                'prepared_assignment_id' => (int) $readyAssignment['id'],
+                'status' => 'ACTIVE',
+                'client_uuid' => $clientUuid,
+                'start_at' => '2026-12-12 10:00:00',
+                'deadline_at' => '2026-12-12 11:00:00',
+                'duration_seconds_snapshot' => 3600,
+                'nama_snapshot' => 'Peserta ' . $suffix,
+                'rombel_snapshot' => 'Test ' . $suffix,
+            ]);
+            $runtimeAttemptId = (int) $db->insertID();
+            $db->table('attempt_response')->insert([
+                'attempt_id' => $runtimeAttemptId,
+                'prepared_assignment_item_id' => (int) $preparedItem['id'],
+                'answer_payload' => json_encode(['most' => 'A', 'least' => 'B']),
+                'client_revision' => 1,
+                'server_revision' => 1,
+                'auto_score' => 2.5,
+                'effective_score' => 2.5,
+                'scoring_state' => 'AUTO',
+            ]);
+            $bootstrap = (new \App\Services\AttemptBootstrapService())->bootstrap(
+                $pesertaId,
+                $runtimeAttemptId,
+                $clientUuid,
+                1
+            );
+            $this->assertTrue($bootstrap['ok']);
+            $this->assertSame(1, $bootstrap['data']['package']['item_count']);
+            $this->assertSame('MOST_LEAST', $bootstrap['data']['package']['items'][0]['question_type']);
+            $this->assertCount(3, $bootstrap['data']['package']['items'][0]['options']);
+            $this->assertSame(['most' => 'A', 'least' => 'B'], $bootstrap['data']['answers'][(int) $preparedItem['id']]['answer_payload']);
         } finally {
             $db->transRollback();
         }
