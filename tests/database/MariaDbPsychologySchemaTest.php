@@ -1547,4 +1547,225 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
         $db->query('DROP TEMPORARY TABLE cbt_hero_transaction_probe');
         $this->assertSame(0, $count);
     }
+
+    public function testOperationalLiveEditPublishesMediaDeltaOnlyToActiveAssignments(): void
+    {
+        $this->requireMariaDbIntegration();
+        $db = Database::connect('tests');
+        $db->transBegin();
+
+        try {
+            $suffix = bin2hex(random_bytes(6));
+            $db->table('kegiatan')->insert([
+                'nama' => 'OP03 Live Edit ' . $suffix, 'jenis' => 'AKADEMIK',
+                'tahun_pelajaran' => '2026/2027', 'semester' => 'GANJIL', 'status' => 'DRAFT',
+            ]);
+            $kegiatanId = (int) $db->insertID();
+            $db->table('mata_pelajaran')->insert([
+                'kode_mapel' => 'OP03-' . strtoupper($suffix), 'nama_mapel' => 'OP03 Fixture',
+                'status' => 'ACTIVE',
+            ]);
+            $mapelId = (int) $db->insertID();
+            $db->table('rombel')->insert([
+                'tingkat' => 7, 'kode_rombel' => 'O' . strtoupper(substr($suffix, 0, 8)),
+                'display_name' => 'OP03 Fixture', 'status' => 'ACTIVE',
+            ]);
+            $rombelId = (int) $db->insertID();
+            $db->table('peserta')->insert([
+                'nisn' => 'OP03-' . $suffix, 'nama' => 'OP03 Participant',
+                'jenis_kelamin' => 'L', 'rombel_id' => $rombelId, 'status' => 'ACTIVE',
+            ]);
+            $pesertaId = (int) $db->insertID();
+            $db->table('peserta_kegiatan')->insert([
+                'kegiatan_id' => $kegiatanId, 'peserta_id' => $pesertaId,
+                'nisn_snapshot' => 'OP03-' . $suffix, 'nama_snapshot' => 'OP03 Participant',
+                'jenis_kelamin_snapshot' => 'L', 'rombel_snapshot' => '7-OP03',
+                'assignment_source' => 'UNKNOWN',
+            ]);
+            $membershipId = (int) $db->insertID();
+
+            $db->table('bank_soal')->insert([
+                'kegiatan_id' => $kegiatanId, 'mapel_id' => $mapelId, 'tingkat' => 7,
+                'nama_bank' => 'OP03 Bank ' . $suffix, 'status' => 'READY',
+            ]);
+            $bankId = (int) $db->insertID();
+            $db->table('bank_type_config')->insert([
+                'bank_soal_id' => $bankId, 'question_type' => 'PG',
+                'question_count' => 1, 'option_count' => 2, 'weight_percent' => 100,
+            ]);
+            $db->table('soal')->insert([
+                'bank_soal_id' => $bankId, 'stable_key' => 'op03-' . $suffix,
+                'current_revision_no' => 1, 'status' => 'ACTIVE', 'sort_order' => 1,
+            ]);
+            $questionId = (int) $db->insertID();
+
+            $db->table('media_assets')->insert([
+                'storage_type' => 'LOCAL', 'media_kind' => 'IMAGE',
+                'file_path' => 'question-media/op03-old-' . $suffix . '.png',
+                'mime_type' => 'image/png', 'size_bytes' => 1,
+                'sha256' => hash('sha256', 'op03-old-' . $suffix), 'status' => 'ACTIVE',
+            ]);
+            $oldMediaId = (int) $db->insertID();
+            $db->table('media_assets')->insert([
+                'storage_type' => 'LOCAL', 'media_kind' => 'IMAGE',
+                'file_path' => 'question-media/op03-new-' . $suffix . '.png',
+                'mime_type' => 'image/png', 'size_bytes' => 1,
+                'sha256' => hash('sha256', 'op03-new-' . $suffix), 'status' => 'ACTIVE',
+            ]);
+            $newMediaId = (int) $db->insertID();
+
+            $db->table('soal_revision')->insert([
+                'soal_id' => $questionId, 'revision_no' => 1, 'question_type' => 'PG',
+                'question_html' => 'Initial question [[media:' . $oldMediaId . ']]',
+                'max_point' => 1, 'change_kind' => 'INITIAL',
+            ]);
+            $oldRevisionId = (int) $db->insertID();
+            $db->table('soal_opsi')->insertBatch([
+                ['soal_revision_id' => $oldRevisionId, 'option_key' => 'A', 'content_html' => 'Option A', 'is_correct' => 1, 'sort_order' => 1],
+                ['soal_revision_id' => $oldRevisionId, 'option_key' => 'B', 'content_html' => 'Option B', 'is_correct' => 0, 'sort_order' => 2],
+            ]);
+            $db->table('soal_revision_media')->insert([
+                'soal_revision_id' => $oldRevisionId, 'media_asset_id' => $oldMediaId,
+                'media_role' => 'QUESTION', 'sort_order' => 1,
+            ]);
+
+            $db->table('jadwal')->insert([
+                'kegiatan_id' => $kegiatanId, 'bank_soal_id' => $bankId,
+                'jenis_jadwal' => 'MAIN', 'mulai_at' => date('Y-m-d H:i:s'),
+                'batas_mulai_at' => date('Y-m-d H:i:s'), 'durasi_seconds' => 3600,
+                'access_state' => 'BUKA',
+            ]);
+            $jadwalId = (int) $db->insertID();
+
+            $db->table('prepared_assignment')->insert([
+                'generated_for_jadwal_id' => $jadwalId, 'peserta_kegiatan_id' => $membershipId,
+                'assignment_seq' => 1, 'status' => 'READY', 'used_at' => date('Y-m-d H:i:s'),
+            ]);
+            $activeAssignmentId = (int) $db->insertID();
+            $db->table('prepared_assignment_item')->insert([
+                'prepared_assignment_id' => $activeAssignmentId, 'sequence_no' => 1,
+                'soal_id' => $questionId, 'soal_revision_id' => $oldRevisionId,
+                'option_order_json' => '["A","B"]', 'metadata_json' => '{}',
+            ]);
+            $activeItemId = (int) $db->insertID();
+            $db->table('prepared_assignment_media')->insert([
+                'prepared_assignment_id' => $activeAssignmentId, 'media_asset_id' => $oldMediaId,
+                'is_critical' => 1, 'prefetch_order' => 1,
+            ]);
+            $clientUuid = 'op03-client-' . $suffix;
+            $db->table('attempt')->insert([
+                'peserta_id' => $pesertaId, 'peserta_kegiatan_id' => $membershipId,
+                'jadwal_id' => $jadwalId, 'root_jadwal_id' => $jadwalId,
+                'prepared_assignment_id' => $activeAssignmentId, 'attempt_no' => 1,
+                'status' => 'ACTIVE', 'client_uuid' => $clientUuid, 'client_generation' => 1,
+                'start_at' => date('Y-m-d H:i:s'), 'deadline_at' => date('Y-m-d H:i:s', time() + 3600),
+                'duration_seconds_snapshot' => 3600, 'server_sync_revision' => 1,
+                'nama_snapshot' => 'OP03 Participant', 'rombel_snapshot' => '7-OP03',
+            ]);
+            $activeAttemptId = (int) $db->insertID();
+
+            // A historical FINISHED assignment must retain its pinned revision and media allowlist.
+            $db->table('prepared_assignment')->insert([
+                'generated_for_jadwal_id' => $jadwalId, 'peserta_kegiatan_id' => $membershipId,
+                'assignment_seq' => 2, 'status' => 'READY', 'used_at' => date('Y-m-d H:i:s'),
+            ]);
+            $historicalAssignmentId = (int) $db->insertID();
+            $db->table('prepared_assignment_item')->insert([
+                'prepared_assignment_id' => $historicalAssignmentId, 'sequence_no' => 1,
+                'soal_id' => $questionId, 'soal_revision_id' => $oldRevisionId,
+                'option_order_json' => '["A","B"]', 'metadata_json' => '{}',
+            ]);
+            $db->table('prepared_assignment_media')->insert([
+                'prepared_assignment_id' => $historicalAssignmentId, 'media_asset_id' => $oldMediaId,
+                'is_critical' => 1, 'prefetch_order' => 1,
+            ]);
+            $db->table('attempt')->insert([
+                'peserta_id' => $pesertaId, 'peserta_kegiatan_id' => $membershipId,
+                'jadwal_id' => $jadwalId, 'root_jadwal_id' => $jadwalId,
+                'prepared_assignment_id' => $historicalAssignmentId, 'attempt_no' => 2,
+                'status' => 'FINISHED', 'client_uuid' => 'op03-history-' . $suffix,
+                'start_at' => date('Y-m-d H:i:s', time() - 7200),
+                'finish_at' => date('Y-m-d H:i:s', time() - 3600),
+                'deadline_at' => date('Y-m-d H:i:s', time() - 3600),
+                'duration_seconds_snapshot' => 3600, 'nama_snapshot' => 'OP03 Participant',
+                'rombel_snapshot' => '7-OP03',
+            ]);
+
+            $liveEdit = (new \\App\\Services\\QuestionLiveEditService())->revise(
+                $bankId,
+                $questionId,
+                [
+                    'expected_revision' => 1, 'change_kind' => 'CONTENT',
+                    'change_note' => 'OP-03 media delta integration fixture',
+                    'revision' => [
+                        'expected_revision' => 1, 'question_type' => 'PG',
+                        'question_text' => 'Updated question [[media:' . $newMediaId . ']]',
+                        'max_point' => '1',
+                        'options' => [
+                            ['text' => 'Option A'], ['text' => 'Option B'],
+                        ],
+                        'correct_key' => 'A',
+                    ],
+                ],
+                ['user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit OP03']
+            );
+            $this->assertTrue((bool) ($liveEdit['ok'] ?? false),
+                'Live Edit service must publish a media revision: ' . json_encode($liveEdit));
+            $newRevisionId = (int) $liveEdit['data']['revision_id'];
+
+            $activePin = $db->table('prepared_assignment_item')->select('soal_revision_id')
+                ->where('id', $activeItemId)->get()->getRowArray();
+            $this->assertSame($newRevisionId, (int) $activePin['soal_revision_id']);
+            $historicalPin = $db->table('prepared_assignment_item')->select('soal_revision_id')
+                ->where('prepared_assignment_id', $historicalAssignmentId)->get()->getRowArray();
+            $this->assertSame($oldRevisionId, (int) $historicalPin['soal_revision_id']);
+            $this->assertSame(0, $db->table('prepared_assignment_media')
+                ->where('prepared_assignment_id', $historicalAssignmentId)
+                ->where('media_asset_id', $newMediaId)->countAllResults());
+            $this->assertSame(1, $db->table('prepared_assignment_media')
+                ->where('prepared_assignment_id', $activeAssignmentId)
+                ->where('media_asset_id', $newMediaId)->countAllResults());
+
+            $attempt = $db->table('attempt')->where('id', $activeAttemptId)->get()->getRowArray();
+            $delta = (new \\App\\Services\\AttemptRuntimeService())->revisions(
+                $pesertaId, $activeAttemptId, $clientUuid, 1, 1
+            );
+            $this->assertTrue((bool) ($delta['ok'] ?? false),
+                'Active Attempt must receive Live Edit delta: ' . json_encode($delta));
+            $this->assertSame(2, (int) $delta['data']['server_sync_revision']);
+            $this->assertCount(1, $delta['data']['revision_changes']);
+            $change = $delta['data']['revision_changes'][0];
+            $this->assertSame($newRevisionId, (int) $change['revision_id']);
+            $this->assertCount(1, $change['media_manifest']);
+            $this->assertSame($newMediaId, (int) $change['media_manifest'][0]['id']);
+            $this->assertStringContainsString(
+                '/api/attempt/' . $activeAttemptId . '/media/' . $newMediaId,
+                (string) $change['media_manifest'][0]['url']
+            );
+
+            $bootstrap = (new \\App\\Services\\AttemptBootstrapService())->bootstrap(
+                $pesertaId, $activeAttemptId, $clientUuid, 1
+            );
+            $this->assertTrue((bool) ($bootstrap['ok'] ?? false),
+                'Active Attempt bootstrap must expose the updated manifest: ' . json_encode($bootstrap));
+            $this->assertCount(1, $bootstrap['data']['media_manifest']);
+            $this->assertSame($newMediaId, (int) $bootstrap['data']['media_manifest'][0]['id']);
+
+            $ownedMedia = (new \\App\\Services\\AttemptBootstrapService())->media(
+                $pesertaId, $activeAttemptId, $newMediaId
+            );
+            $this->assertTrue((bool) ($ownedMedia['ok'] ?? false));
+            $oldMedia = (new \\App\\Services\\AttemptBootstrapService())->media(
+                $pesertaId, $activeAttemptId, $oldMediaId
+            );
+            $this->assertFalse((bool) ($oldMedia['ok'] ?? false));
+            $this->assertSame(404, (int) $oldMedia['status']);
+            $this->assertSame(1, (int) $attempt['server_sync_revision']);
+
+            $this->assertTrue($db->transStatus(), 'OP-03 fixture transaction must remain healthy.');
+        } finally {
+            $db->transRollback();
+        }
+    }
+
 }
