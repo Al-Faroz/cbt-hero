@@ -170,6 +170,30 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             ]);
             $revisionId = (int) $db->insertID();
 
+            // OP-07 fixture: a Psychology item revision owns an active local image.
+            // The file bytes are not needed for manifest/authorization service tests.
+            $db->table('media_assets')->insert([
+                'storage_type' => 'LOCAL', 'media_kind' => 'IMAGE',
+                'file_path' => 'question-media/' . bin2hex(random_bytes(20)) . '.png',
+                'mime_type' => 'image/png', 'size_bytes' => 1,
+                'sha256' => hash('sha256', 'psychology-media-fixture'),
+                'status' => 'ACTIVE', 'created_by' => null,
+            ]);
+            $psychologyMediaId = (int) $db->insertID();
+            $db->table('psych_item_revision_media')->insert([
+                'psych_item_revision_id' => $revisionId,
+                'media_asset_id' => $psychologyMediaId,
+                'media_role' => 'QUESTION', 'sort_order' => 1,
+            ]);
+            $db->table('media_assets')->insert([
+                'storage_type' => 'LOCAL', 'media_kind' => 'IMAGE',
+                'file_path' => 'question-media/' . bin2hex(random_bytes(20)) . '.png',
+                'mime_type' => 'image/png', 'size_bytes' => 1,
+                'sha256' => hash('sha256', 'unrelated-media-fixture'),
+                'status' => 'ACTIVE', 'created_by' => null,
+            ]);
+            $unrelatedMediaId = (int) $db->insertID();
+
             $db->table('psych_item')->insert([
                 'psych_instrument_id' => $instrumentId, 'stable_key' => 'ci-text-' . bin2hex(random_bytes(5)),
                 'current_revision_no' => 1, 'status' => 'ACTIVE', 'sort_order' => 2,
@@ -268,6 +292,11 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 'psych_instrument_version_id' => $versionId, 'psych_population_key_snapshot' => '7_CI',
             ]);
             $assignmentId = (int) $db->insertID();
+            $db->table('prepared_assignment_media')->insert([
+                'prepared_assignment_id' => $assignmentId,
+                'media_asset_id' => $psychologyMediaId,
+                'is_critical' => 1, 'prefetch_order' => 1,
+            ]);
 
             $db->table('prepared_assignment_item')->insert([
                 'prepared_assignment_id' => $assignmentId, 'sequence_no' => 1,
@@ -476,6 +505,33 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $susulanAttemptIds[] = $firstChildAttemptId;
             $startedAttempt = $db->table('attempt')->where('id', $firstChildAttemptId)->get()->getRowArray();
             $this->assertSame('ACTIVE', $startedAttempt['status']);
+
+            // OP-04 / OP-07: Psychology media appears in the real Attempt bootstrap
+            // only when both the pinned revision and assignment allowlist reference it.
+            $psychBootstrap = (new \\App\\Services\\AttemptBootstrapService())->bootstrap(
+                $pesertaId, $firstChildAttemptId,
+                (string) $startedAttempt['client_uuid'],
+                (int) $startedAttempt['client_generation']
+            );
+            $this->assertTrue((bool) ($psychBootstrap['ok'] ?? false),
+                'Psychology Attempt bootstrap must include its versioned media manifest: ' . json_encode($psychBootstrap));
+            $this->assertCount(1, $psychBootstrap['data']['media_manifest']);
+            $this->assertSame($psychologyMediaId, (int) $psychBootstrap['data']['media_manifest'][0]['id']);
+            $this->assertStringContainsString(
+                '/api/attempt/' . $firstChildAttemptId . '/media/' . $psychologyMediaId,
+                (string) $psychBootstrap['data']['media_manifest'][0]['url']
+            );
+
+            $mediaService = new \\App\\Services\\AttemptBootstrapService();
+            $ownedMedia = $mediaService->media($pesertaId, $firstChildAttemptId, $psychologyMediaId);
+            $this->assertTrue((bool) ($ownedMedia['ok'] ?? false),
+                'Assigned Psychology media must be available to its owning participant.');
+            $crossParticipantMedia = $mediaService->media($pesertaId + 999999, $firstChildAttemptId, $psychologyMediaId);
+            $this->assertFalse((bool) ($crossParticipantMedia['ok'] ?? false));
+            $this->assertSame(404, (int) $crossParticipantMedia['status']);
+            $unassignedMedia = $mediaService->media($pesertaId, $firstChildAttemptId, $unrelatedMediaId);
+            $this->assertFalse((bool) ($unassignedMedia['ok'] ?? false));
+            $this->assertSame(404, (int) $unassignedMedia['status']);
             $this->assertSame($attemptId, (int) $startedAttempt['supersedes_attempt_id']);
             $this->assertSame('SUPERSEDED', $db->table('attempt')->where('id', $attemptId)->get()->getRowArray()['status']);
             $this->assertSame(0, $db->table('official_result_pointer')->where('attempt_id', $attemptId)->countAllResults());
@@ -929,6 +985,37 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame($susulanAttemptIds[1], (int) $finalPointer['attempt_id']);
             $this->assertSame((int) $latestSusulanSnapshot['id'], (int) $finalPointer['result_snapshot_id']);
             $this->assertSame((int) $finalSnapshot['id'], (int) $finalPointer['result_snapshot_id']);
+
+            // OP-06: once root/Susulan are FINAL, neither manual correction nor
+            // Rescore may append a provisional snapshot or alter the official pointer.
+            $finalSnapshotCountBeforeRejectedWrites = (int) $db->table('result_snapshot')
+                ->where('attempt_id', $secondChildAttemptId)->countAllResults();
+            $finalSnapshotPayloadBeforeRejectedWrites = (string) $finalSnapshot['payload_json'];
+            $manualAfterFinal = (new \\App\\Services\\ManualOverrideService())->apply(
+                (int) $secondTextResponse['id'],
+                1,
+                'Must be rejected after FINAL',
+                'ci-final-lock-' . bin2hex(random_bytes(6)),
+                ['role' => 'ADMIN', 'user_id' => $managerUserId, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit']
+            );
+            $this->assertFalse((bool) ($manualAfterFinal['ok'] ?? false));
+            $this->assertSame('RESULT_ALREADY_FINAL', $manualAfterFinal['code'] ?? null);
+            $rescoreAfterFinal = (new \\App\\Services\\RescoreService())->execute(
+                $jadwalId,
+                'ci-rescore-final-' . bin2hex(random_bytes(6)),
+                ['role' => 'ADMIN', 'user_id' => $managerUserId, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit']
+            );
+            $this->assertFalse((bool) ($rescoreAfterFinal['ok'] ?? false));
+            $this->assertSame('RESULT_ALREADY_FINAL', $rescoreAfterFinal['code'] ?? null);
+            $finalSnapshotAfterRejectedWrites = $db->table('result_snapshot')
+                ->where('id', (int) $finalSnapshot['id'])->get()->getRowArray();
+            $this->assertSame($finalSnapshotPayloadBeforeRejectedWrites, (string) $finalSnapshotAfterRejectedWrites['payload_json']);
+            $this->assertSame($finalSnapshotCountBeforeRejectedWrites, (int) $db->table('result_snapshot')
+                ->where('attempt_id', $secondChildAttemptId)->countAllResults());
+            $pointerAfterRejectedWrites = $db->table('official_result_pointer')
+                ->where('root_jadwal_id', $jadwalId)->where('peserta_kegiatan_id', $membershipId)
+                ->get()->getRowArray();
+            $this->assertSame((int) $finalSnapshot['id'], (int) $pointerAfterRejectedWrites['result_snapshot_id']);
         } finally {
             if (! $browserFixtureExported) {
                 $db->transRollback();
