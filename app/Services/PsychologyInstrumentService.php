@@ -16,7 +16,7 @@ class PsychologyInstrumentService
         if ($kegiatan === null) return $this->error(404, 'NOT_FOUND', 'Kegiatan Psikologis tidak ditemukan.');
 
         $items = $db->table('psych_instrument AS pi')
-            ->select('pi.id, pi.nama, pi.status, pi.scoring_model, pi.version_label, pi.notes, pi.updated_at')
+            ->select('pi.id, pi.nama, pi.category, pi.status, pi.scoring_model, pi.version_label, pi.notes, pi.updated_at')
             ->where('pi.kegiatan_id', $kegiatanId)->orderBy('pi.nama', 'ASC')->get()->getResultArray();
         foreach ($items as &$item) {
             $item['versions'] = $db->table('psych_instrument_version')
@@ -32,8 +32,10 @@ class PsychologyInstrumentService
     {
         $name = trim($this->scalar($payload['nama'] ?? null));
         $notes = trim($this->scalar($payload['notes'] ?? null));
+        $category = strtoupper(trim($this->scalar($payload['category'] ?? '')));
         $model = strtoupper(trim($this->scalar($payload['scoring_model'] ?? 'MATRIX')));
         if ($kegiatanId < 1 || $name === '' || mb_strlen($name) > 180
+            || !in_array($category, ['PERSONALITY', 'INTEREST', 'ATTITUDE', 'MOTIVATION', 'LEARNING_STYLE'], true)
             || !in_array($model, ['MATRIX', 'MANUAL'], true)
             || mb_strlen($notes) > 10000) {
             return $this->error(422, 'VALIDATION_FAILED', 'Nama instrumen, model scoring, atau catatan belum valid.');
@@ -49,7 +51,7 @@ class PsychologyInstrumentService
             }
             $now = date('Y-m-d H:i:s');
             $db->table('psych_instrument')->insert([
-                'kegiatan_id' => $kegiatanId, 'nama' => $name, 'version_label' => 'v1',
+                'kegiatan_id' => $kegiatanId, 'nama' => $name, 'category' => $category, 'version_label' => 'v1',
                 'status' => 'DRAFT', 'scoring_model' => $model, 'allow_shuffle' => 0,
                 'notes' => $notes === '' ? null : $notes,
                 'created_by' => (int) ($actor['user_id'] ?? 0) ?: null,
