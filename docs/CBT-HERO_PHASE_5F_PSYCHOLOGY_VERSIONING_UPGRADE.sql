@@ -81,6 +81,9 @@ CREATE TABLE psych_version_norm (
   CONSTRAINT fk_psych_version_norm_dimension FOREIGN KEY (psych_dimension_id) REFERENCES psych_dimension(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+ALTER TABLE psych_instrument
+  ADD COLUMN category VARCHAR(40) NULL AFTER nama;
+
 ALTER TABLE prepared_assignment
   ADD COLUMN psych_instrument_version_id BIGINT UNSIGNED NULL AFTER generated_for_jadwal_id,
   ADD KEY idx_assignment_psych_version (psych_instrument_version_id),
