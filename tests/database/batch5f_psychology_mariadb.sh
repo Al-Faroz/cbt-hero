@@ -26,6 +26,9 @@ assert_equals() {
   echo "PASS: $label"
 }
 
+category_column="$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_instrument' AND COLUMN_NAME='category'")"
+assert_equals "1" "$category_column" "instrument stores school psychology category"
+
 for table in psych_instrument_version psych_section psych_version_item psych_version_dimension psych_version_norm psych_version_item_dimension; do
   engine="$(query "SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='$table'")"
   assert_equals "InnoDB" "$engine" "$table uses InnoDB"
