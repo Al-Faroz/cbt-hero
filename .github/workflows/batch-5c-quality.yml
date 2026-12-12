@@ -81,6 +81,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y mariadb-client
 
+      - name: Setup PHP for MariaDB service acceptance
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: curl, fileinfo, gd, intl, mbstring, mysqli, zip, dom
+          coverage: none
+          tools: composer:v2
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
       - name: Verify Batch 5C MariaDB schema and constraints
         env:
           MYSQL_HOST: 127.0.0.1
@@ -89,3 +100,14 @@ jobs:
           MYSQL_PASSWORD: cbt-hero-ci
           MYSQL_DATABASE: cbt_hero_batch5c_test
         run: bash tests/database/batch5c_schema_mariadb.sh
+
+      - name: Run Batch 5C Preparation service acceptance on MariaDB
+        env:
+          CI_ENVIRONMENT: testing
+          CBT_HERO_TEST_DB_DRIVER: MySQLi
+          CBT_HERO_TEST_DB_HOST: 127.0.0.1
+          CBT_HERO_TEST_DB_PORT: 3306
+          CBT_HERO_TEST_DB_USER: root
+          CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_TEST_DB_NAME: cbt_hero_batch5c_test
+        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter MariaDbBatch5cPreparationTest
