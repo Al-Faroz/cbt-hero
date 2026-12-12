@@ -26,6 +26,9 @@ if ($database !== 'cbt_hero_reconciled_test') {
 $db = new mysqli($host, $user, $password, $database, $port);
 $db->set_charset('utf8mb4');
 $db->query('SET SESSION foreign_key_checks = 0');
+// Candidate baseline contains the proposed index. Drop it only in this disposable
+// CI database to capture the true pre-index plan before adding it back below.
+$db->query('ALTER TABLE attempt DROP INDEX idx_attempt_schedule_membership');
 
 function insertRows(mysqli $db, string $table, array $columns, iterable $rows): void
 {
@@ -150,7 +153,7 @@ $output = [
     'candidate_index_selected' => str_contains(json_encode($after['attempt_start']), 'idx_attempt_schedule_membership'),
     'notes' => [
         'Synthetic fixture exists only in disposable GitHub Actions MariaDB.',
-        'Candidate index is added only to this disposable test database.',
+        'Candidate index is removed and re-added only inside this disposable comparison.',
         'EXPLAIN estimates are comparative evidence, not a production load benchmark.',
     ],
 ];
