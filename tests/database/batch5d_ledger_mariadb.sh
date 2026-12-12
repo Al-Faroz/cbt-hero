@@ -48,39 +48,31 @@ assert_equals "2" "$foreign_keys" "ledger references Attempt and assigned item o
 
 # Insert a real FK-backed Attempt + assigned item, then exercise the production ledger.
 suffix="$(date +%s)-$RANDOM"
-"${mysql_cmd[@]}" --execute="INSERT INTO rombel (tingkat,kode_rombel,display_name,status)
-  VALUES (7,'D5$suffix','Batch 5D CI','ACTIVE')"
-rombel_id="$(query "SELECT LAST_INSERT_ID()")"
-"${mysql_cmd[@]}" --execute="INSERT INTO peserta (nisn,nama,jenis_kelamin,rombel_id,status)
-  VALUES ('N5$suffix','Batch 5D Participant','L',$rombel_id,'ACTIVE')"
-peserta_id="$(query "SELECT LAST_INSERT_ID()")"
-"${mysql_cmd[@]}" --execute="INSERT INTO kegiatan (nama,jenis,tahun_pelajaran,semester,status)
-  VALUES ('Batch 5D CI','AKADEMIK','2026/2027','GANJIL','DRAFT')"
-kegiatan_id="$(query "SELECT LAST_INSERT_ID()")"
-"${mysql_cmd[@]}" --execute="INSERT INTO peserta_kegiatan
+rombel_id="$(query "INSERT INTO rombel (tingkat,kode_rombel,display_name,status)
+  VALUES (7,'D5$suffix','Batch 5D CI','ACTIVE'); SELECT LAST_INSERT_ID()")"
+peserta_id="$(query "INSERT INTO peserta (nisn,nama,jenis_kelamin,rombel_id,status)
+  VALUES ('N5$suffix','Batch 5D Participant','L',$rombel_id,'ACTIVE'); SELECT LAST_INSERT_ID()")"
+kegiatan_id="$(query "INSERT INTO kegiatan (nama,jenis,tahun_pelajaran,semester,status)
+  VALUES ('Batch 5D CI','AKADEMIK','2026/2027','GANJIL','DRAFT'); SELECT LAST_INSERT_ID()")"
+membership_id="$(query "INSERT INTO peserta_kegiatan
   (kegiatan_id,peserta_id,nisn_snapshot,nama_snapshot,jenis_kelamin_snapshot,rombel_snapshot,assignment_source)
-  VALUES ($kegiatan_id,$peserta_id,'N5$suffix','Batch 5D Participant','L','7-CI','UNKNOWN')"
-membership_id="$(query "SELECT LAST_INSERT_ID()")"
-"${mysql_cmd[@]}" --execute="INSERT INTO jadwal
+  VALUES ($kegiatan_id,$peserta_id,'N5$suffix','Batch 5D Participant','L','7-CI','UNKNOWN'); SELECT LAST_INSERT_ID()")"
+jadwal_id="$(query "INSERT INTO jadwal
   (kegiatan_id,jenis_jadwal,mulai_at,batas_mulai_at,durasi_seconds,access_state)
-  VALUES ($kegiatan_id,'MAIN',NOW(),DATE_ADD(NOW(), INTERVAL 1 HOUR),3600,'BUKA')"
-jadwal_id="$(query "SELECT LAST_INSERT_ID()")"
-"${mysql_cmd[@]}" --execute="INSERT INTO prepared_assignment
+  VALUES ($kegiatan_id,'MAIN',NOW(),DATE_ADD(NOW(), INTERVAL 1 HOUR),3600,'BUKA'); SELECT LAST_INSERT_ID()")"
+assignment_id="$(query "INSERT INTO prepared_assignment
   (generated_for_jadwal_id,peserta_kegiatan_id,assignment_seq,status)
-  VALUES ($jadwal_id,$membership_id,1,'READY')"
-assignment_id="$(query "SELECT LAST_INSERT_ID()")"
-"${mysql_cmd[@]}" --execute="INSERT INTO prepared_assignment_item
+  VALUES ($jadwal_id,$membership_id,1,'READY'); SELECT LAST_INSERT_ID()")"
+item_id="$(query "INSERT INTO prepared_assignment_item
   (prepared_assignment_id,sequence_no,metadata_json)
-  VALUES ($assignment_id,1,'{}')"
-item_id="$(query "SELECT LAST_INSERT_ID()")"
-"${mysql_cmd[@]}" --execute="INSERT INTO attempt
+  VALUES ($assignment_id,1,'{}'); SELECT LAST_INSERT_ID()")"
+attempt_id="$(query "INSERT INTO attempt
   (peserta_id,peserta_kegiatan_id,jadwal_id,root_jadwal_id,prepared_assignment_id,
    attempt_no,status,client_uuid,client_generation,auth_generation,start_at,deadline_at,
    duration_seconds_snapshot,nama_snapshot,rombel_snapshot)
   VALUES ($peserta_id,$membership_id,$jadwal_id,$jadwal_id,$assignment_id,
    1,'ACTIVE','ci-client-$suffix',1,1,NOW(),DATE_ADD(NOW(), INTERVAL 1 HOUR),
-   3600,'Batch 5D Participant','7-CI')"
-attempt_id="$(query "SELECT LAST_INSERT_ID()")"
+   3600,'Batch 5D Participant','7-CI'); SELECT LAST_INSERT_ID()")"
 
 "${mysql_cmd[@]}" --execute="INSERT INTO attempt_answer_mutations
   (attempt_id,mutation_id,prepared_assignment_item_id,client_revision,server_revision)
