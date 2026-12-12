@@ -14,21 +14,14 @@ class AcademicScoringService
 
         $rows = $db->table('prepared_assignment_item AS pai')
             ->select(
-                'pai.id AS item_id, pai.metadata_json, pai.soal_id, '
-                . 's.status AS question_status, s.current_revision_no, '
+                'pai.id AS item_id, pai.metadata_json, pai.soal_id, pai.soal_revision_id AS prepared_revision_id, '
+                . 's.status AS question_status, '
                 . 'sr.id AS scoring_revision_id, sr.question_type, sr.max_point, sr.scoring_mode AS revision_scoring_mode, '
                 . 'sr.short_answer_mode, sr.expected_numeric, sr.numeric_tolerance, sr.change_kind, '
-                . 'btc.weight_percent AS current_weight_percent, btc.scoring_mode AS bank_scoring_mode, '
                 . 'ar.id AS response_id, ar.answer_payload, ar.auto_score, ar.manual_score, ar.effective_score, ar.scoring_state'
             )
             ->join('soal AS s', 's.id = pai.soal_id')
-            ->join('soal_revision AS sr', 'sr.soal_id = s.id AND sr.revision_no = s.current_revision_no', 'left', false)
-            ->join(
-                'bank_type_config AS btc',
-                'btc.bank_soal_id = s.bank_soal_id AND btc.question_type = sr.question_type',
-                'left',
-                false
-            )
+            ->join('soal_revision AS sr', 'sr.id = pai.soal_revision_id', 'left', false)
             ->join(
                 'attempt_response AS ar',
                 'ar.prepared_assignment_item_id = pai.id AND ar.attempt_id = ' . $attemptId,
@@ -55,9 +48,7 @@ class AcademicScoringService
             $metadata = is_array($metadata) ? $metadata : [];
             $type = (string) $row['question_type'];
             $maxPoint = max(0.0, (float) $row['max_point']);
-            $weight = $row['current_weight_percent'] !== null
-                ? (float) $row['current_weight_percent']
-                : (float) ($metadata['weight_percent'] ?? 0);
+            $weight = (float) ($metadata['weight_percent'] ?? 0);
             $voided = (string) ($row['question_status'] ?? '') === 'VOID'
                 || (string) ($row['change_kind'] ?? '') === 'VOID';
 
@@ -81,7 +72,7 @@ class AcademicScoringService
                     'soal_revision_id' => (int) $row['scoring_revision_id'],
                     'question_type' => $type,
                     'max_point' => $maxPoint,
-                    'scoring_mode' => $row['bank_scoring_mode'] ?? $row['revision_scoring_mode'],
+                    'scoring_mode' => $row['revision_scoring_mode'],
                     'short_answer_mode' => $row['short_answer_mode'],
                     'expected_numeric' => $row['expected_numeric'],
                     'numeric_tolerance' => $row['numeric_tolerance'],
