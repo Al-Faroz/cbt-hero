@@ -144,8 +144,8 @@ phase operasional; browser biasa tanpa proof ditolak.
 **PASS — subset Answer Sync service/database.**
 
 Workflow MariaDB 10.4 disposable GitHub Actions:
-- Run: `48957361412`
-- Commit workflow: `e2557c85c0b4a703cee1e2f8befe83b942fa22a5`
+- Run: `48957937026`
+- Commit test: `fbd1b4bf0cacca59f218cc9bf7eb84dd65aab6ee`
 - PHP lint + PHPUnit: PASS pada PHP 8.2 dan 8.3.
 - Migration ledger + FK/unique/index smoke: PASS.
 - `MariaDbBatch5dAnswerSyncTest`: **1 test, 30 assertions PASS** (termasuk ParticipantOperationService replay).
@@ -154,7 +154,7 @@ Skenario yang terbukti:
 - Mutation yang pertama kali diterima server setelah deadline ditolak `TIME_EXPIRED`, walaupun timestamp client dibuat sebelum deadline dan elapsed time dimundurkan/dipalsukan.
 - Mutation valid diterima dengan server revision monotonik.
 - Replay mutation yang pernah di-ACK tetap mengembalikan ACK/revision asli setelah deadline dan setelah mutation lebih baru pada item yang sama.
-- ParticipantOperationService: first-use key membuat operasi IN_PROGRESS, complete menyimpan Attempt, replay key yang sama mengembalikan operasi COMPLETED/Attempt yang sama, dan payload berbeda ditolak.
+- ParticipantOperationService: first-use key membuat operasi IN_PROGRESS, complete menyimpan Attempt, replay key yang sama mengembalikan operasi COMPLETED/Attempt yang sama, dan payload berbeda ditolak. Ini menguji replay pada service operation ledger, bukan race dua sesi START/RESUME.
 - Replay lama tidak menimpa jawaban terbaru atau menurunkan server revision.
 - Reuse mutation ID dengan client revision berbeda ditolak `IDEMPOTENCY_CONFLICT`.
 - Mutation yang ditolak karena deadline tidak menghasilkan response maupun ledger row.
