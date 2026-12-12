@@ -19,7 +19,7 @@ class PsychologyRuntimeItemService
             $meta = json_decode((string) ($row['metadata_json'] ?? ''), true);
             $meta = is_array($meta) ? $meta : [];
             $type = (string) ($meta['runtime_question_type'] ?? '');
-            if (!in_array($type, ['PG', 'PG_KOMPLEKS', 'URAIAN'], true)) {
+            if (!in_array($type, ['PG', 'PG_KOMPLEKS', 'MOST_LEAST', 'URAIAN'], true)) {
                 $type = 'URAIAN';
             }
             $item = [
@@ -39,7 +39,7 @@ class PsychologyRuntimeItemService
                     'reverse_scoring' => (bool) $row['reverse_scoring'],
                 ],
             ];
-            if (in_array($type, ['PG', 'PG_KOMPLEKS'], true)) {
+            if (in_array($type, ['PG', 'PG_KOMPLEKS', 'MOST_LEAST'], true)) {
                 $options = $db->table('psych_option')
                     ->select('option_key, content_html')
                     ->where('psych_item_revision_id', (int) $row['psych_item_revision_id'])
