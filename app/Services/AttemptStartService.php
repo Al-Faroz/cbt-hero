@@ -205,10 +205,9 @@ class AttemptStartService
                 );
             }
 
-            $assignment = (new PreparationService())->readyAssignmentForStart(
-                $jadwalId,
-                (int) $membership['id']
-            );
+            $assignment = $psychologySchedule
+                ? (new PsychologyPreparationService())->readyAssignmentForStart($jadwalId, (int) $membership['id'])
+                : (new PreparationService())->readyAssignmentForStart($jadwalId, (int) $membership['id']);
             if ($assignment === null) {
                 $db->transRollback();
                 return $this->error(409, 'NOT_PREPARED', 'Prepared Assignment belum siap atau sudah tidak sesuai.');
