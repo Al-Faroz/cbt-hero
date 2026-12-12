@@ -17,3 +17,21 @@ CREATE TABLE IF NOT EXISTS attempt_live_edit_revision (
     CONSTRAINT fk_live_edit_revision_revision
         FOREIGN KEY (soal_revision_id) REFERENCES soal_revision (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Backfill an in-flight Live Edit that was committed before this upgrade.
+-- Current revision metadata retains its immediate predecessor; the Attempt's
+-- sync cursor was already advanced by the earlier Live Edit.
+INSERT IGNORE INTO attempt_live_edit_revision (
+    attempt_id, prepared_assignment_item_id, soal_revision_id, server_sync_revision
+)
+SELECT
+    a.id, pai.id, sr.id, a.server_sync_revision
+FROM attempt AS a
+INNER JOIN prepared_assignment AS pa ON pa.id = a.prepared_assignment_id
+INNER JOIN prepared_assignment_item AS pai ON pai.prepared_assignment_id = pa.id
+INNER JOIN soal AS s ON s.id = pai.soal_id
+INNER JOIN soal_revision AS sr
+    ON sr.soal_id = s.id AND sr.revision_no = s.current_revision_no
+WHERE a.status = 'ACTIVE'
+  AND a.server_sync_revision > 0
+  AND JSON_EXTRACT(sr.metadata_json, '$.live_edit.previous_revision_id') IS NOT NULL;
