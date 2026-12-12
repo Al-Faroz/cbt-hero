@@ -11,31 +11,29 @@ class ParticipantOperationService
 
     public function begin($db, string $key, int $pesertaId, string $action, ?int $jadwalId, string $payloadHash): array
     {
+        // Arbitrate concurrent first-use of the unique idempotency key before
+        // reading it. A competing transaction waits for the first transaction.
+        $db->query(
+            'INSERT IGNORE INTO participant_operations '
+            . '(idempotency_key, peserta_id, action, jadwal_id, payload_hash, status) '
+            . 'VALUES (?, ?, ?, ?, ?, ?)',
+            [$key, $pesertaId, $action, $jadwalId, $payloadHash, 'IN_PROGRESS']
+        );
+
         $row = $db->query(
             'SELECT * FROM participant_operations WHERE idempotency_key = ? FOR UPDATE',
             [$key]
         )->getRowArray();
 
-        if ($row !== null) {
-            $matches = (int) $row['peserta_id'] === $pesertaId
-                && $row['action'] === $action
-                && ($jadwalId === null || (int) ($row['jadwal_id'] ?? 0) === $jadwalId)
-                && hash_equals((string) $row['payload_hash'], $payloadHash);
-            return $matches
-                ? ['ok' => true, 'existing' => $row]
-                : ['ok' => false, 'code' => 'IDEMPOTENCY_CONFLICT'];
-        }
+        if ($row === null) return ['ok' => false, 'code' => 'IDEMPOTENCY_UNAVAILABLE'];
+        $matches = (int) $row['peserta_id'] === $pesertaId
+            && $row['action'] === $action
+            && ($jadwalId === null || (int) ($row['jadwal_id'] ?? 0) === $jadwalId)
+            && hash_equals((string) $row['payload_hash'], $payloadHash);
 
-        $db->table('participant_operations')->insert([
-            'idempotency_key' => $key,
-            'peserta_id' => $pesertaId,
-            'action' => $action,
-            'jadwal_id' => $jadwalId,
-            'payload_hash' => $payloadHash,
-            'status' => 'IN_PROGRESS',
-        ]);
-
-        return ['ok' => true, 'existing' => null];
+        return $matches
+            ? ['ok' => true, 'existing' => $row]
+            : ['ok' => false, 'code' => 'IDEMPOTENCY_CONFLICT'];
     }
 
     public function complete($db, string $key, int $attemptId): void

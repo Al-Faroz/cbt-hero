@@ -1084,18 +1084,31 @@ Pause dapat terjadi karena **Reset Akses oleh Operator** atau **Fullscreen Guard
 
 Client menghitung countdown dari `deadline_at` authority + offset waktu server,
 bukan counter yang berhenti ketika browser ditutup/background. Saat mencapai 0,
-input dikunci. Mutation yang dibuat sebelum batas waktu dapat tetap disinkronkan
-setelah reconnect melalui metadata revision/elapsed, lalu server FINALIZE TIMEOUT.
+input dikunci.
+
+**Kebijakan penerimaan mutation: STRICT (keputusan 30 November 2026).**
+Server hanya menerima mutation baru jika request diterima pada atau sebelum
+`deadline_at` menurut jam server. Tidak ada grace period sinkronisasi. Timestamp
+`answered_at_client` dan `client_elapsed_ms` hanya metadata diagnostik; keduanya
+tidak dapat membuktikan waktu jawaban offline dan tidak dapat meloloskan mutation
+yang baru tiba setelah deadline. Replay mutation yang sudah di-ACK server tetap
+mengembalikan ACK terdahulu secara idempotent.
+
+Konsekuensinya, jawaban yang hanya tersimpan lokal dan baru pertama kali diterima
+server setelah deadline tidak masuk hasil. Ini berlaku meskipun peserta mengisi
+jawaban sebelum timer lokal mencapai nol. Status tersimpan lokal bukan ACK server.
 
 ## 19.3 Timeout Client
 
 Saat timer lokal mencapai 0:
 
-- input dikunci;
-- jawaban yang sudah tersimpan lokal sebelum batas waktu tetap dipertahankan;
-- jika online: drain sync → FINALIZE;
-- jika offline: state lokal `TIMEOUT_PENDING`, lalu sync ketika jaringan kembali dan server FINALIZE;
-- jawaban setelah batas waktu tidak boleh dibuat oleh UI.
+- input dikunci dan tidak boleh membuat mutation baru;
+- jawaban lokal tetap dipertahankan sebagai data pemulihan pada perangkat;
+- jika online: drain sync mutation yang masih dapat diterima, lalu FINALIZE TIMEOUT;
+- jika offline: state lokal `TIMEOUT_PENDING`; saat jaringan kembali, kirim antrean untuk rekonsiliasi, server menolak mutation baru yang tiba setelah deadline, lalu proses FINALIZE TIMEOUT;
+- mutation yang telah di-ACK server sebelum deadline tetap dianggap diterima, termasuk replay idempotent setelah deadline;
+- mutation yang belum pernah diterima server sampai deadline ditandai `REJECTED_EXPIRED`, tidak masuk hasil, dan harus ditampilkan sebagai jawaban ditolak/tidak tersinkron—bukan ditampilkan seolah-olah seluruh jawaban berhasil tersinkron;
+- tidak ada cutoff offline tambahan atau grace period baru. `TIMEOUT_PENDING` adalah status pemulihan/finalisasi, bukan jaminan penerimaan jawaban offline setelah deadline.
 
 ---
 
