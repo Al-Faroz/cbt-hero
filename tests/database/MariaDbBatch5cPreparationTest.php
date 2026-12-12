@@ -194,6 +194,58 @@ final class MariaDbBatch5cPreparationTest extends CIUnitTestCase
             $this->assertSame(2, $db->table('prepared_assignment')
                 ->where('generated_for_jadwal_id', $jadwalId)
                 ->where('peserta_kegiatan_id', $membershipId)->countAllResults());
+
+            // P23/P26: a FIRST_ATTEMPT target becomes invalid after a MAIN
+            // Attempt exists; Preparation must report it and refuse to queue it.
+            $db->table('attempt')->insert([
+                'peserta_id' => $participantId, 'peserta_kegiatan_id' => $membershipId,
+                'jadwal_id' => $jadwalId, 'root_jadwal_id' => $jadwalId,
+                'prepared_assignment_id' => (int) $assignments[1]['id'],
+                'attempt_no' => 1, 'status' => 'FINISHED',
+                'client_uuid' => 'prep-client-' . $suffix,
+                'client_generation' => 1, 'auth_generation' => 1,
+                'start_at' => date('Y-m-d H:i:s', time() - 1800),
+                'finish_at' => date('Y-m-d H:i:s', time() - 60),
+                'deadline_at' => date('Y-m-d H:i:s', time() - 60),
+                'duration_seconds_snapshot' => 1800,
+                'nama_snapshot' => 'Preparation Participant', 'rombel_snapshot' => '7-CI',
+            ]);
+
+            $db->table('jadwal')->insert([
+                'kegiatan_id' => $kegiatanId, 'bank_soal_id' => $bankId,
+                'parent_jadwal_id' => $jadwalId, 'jenis_jadwal' => 'SUSULAN',
+                'urutan_ujian' => 1, 'mulai_at' => date('Y-m-d H:i:s'),
+                'batas_mulai_at' => date('Y-m-d H:i:s', time() + 3600),
+                'durasi_seconds' => 1800, 'access_state' => 'BUKA',
+            ]);
+            $susulanId = (int) $db->insertID();
+            $db->table('jadwal_type_selection')->insert([
+                'jadwal_id' => $susulanId, 'question_type' => 'PG', 'selection_count' => 1,
+            ]);
+            $db->table('jadwal_peserta_target')->insert([
+                'jadwal_id' => $susulanId, 'peserta_kegiatan_id' => $membershipId,
+                'target_mode' => 'FIRST_ATTEMPT', 'status' => 'TARGETED',
+            ]);
+
+            $susulanStatus = $service->status($susulanId);
+            $this->assertTrue((bool) ($susulanStatus['ok'] ?? false));
+            $this->assertSame(1, (int) $susulanStatus['data']['invalid_target_count']);
+            $this->assertFalse((bool) $susulanStatus['data']['can_start']);
+            $this->assertStringContainsString(
+                'FIRST_ATTEMPT',
+                (string) $susulanStatus['data']['invalid_targets'][0]['reason']
+            );
+
+            $invalidPreparation = $service->prepare(
+                $susulanId,
+                $payload,
+                'ci-invalid-susulan-' . $suffix,
+                $actor
+            );
+            $this->assertFalse((bool) ($invalidPreparation['ok'] ?? false));
+            $this->assertSame('INVALID_SUSULAN_TARGET', $invalidPreparation['code'] ?? null);
+            $this->assertSame(0, $db->table('prepared_assignment')
+                ->where('generated_for_jadwal_id', $susulanId)->countAllResults());
         } finally {
             $db->transRollback();
         }
