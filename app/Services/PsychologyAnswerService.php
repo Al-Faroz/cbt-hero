@@ -46,9 +46,11 @@ class PsychologyAnswerService
             if ($most !== null && $most !== '' && $least !== null && $least !== '' && $most === $least)
                 return $this->error('Pilihan Sesuai dan Tidak Sesuai harus berbeda.');
             $complete = is_string($most) && $most !== '' && is_string($least) && $least !== '';
+            $manual = $scoringModel === 'MANUAL' && $complete;
             return ['ok' => true, 'payload' => ['most' => $most ?: null, 'least' => $least ?: null],
-                'auto_score' => $complete ? $this->scoreMostLeast($db, (int) $item['psych_item_revision_id'], $most, $least) : 0.0,
-                'scoring_state' => $complete ? 'AUTO' : 'AUTO_ZERO'];
+                'auto_score' => !$complete ? 0.0 : ($manual ? null
+                    : $this->scoreMostLeast($db, (int) $item['psych_item_revision_id'], $most, $least)),
+                'scoring_state' => !$complete ? 'AUTO_ZERO' : ($manual ? 'PENDING_MANUAL' : 'AUTO')];
         }
 
         if ($mode === 'MULTIPLE_CHOICE') {
