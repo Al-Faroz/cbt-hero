@@ -138,3 +138,26 @@ phase operasional; browser biasa tanpa proof ditolak.
 
 | E66 | Koneksi peserta terputus ketika Attempt aktif; peserta tetap menjawab offline, pengawas memantau, koneksi pulih sebelum atau sesudah deadline. | Attempt tidak otomatis pause; peserta dan pengawas melihat status offline serta antrean tertunda. Jawaban yang diterima server sebelum deadline diproses normal; jawaban yang baru tiba setelah deadline ditolak STRICT, ditandai REJECTED_EXPIRED, dan tidak masuk scoring. UI membedakan tersimpan lokal, pending sync, server ACK, dan expired. Deadline tidak berubah. |
 | E67 | Mutation ditolak permanen oleh server (termasuk TIME_EXPIRED) lalu peserta refresh workspace atau memulihkan paket dari IndexedDB. | Mutation dikeluarkan dari retry queue, alasan penolakan dan identitas mutation dipersist pada runtime_state, dan UI tetap menampilkan jumlah jawaban ditolak; antrean kosong tidak boleh dilabeli sebagai sinkron penuh tanpa peringatan. |
+
+## Eksekusi CI — 12 Desember 2026
+
+**PASS — subset Answer Sync service/database.**
+
+Workflow MariaDB 10.4 disposable GitHub Actions:
+- Run: `48957361412`
+- Commit workflow: `e2557c85c0b4a703cee1e2f8befe83b942fa22a5`
+- PHP lint + PHPUnit: PASS pada PHP 8.2 dan 8.3.
+- Migration ledger + FK/unique/index smoke: PASS.
+- `MariaDbBatch5dAnswerSyncTest`: **1 test, 23 assertions PASS**.
+
+Skenario yang terbukti:
+- Mutation yang pertama kali diterima server setelah deadline ditolak `TIME_EXPIRED`, walaupun timestamp client dibuat sebelum deadline dan elapsed time dimundurkan/dipalsukan.
+- Mutation valid diterima dengan server revision monotonik.
+- Replay mutation yang pernah di-ACK tetap mengembalikan ACK/revision asli setelah deadline dan setelah mutation lebih baru pada item yang sama.
+- Replay lama tidak menimpa jawaban terbaru atau menurunkan server revision.
+- Reuse mutation ID dengan client revision berbeda ditolak `IDEMPOTENCY_CONFLICT`.
+- Mutation yang ditolak karena deadline tidak menghasilkan response maupun ledger row.
+
+**Batas klaim:** ini membuktikan subset E16 dan E63(b)/(c) pada level service/MariaDB, bukan seluruh E01–E67/PRM01–PRM20.
+
+**Masih DEFERRED:** E63(a) sebagai skenario terpisah, transaksi race/rollback/fault injection, START/RESUME idempotency bersamaan, control-operation race, full HTTP/API, browser IndexedDB/offline/quota, multi-tab, media lifecycle, mobile browser dan device acceptance.
