@@ -194,10 +194,21 @@
         } catch (error) { feedback(error.message, true); }
     });
 
-    $('psychItemSection').addEventListener('change', () => {
+    const syncItemEditor = () => {
         const section = (state.detail?.sections || []).find(item => Number(item.id) === Number($('psychItemSection').value));
-        if (section) $('psychItemType').value = section.response_mode;
-    });
+        if (!section) return;
+        const written = section.response_mode === 'TEXT';
+        $('psychItemType').value = section.response_mode;
+        $('psychItemOptions').disabled = written;
+        $('psychItemScoreMap').disabled = written;
+        if (written) {
+            $('psychItemOptions').value = '[]';
+            $('psychItemScoreMap').value = '[]';
+        } else if (!$('psychItemOptions').value.trim() || $('psychItemOptions').value.trim() === '[]') {
+            $('psychItemOptions').value = '[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]';
+        }
+    };
+    $('psychItemSection').addEventListener('change', syncItemEditor);
 
     $('psychSectionType').addEventListener('change', () => {
         $('psychResponseMode').value = $('psychSectionType').value === 'WRITTEN' ? 'TEXT' : 'SELECT_ONE';
