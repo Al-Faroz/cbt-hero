@@ -1229,7 +1229,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame(0, $db->table('prepared_assignment_media')
                 ->where('prepared_assignment_id', $assignments[2]['id'])->where('media_asset_id', $newMediaId)->countAllResults());
 
-            $bootstrap = (new \\App\\Services\\AttemptBootstrapService())->bootstrap(
+            $bootstrap = (new \App\Services\AttemptBootstrapService())->bootstrap(
                 $participantId, $activeAttemptId, $clientUuid, 1
             );
             $this->assertTrue((bool) ($bootstrap['ok'] ?? false),
@@ -1239,7 +1239,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertContains($newMediaId, $bootstrapMediaIds);
             $this->assertNotContains($oldMediaId, $bootstrapMediaIds);
 
-            $status = (new \\App\\Services\\AttemptRuntimeService())->status(
+            $status = (new \App\Services\AttemptRuntimeService())->status(
                 $participantId, $activeAttemptId, $clientUuid, 1, 1
             );
             $this->assertTrue((bool) ($status['ok'] ?? false));
