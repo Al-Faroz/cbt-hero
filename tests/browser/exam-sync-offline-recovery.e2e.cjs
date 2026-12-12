@@ -116,7 +116,7 @@ async function waitForState(page, predicate) {
             let prepared = [];
             let appliedEvents = [];
             window.CbtExamMedia = {prepare: async items => { prepared = items; }};
-            window.CbtExamRenderer = {flushPending: async () => {}};
+            window.CbtExamRenderer = {flushPending: async () => {}, renderIndex: () => {}};
             runtime.setSyncState = (label, state) => { runtime.lastSyncState = {label, state}; };
             runtime.emit = (name, detail) => { appliedEvents.push({name, detail}); };
             const changed = await window.CbtExamSync.applyRevisionChanges([{
