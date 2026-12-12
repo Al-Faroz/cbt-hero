@@ -10,10 +10,10 @@ Seluruh pengujian database pada PR ini hanya berjalan pada service MariaDB dispo
 
 | Skenario | Pemeriksaan | Status bukti |
 |---|---|---|
-| OP-03 — Live Edit media pada Attempt ACTIVE | Source review: Live Edit mengunci Jadwal root/Susulan dan Attempt ACTIVE; revisi baru ditautkan ke assignment unused/ACTIVE; media revisi ditambahkan ke mapping assignment; server_sync_revision dinaikkan; delta bootstrap membangun URL dari allowlist assignment. | Source review PASS; race/runtime browser acceptance masih perlu dijalankan. |
+| OP-03 — Live Edit media pada Attempt ACTIVE | Source review confirms Live Edit locks root/child Jadwal rows and ACTIVE Attempt rows before changing revision/assignment media mappings. A new independent-session MariaDB test now proves a second connection blocks on the same root Jadwal InnoDB row until the first transaction commits. | Shared lock primitive PASS; full Live Edit request + browser delta race remains unproven. |
 | OP-04 — Media IDOR lintas peserta/Attempt | Integration test memeriksa media Psychology milik Attempt, peserta lain, dan asset yang tidak direferensikan assignment. | Menunggu CI. |
 | OP-05 — MAIN + beberapa Susulan dan pointer monotonic | Integration fixture menjalankan MAIN, dua Susulan replacement, Rescore, lalu finalisasi. Memastikan pointer tetap pada Attempt Susulan terbaru dan snapshot historis Attempt lama tidak menjadi pointer. | Cakupan integration yang ada; menunggu CI setelah penggabungan tes baru. |
-| OP-06 — Finalisasi vs koreksi/rescore | Integration test memastikan koreksi manual dan Rescore ditolak setelah FINAL, jumlah snapshot tidak bertambah, payload snapshot FINAL tidak berubah, dan pointer tetap. | Guard pasca-FINAL diuji; race dua request simultan masih belum dibuktikan. |
+| OP-06 — Finalisasi vs koreksi/rescore | Integration test confirms post-FINAL correction/Rescore are rejected without snapshot or pointer mutation. Independent MariaDB sessions also prove the root Jadwal lock used by Finalization, ManualOverride, and Rescore is mutually blocking. | Post-FINAL guards and shared lock primitive PASS; two full competing service requests are not yet exercised end-to-end. |
 | OP-07 — Media Psikologi sampai snapshot versi | Integration test menghubungkan media ke psych_item_revision, mempersiapkan assignment, bootstrap Attempt Psikologi, memverifikasi manifest dan akses media, lalu memastikan hasil memakai result_type PSYCHOLOGY dan snapshot versi/pointer tetap konsisten. | Menunggu CI. |
 
 ## Temuan source yang menjadi dasar
