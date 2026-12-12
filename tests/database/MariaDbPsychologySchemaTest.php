@@ -1210,7 +1210,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
                 ],
             ];
             $race = $this->raceLiveEditAgainstActiveAttempt(
-                $activeAttemptId, $bankId, $questionId, $payload
+                $activeAttemptId, $bankId, $questionId, $payload, $managerId
             );
             $this->assertTrue((bool) ($race['ok'] ?? false),
                 'Live Edit service must complete after the active Attempt lock is released: ' . json_encode($race));
@@ -1229,7 +1229,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertSame(0, $db->table('prepared_assignment_media')
                 ->where('prepared_assignment_id', $assignments[2]['id'])->where('media_asset_id', $newMediaId)->countAllResults());
 
-            $bootstrap = (new AppServicesAttemptBootstrapService())->bootstrap(
+            $bootstrap = (new \\App\\Services\\AttemptBootstrapService())->bootstrap(
                 $participantId, $activeAttemptId, $clientUuid, 1
             );
             $this->assertTrue((bool) ($bootstrap['ok'] ?? false),
@@ -1239,7 +1239,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $this->assertContains($newMediaId, $bootstrapMediaIds);
             $this->assertNotContains($oldMediaId, $bootstrapMediaIds);
 
-            $status = (new AppServicesAttemptRuntimeService())->status(
+            $status = (new \\App\\Services\\AttemptRuntimeService())->status(
                 $participantId, $activeAttemptId, $clientUuid, 1, 1
             );
             $this->assertTrue((bool) ($status['ok'] ?? false));
@@ -1264,7 +1264,8 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
         int $attemptId,
         int $bankId,
         int $questionId,
-        array $payload
+        array $payload,
+        int $actorId
     ): array {
         $locker = Database::connect('tests', false);
         $locker->transBegin();
@@ -1283,7 +1284,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
         $environment['CBT_HERO_LIVE_EDIT_BANK_ID'] = (string) $bankId;
         $environment['CBT_HERO_LIVE_EDIT_QUESTION_ID'] = (string) $questionId;
         $environment['CBT_HERO_LIVE_EDIT_PAYLOAD'] = json_encode($payload, JSON_THROW_ON_ERROR);
-        $environment['CBT_HERO_CONCURRENCY_ACTOR_ID'] = '0';
+        $environment['CBT_HERO_CONCURRENCY_ACTOR_ID'] = (string) $actorId;
 
         $command = [
             PHP_BINARY,
