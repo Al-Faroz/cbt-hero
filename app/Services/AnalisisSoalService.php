@@ -37,7 +37,7 @@ class AnalisisSoalService
                 . 'THEN (ris.raw_score / ris.max_point) * 100 ELSE NULL END) AS average_percent, '
                 . "SUM(CASE WHEN ris.voided = 0 AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_state')), '') NOT IN ('PENDING','PENDING_MANUAL','NEEDS_REVIEW') AND ris.max_point > 0 "
                 . 'AND ris.raw_score >= ris.max_point THEN 1 ELSE 0 END) AS full_score_count, '
-                . "SUM(CASE WHEN ris.voided = 0 AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_state')), '') NOT IN ('PENDING','PENDING_MANUAL','NEEDS_REVIEW') AND COALESCE(ris.raw_score, 0) = 0 THEN 1 ELSE 0 END) AS zero_score_count',
+                . "SUM(CASE WHEN ris.voided = 0 AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(ris.payload_json, '$.scoring_state')), '') NOT IN ('PENDING','PENDING_MANUAL','NEEDS_REVIEW') AND COALESCE(ris.raw_score, 0) = 0 THEN 1 ELSE 0 END) AS zero_score_count",
                 false
             )
             ->join('result_item_snapshot AS ris', 'ris.result_snapshot_id = orp.result_snapshot_id')
