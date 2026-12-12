@@ -1558,4 +1558,20 @@ ALTER TABLE score_adjustment_log
   ADD COLUMN result_snapshot_id BIGINT UNSIGNED NULL AFTER payload_hash,
   ADD UNIQUE KEY uq_score_adjustment_idempotency_key (idempotency_key);
 
+-- OP-03: durable per-Attempt Live Edit revision events.
+CREATE TABLE `attempt_live_edit_revision` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `attempt_id` bigint(20) UNSIGNED NOT NULL,
+  `prepared_assignment_item_id` bigint(20) UNSIGNED NOT NULL,
+  `soal_revision_id` bigint(20) UNSIGNED NOT NULL,
+  `server_sync_revision` bigint(20) UNSIGNED NOT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_attempt_live_edit_revision` (`attempt_id`, `prepared_assignment_item_id`, `server_sync_revision`),
+  KEY `idx_attempt_live_edit_revision_cursor` (`attempt_id`, `server_sync_revision`),
+  CONSTRAINT `fk_live_edit_revision_attempt` FOREIGN KEY (`attempt_id`) REFERENCES `attempt` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_live_edit_revision_item` FOREIGN KEY (`prepared_assignment_item_id`) REFERENCES `prepared_assignment_item` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_live_edit_revision_revision` FOREIGN KEY (`soal_revision_id`) REFERENCES `soal_revision` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;
