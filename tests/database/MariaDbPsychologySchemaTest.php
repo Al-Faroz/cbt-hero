@@ -1059,7 +1059,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
 
         try {
             $started = fgets($pipes[1]);
-            $this->assertSame("STARTED\\n", $started, 'Independent DB worker did not start.');
+            $this->assertSame("STARTED\n", $started, 'Independent DB worker did not start.');
 
             // The worker has announced startup and now attempts the same FOR UPDATE.
             usleep(350000);
@@ -1078,7 +1078,7 @@ final class MariaDbPsychologySchemaTest extends CIUnitTestCase
             $process = null;
 
             $this->assertSame(0, $exitCode, 'Independent DB worker failed: ' . $error);
-            $this->assertStringContainsString("ACQUIRED\\n", $output);
+            $this->assertStringContainsString("ACQUIRED\n", $output);
         } finally {
             if (is_resource($process)) {
                 $locker->transRollback();
