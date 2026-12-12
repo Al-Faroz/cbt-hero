@@ -76,7 +76,7 @@ jobs:
 
   mariadb-phase9:
     name: MariaDB 10.4 — Phase 9 idempotency migration
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       mariadb:
         image: mariadb:10.4
