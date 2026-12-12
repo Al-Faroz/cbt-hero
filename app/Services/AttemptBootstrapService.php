@@ -25,7 +25,9 @@ class AttemptBootstrapService
                 ->where('ended_at', null)->orderBy('id', 'DESC')->get()->getRowArray()
             : null;
 
-        $items = (new QuestionRuntimeItemService())->items($db, $attemptId, (int) $attempt['prepared_assignment_id']);
+        $items = !empty($attempt['psych_instrument_id'])
+            ? (new PsychologyRuntimeItemService())->items($db, $attemptId, (int) $attempt['prepared_assignment_id'])
+            : (new QuestionRuntimeItemService())->items($db, $attemptId, (int) $attempt['prepared_assignment_id']);
         $responses = $db->table('attempt_response AS ar')
             ->select('ar.prepared_assignment_item_id, ar.answer_payload, ar.client_revision, ar.server_revision, ar.is_flagged, '
                 . 'pai.mapping_json, sr.question_type')
