@@ -148,16 +148,17 @@ Workflow MariaDB 10.4 disposable GitHub Actions:
 - Commit workflow: `e2557c85c0b4a703cee1e2f8befe83b942fa22a5`
 - PHP lint + PHPUnit: PASS pada PHP 8.2 dan 8.3.
 - Migration ledger + FK/unique/index smoke: PASS.
-- `MariaDbBatch5dAnswerSyncTest`: **1 test, 23 assertions PASS**.
+- `MariaDbBatch5dAnswerSyncTest`: **1 test, 30 assertions PASS** (termasuk ParticipantOperationService replay).
 
 Skenario yang terbukti:
 - Mutation yang pertama kali diterima server setelah deadline ditolak `TIME_EXPIRED`, walaupun timestamp client dibuat sebelum deadline dan elapsed time dimundurkan/dipalsukan.
 - Mutation valid diterima dengan server revision monotonik.
 - Replay mutation yang pernah di-ACK tetap mengembalikan ACK/revision asli setelah deadline dan setelah mutation lebih baru pada item yang sama.
+- ParticipantOperationService: first-use key membuat operasi IN_PROGRESS, complete menyimpan Attempt, replay key yang sama mengembalikan operasi COMPLETED/Attempt yang sama, dan payload berbeda ditolak.
 - Replay lama tidak menimpa jawaban terbaru atau menurunkan server revision.
 - Reuse mutation ID dengan client revision berbeda ditolak `IDEMPOTENCY_CONFLICT`.
 - Mutation yang ditolak karena deadline tidak menghasilkan response maupun ledger row.
 
-**Batas klaim:** ini membuktikan subset E16 dan E63(b)/(c) pada level service/MariaDB, bukan seluruh E01–E67/PRM01–PRM20.
+**Batas klaim:** ini membuktikan subset Answer Sync replay/STRICT dan participant operation replay pada level service/MariaDB, bukan concurrency START/RESUME atau seluruh E01–E67/PRM01–PRM20.
 
 **Masih DEFERRED:** E63(a) sebagai skenario terpisah, transaksi race/rollback/fault injection, START/RESUME idempotency bersamaan, control-operation race, full HTTP/API, browser IndexedDB/offline/quota, multi-tab, media lifecycle, mobile browser dan device acceptance.
