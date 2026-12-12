@@ -75,6 +75,29 @@ final class Batch5gIntegrationContractTest extends CIUnitTestCase
         self::assertStringContainsString('VERSION_MISMATCH', $results);
     }
 
+    public function testOperationalAccessAndAcademicResultVisibilityDoNotStalePreparation(): void
+    {
+        $academic = $this->source('Services/PreparationService.php');
+        $psychology = $this->source('Services/PsychologyPreparationService.php');
+        $academicStart = strpos($academic, 'private function scheduleFingerprint');
+        $psychologyStart = strpos($psychology, 'private function scheduleFingerprint');
+        self::assertNotFalse($academicStart);
+        self::assertNotFalse($psychologyStart);
+        $academicMethod = substr($academic, $academicStart, strpos($academic, 'private function context', $academicStart) - $academicStart);
+        $psychologyMethod = substr($psychology, $psychologyStart, strpos($psychology, 'private function participantFingerprint', $psychologyStart) - $psychologyStart);
+        self::assertStringNotContainsString('access_state', $academicMethod);
+        self::assertStringNotContainsString('tampilkan_nilai_saat_selesai', $academicMethod);
+        self::assertStringNotContainsString('access_state', $psychologyMethod);
+    }
+
+    public function testRequiredExambroFailsClosedUntilServerProofVerifierExists(): void
+    {
+        $start = $this->source('Services/AttemptStartService.php');
+        $resume = $this->source('Services/AttemptResumeService.php');
+        self::assertStringContainsString('EXAM_BROWSER_VERIFIER_UNAVAILABLE', $start);
+        self::assertStringContainsString('EXAM_BROWSER_VERIFIER_UNAVAILABLE', $resume);
+    }
+
     public function testParticipantDiscoveryUsesTheMatchingDomainPreparationGate(): void
     {
         $source = $this->source('Services/ParticipantExamDiscoveryService.php');
