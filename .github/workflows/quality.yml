@@ -108,7 +108,7 @@ jobs:
 
   mariadb-psychology-integration:
     name: MariaDB 10.4 — Psychology integration database
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       mariadb:
         image: mariadb:10.4
@@ -160,10 +160,169 @@ jobs:
       - name: Verify MariaDB Psychology integration connection and schema
         env:
           CI_ENVIRONMENT: testing
+          # Explicit, opt-in web DB override targets only this isolated CI service.
+          CBT_HERO_WEB_DB_DRIVER: MySQLi
+          CBT_HERO_WEB_DB_HOST: 127.0.0.1
+          CBT_HERO_WEB_DB_PORT: 3306
+          CBT_HERO_WEB_DB_USER: root
+          CBT_HERO_WEB_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_WEB_DB_NAME: cbt_hero_psychology_test
           CBT_HERO_TEST_DB_DRIVER: MySQLi
           CBT_HERO_TEST_DB_HOST: 127.0.0.1
           CBT_HERO_TEST_DB_PORT: 3306
           CBT_HERO_TEST_DB_USER: root
           CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
           CBT_HERO_TEST_DB_NAME: cbt_hero_psychology_test
+        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter MariaDbPsychologySchemaTest
+
+      - name: Export durable participant fixture for real-backend browser E2E
+        env:
+          CI_ENVIRONMENT: testing
+          CBT_HERO_TEST_DB_DRIVER: MySQLi
+          CBT_HERO_TEST_DB_HOST: 127.0.0.1
+          CBT_HERO_TEST_DB_PORT: 3306
+          CBT_HERO_TEST_DB_USER: root
+          CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_TEST_DB_NAME: cbt_hero_psychology_test
+          CBT_HERO_BROWSER_E2E_FIXTURE: /tmp/cbt-hero-browser-fixture.json
+        run: |
+          php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage \
+            --filter testMatrixScoringUsesImmutableMariaDbFixtureAndReconcilesDimensions
+          test -s /tmp/cbt-hero-browser-fixture.json
+
+      - name: Install Chromium for real-backend browser E2E
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+
+      - name: Start isolated CI4 server and run real-backend Chromium E2E
+        env:
+          # Explicit, opt-in web DB override targets only this isolated CI service.
+          CBT_HERO_WEB_DB_DRIVER: MySQLi
+          CBT_HERO_WEB_DB_HOST: 127.0.0.1
+          CBT_HERO_WEB_DB_PORT: 3306
+          CBT_HERO_WEB_DB_USER: root
+          CBT_HERO_WEB_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_WEB_DB_NAME: cbt_hero_psychology_test
+          # Run the web app in development mode; PHPUnit-only SUPPORTPATH is not needed.
+          CI_ENVIRONMENT: development
+          CBT_HERO_TEST_DB_DRIVER: MySQLi
+          CBT_HERO_TEST_DB_HOST: 127.0.0.1
+          CBT_HERO_TEST_DB_PORT: 3306
+          CBT_HERO_TEST_DB_USER: root
+          CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_TEST_DB_NAME: cbt_hero_psychology_test
+          CBT_HERO_BROWSER_E2E_FIXTURE: /tmp/cbt-hero-browser-fixture.json
+          CBT_HERO_E2E_BASE_URL: http://127.0.0.1:8080
+          app.baseURL: http://127.0.0.1:8080/
+        run: |
+          set -euo pipefail
+          # Preserve real static assets while routing application paths through CI4.
+          cat > /tmp/cbt-hero-router.php <<'PHP'
+          <?php
+          $root = getenv('CBT_HERO_APP_ROOT');
+          $path = rawurldecode(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/');
+          $candidate = realpath($root . DIRECTORY_SEPARATOR . ltrim($path, '/'));
+          $rootReal = realpath($root);
+          if ($candidate !== false && $rootReal !== false
+              && str_starts_with($candidate, $rootReal . DIRECTORY_SEPARATOR)
+              && is_file($candidate)) {
+              return false;
+          }
+          require $rootReal . DIRECTORY_SEPARATOR . 'index.php';
+          PHP
+          export CBT_HERO_APP_ROOT="$PWD"
+          php -S 127.0.0.1:8080 -t . /tmp/cbt-hero-router.php > /tmp/cbt-hero-ci4-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 40); do
+            http_code=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/ || true)
+            if [ "$http_code" != "000" ]; then
+              break
+            fi
+            sleep 1
+          done
+          if [ "$http_code" = "000" ]; then
+            cat /tmp/cbt-hero-ci4-server.log
+            exit 1
+          fi
+          echo "CI4 root route responded with HTTP $http_code; browser assertions will verify the participant login view."
+          node tests/browser/real-backend-participant-flow.e2e.cjs || {
+            echo '--- CI4 server log ---'
+            cat /tmp/cbt-hero-ci4-server.log || true
+            echo '--- CI4 application logs ---'
+            find writable/logs -maxdepth 1 -type f -name '*.log' -print -exec tail -n 160 {} \; 2>/dev/null || true
+            exit 1
+          }
+
+  mariadb-reconciled-schema-candidate:
+    name: MariaDB 10.4 — reconciled schema candidate
+    runs-on: ubuntu-24.04
+    services:
+      mariadb:
+        image: mariadb:10.4
+        env:
+          MYSQL_ROOT_PASSWORD: cbt-hero-ci
+          MYSQL_DATABASE: cbt_hero_reconciled_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: curl, fileinfo, gd, intl, mbstring, mysqli, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Install MariaDB client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mariadb-client
+
+      - name: Import reconciled DDL-only candidate
+        env:
+          MYSQL_PWD: cbt-hero-ci
+        run: |
+          mysql --protocol=TCP --host=127.0.0.1 --port=3306 --user=root cbt_hero_reconciled_test < docs/CBT-HERO_SCHEMA_RECONCILED_CANDIDATE_2026-12-12.sql
+
+      - name: Compare query plans with representative synthetic data
+        env:
+          CBT_HERO_TEST_DB_HOST: 127.0.0.1
+          CBT_HERO_TEST_DB_PORT: 3306
+          CBT_HERO_TEST_DB_USER: root
+          CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_TEST_DB_NAME: cbt_hero_reconciled_test
+        run: |
+          set -euo pipefail
+          php -l tests/database/query_plan_representative_fixture.php
+          php tests/database/query_plan_representative_fixture.php | tee /tmp/cbt-hero-query-plans.json
+          test -s /tmp/cbt-hero-query-plans.json
+
+      - name: Run MariaDB psychology integration against candidate baseline
+        env:
+          CI_ENVIRONMENT: testing
+          CBT_HERO_WEB_DB_DRIVER: MySQLi
+          CBT_HERO_WEB_DB_HOST: 127.0.0.1
+          CBT_HERO_WEB_DB_PORT: 3306
+          CBT_HERO_WEB_DB_USER: root
+          CBT_HERO_WEB_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_WEB_DB_NAME: cbt_hero_reconciled_test
+          CBT_HERO_TEST_DB_DRIVER: MySQLi
+          CBT_HERO_TEST_DB_HOST: 127.0.0.1
+          CBT_HERO_TEST_DB_PORT: 3306
+          CBT_HERO_TEST_DB_USER: root
+          CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
+          CBT_HERO_TEST_DB_NAME: cbt_hero_reconciled_test
         run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter MariaDbPsychologySchemaTest
