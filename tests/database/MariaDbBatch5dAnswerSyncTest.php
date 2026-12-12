@@ -190,9 +190,13 @@ final class MariaDbBatch5dAnswerSyncTest extends CIUnitTestCase
             $this->assertSame(2, (int) $response['client_revision']);
             $this->assertSame(2, $db->table('attempt_answer_mutations')->where('attempt_id', $attemptId)->countAllResults());
 
+            $conflictingMutation = array_replace($base, [
+                'mutation_id' => $mutationA,
+                'client_revision' => 99,
+            ]);
             $conflict = $service->sync($participantId, $attemptId, [
                 'base_server_revision' => 2,
-                'mutations' => [$base + ['mutation_id' => $mutationA, 'client_revision' => 99]],
+                'mutations' => [$conflictingMutation],
             ], $clientUuid, 1);
             $this->assertTrue((bool) ($conflict['ok'] ?? false));
             $this->assertFalse((bool) $conflict['data']['acks'][0]['accepted']);
