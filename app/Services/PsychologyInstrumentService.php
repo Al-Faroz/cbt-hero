@@ -568,12 +568,13 @@ class PsychologyInstrumentService
     public function saveNorm(int $versionId, array $payload): array
     {
         $dimensionId = $this->positive($payload['dimension_id'] ?? null);
-        $group = trim($this->scalar($payload['norm_group'] ?? ''));
+        $group = strtoupper(trim($this->scalar($payload['norm_group'] ?? '')));
         $category = trim($this->scalar($payload['category'] ?? ''));
         $min = $payload['min_score'] ?? null;
         $max = $payload['max_score'] ?? null;
         $order = filter_var($payload['sort_order'] ?? 0, FILTER_VALIDATE_INT);
-        if ($category === '' || mb_strlen($category) > 100 || !is_int($order) || $order < 0
+        if ($category === '' || mb_strlen($category) > 100 || !$this->isValidNormGroup($group)
+            || !is_int($order) || $order < 0
             || ($min !== null && !is_numeric($min)) || ($max !== null && !is_numeric($max))
             || ($min !== null && $max !== null && (float) $min > (float) $max)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Rentang norma belum valid.');
@@ -873,6 +874,11 @@ class PsychologyInstrumentService
             'sections' => $sections, 'items' => $items, 'item_dimension_map' => $itemDimensionMap,
             'media' => $mediaRefs, 'dimensions' => $dimensions, 'norms' => $norms,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    private function isValidNormGroup(string $group): bool
+    {
+        return $group === '' || preg_match('/^[A-Z0-9][A-Z0-9_.-]{0,63}$/D', $group) === 1;
     }
 
     private function positive(mixed $value): int
