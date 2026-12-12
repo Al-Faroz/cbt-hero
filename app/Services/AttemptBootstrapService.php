@@ -48,25 +48,48 @@ class AttemptBootstrapService
             ];
         }
 
+        $assignmentId = (int) $attempt['prepared_assignment_id'];
+        $referencedMediaIds = $this->referencedMediaIds($db, $assignmentId);
         $media = $db->table('prepared_assignment_media AS pam')
             ->select('pam.media_asset_id, pam.is_critical, pam.prefetch_order, '
-                . 'ma.storage_type, ma.media_kind, ma.provider, ma.external_url, ma.status')
+                . 'ma.storage_type, ma.media_kind, ma.provider, ma.external_id, ma.status')
             ->join('media_assets AS ma', 'ma.id = pam.media_asset_id')
-            ->where('pam.prepared_assignment_id', (int) $attempt['prepared_assignment_id'])
+            ->where('pam.prepared_assignment_id', $assignmentId)
             ->orderBy('pam.is_critical', 'DESC')->orderBy('pam.prefetch_order', 'ASC')
             ->get()->getResultArray();
 
+        $mappedMediaIds = [];
+        foreach ($media as $row) $mappedMediaIds[(int) $row['media_asset_id']] = true;
+        if (array_diff_key($referencedMediaIds, $mappedMediaIds)) {
+            return $this->error(409, 'MEDIA_MANIFEST_INCOMPLETE', 'Manifest media assignment tidak lengkap.');
+        }
+
         $mediaManifest = [];
         foreach ($media as $row) {
-            if ($row['status'] !== 'ACTIVE') continue;
             $id = (int) $row['media_asset_id'];
+            if (!isset($referencedMediaIds[$id])) continue;
+            if ($row['status'] !== 'ACTIVE') {
+                return $this->error(409, 'MEDIA_UNAVAILABLE', 'Media pada assignment tidak aktif.');
+            }
+
+            $url = null;
+            if ($row['storage_type'] === 'LOCAL' && $row['media_kind'] === 'IMAGE') {
+                $url = base_url('api/attempt/' . $attemptId . '/media/' . $id);
+            } elseif ($row['storage_type'] === 'EXTERNAL'
+                && in_array($row['media_kind'], ['AUDIO', 'VIDEO'], true)
+                && $row['provider'] === 'GDRIVE'
+                && preg_match('/^[A-Za-z0-9_-]{10,200}$/D', (string) ($row['external_id'] ?? ''))) {
+                $url = 'https://drive.google.com/file/d/' . rawurlencode((string) $row['external_id']) . '/preview';
+            }
+            if ($url === null) {
+                return $this->error(409, 'MEDIA_CONFIGURATION_INVALID', 'Konfigurasi media assignment tidak valid.');
+            }
+
             $mediaManifest[] = [
                 'id' => $id,
                 'kind' => (string) $row['media_kind'],
                 'provider' => $row['provider'],
-                'url' => $row['storage_type'] === 'LOCAL'
-                    ? base_url('api/attempt/' . $attemptId . '/media/' . $id)
-                    : (string) $row['external_url'],
+                'url' => $url,
                 'critical' => (bool) $row['is_critical'],
                 'prefetch_order' => (int) $row['prefetch_order'],
             ];
@@ -123,14 +146,62 @@ class AttemptBootstrapService
             return $this->error(409, 'ATTEMPT_NOT_ACTIVE', 'Media hanya tersedia selama Attempt aktif.');
         }
 
+        $assignmentId = (int) $attempt['prepared_assignment_id'];
+        $referencedMediaIds = $this->referencedMediaIds($db, $assignmentId);
+        if (!isset($referencedMediaIds[$mediaId])) {
+            return $this->error(404, 'NOT_FOUND', 'Media tidak direferensikan oleh butir assignment.');
+        }
+
         $row = $db->table('prepared_assignment_media AS pam')
             ->select('ma.*')->join('media_assets AS ma', 'ma.id = pam.media_asset_id')
-            ->where('pam.prepared_assignment_id', (int) $attempt['prepared_assignment_id'])
+            ->where('pam.prepared_assignment_id', $assignmentId)
             ->where('pam.media_asset_id', $mediaId)->where('ma.status', 'ACTIVE')
             ->get()->getRowArray();
         if ($row === null) return $this->error(404, 'NOT_FOUND', 'Media tidak termasuk assignment.');
 
         return ['ok' => true, 'status' => 200, 'data' => $row];
+    }
+
+    /**
+     * Restrict exposed media to assets referenced by the immutable revisions
+     * actually assigned to this Attempt (including option/pair media links).
+     *
+     * @return array<int, bool> Set of media asset IDs.
+     */
+    private function referencedMediaIds($db, int $assignmentId): array
+    {
+        $items = $db->table('prepared_assignment_item AS pai')
+            ->select('pai.soal_revision_id, pai.psych_item_revision_id, sr.id AS current_soal_revision_id')
+            ->join('soal AS s', 's.id = pai.soal_id', 'left')
+            ->join('soal_revision AS sr', 'sr.soal_id = s.id AND sr.revision_no = s.current_revision_no', 'left', false)
+            ->where('pai.prepared_assignment_id', $assignmentId)
+            ->get()->getResultArray();
+
+        $academicRevisionIds = [];
+        $psychologyRevisionIds = [];
+        foreach ($items as $item) {
+            $academicId = (int) ($item['soal_revision_id'] ?? 0);
+            $currentAcademicId = (int) ($item['current_soal_revision_id'] ?? 0);
+            $psychologyId = (int) ($item['psych_item_revision_id'] ?? 0);
+            if ($academicId > 0) $academicRevisionIds[$academicId] = $academicId;
+            if ($currentAcademicId > 0) $academicRevisionIds[$currentAcademicId] = $currentAcademicId;
+            if ($psychologyId > 0) $psychologyRevisionIds[$psychologyId] = $psychologyId;
+        }
+
+        $mediaIds = [];
+        if ($academicRevisionIds) {
+            $rows = $db->table('soal_revision_media')->select('media_asset_id')
+                ->whereIn('soal_revision_id', array_values($academicRevisionIds))
+                ->get()->getResultArray();
+            foreach ($rows as $row) $mediaIds[(int) $row['media_asset_id']] = true;
+        }
+        if ($psychologyRevisionIds) {
+            $rows = $db->table('psych_item_revision_media')->select('media_asset_id')
+                ->whereIn('psych_item_revision_id', array_values($psychologyRevisionIds))
+                ->get()->getResultArray();
+            foreach ($rows as $row) $mediaIds[(int) $row['media_asset_id']] = true;
+        }
+        return $mediaIds;
     }
 
     private function matchingPayloadForClient(mixed $payload, string $mappingJson): mixed

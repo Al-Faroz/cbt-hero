@@ -18,6 +18,7 @@ class CorrectionController extends BaseController
             (int) $responseId,
             $payload['score'] ?? null,
             $payload['reason'] ?? null,
+            trim((string) $this->request->getHeaderLine('Idempotency-Key')),
             $this->actor()
         ));
     }

@@ -190,15 +190,49 @@ class Database extends Config
         ],
     ];
 
+    /**
+     * The PHPUnit connection remains isolated from the application database.
+     * CI may opt into a dedicated MariaDB database for integration tests by
+     * setting CBT_HERO_TEST_DB_* environment variables.
+     */
     public function __construct()
     {
         parent::__construct();
 
-        // Ensure that we always set the database group to 'tests' if
-        // we are currently running an automated test suite, so that
-        // we don't overwrite live data on accident.
+        // Explicit opt-in for isolated real-web E2E runs. Production/local
+        // application settings remain unchanged unless this dedicated prefix
+        // is supplied by the test runner.
+        $webHost = getenv('CBT_HERO_WEB_DB_HOST');
+        if (is_string($webHost) && $webHost !== '') {
+            $this->default['DBDriver'] = getenv('CBT_HERO_WEB_DB_DRIVER') ?: 'MySQLi';
+            $this->default['hostname'] = $webHost;
+            $this->default['username'] = getenv('CBT_HERO_WEB_DB_USER') ?: '';
+            $this->default['password'] = getenv('CBT_HERO_WEB_DB_PASSWORD') ?: '';
+            $this->default['database'] = getenv('CBT_HERO_WEB_DB_NAME') ?: '';
+            $this->default['port'] = (int) (getenv('CBT_HERO_WEB_DB_PORT') ?: 3306);
+            $this->default['charset'] = 'utf8mb4';
+            $this->default['DBCollat'] = 'utf8mb4_unicode_ci';
+            $this->default['pConnect'] = false;
+        }
+
+        // Keep automated tests isolated from the application database.
         if (ENVIRONMENT === 'testing') {
             $this->defaultGroup = 'tests';
+        }
+
+        // Opt in only for a dedicated MariaDB integration-test database.
+        $driver = getenv('CBT_HERO_TEST_DB_DRIVER');
+        if (is_string($driver) && $driver !== '') {
+            $this->tests['DBDriver'] = $driver;
+            $this->tests['hostname'] = getenv('CBT_HERO_TEST_DB_HOST') ?: '127.0.0.1';
+            $this->tests['username'] = getenv('CBT_HERO_TEST_DB_USER') ?: '';
+            $this->tests['password'] = getenv('CBT_HERO_TEST_DB_PASSWORD') ?: '';
+            $this->tests['database'] = getenv('CBT_HERO_TEST_DB_NAME') ?: '';
+            $this->tests['port'] = (int) (getenv('CBT_HERO_TEST_DB_PORT') ?: 3306);
+            $this->tests['charset'] = 'utf8mb4';
+            $this->tests['DBCollat'] = 'utf8mb4_unicode_ci';
+            $this->tests['DBPrefix'] = '';
+            $this->tests['foreignKeys'] = true;
         }
     }
 }

@@ -38,6 +38,40 @@ class AttemptOwnershipService
         return null;
     }
 
+    public function validateClientForResume(array $attempt, string $clientUuid, int $generation, ?string $pauseReason, ?string $sessionLoginAt): ?array
+    {
+        if (!$this->validClientUuid($clientUuid))
+            return ['code' => 'CLIENT_ID_INVALID', 'message' => 'Identitas client tidak valid.', 'status' => 422];
+        if ($generation < 1 || $generation !== (int) $attempt['client_generation'])
+            return ['code' => 'CLIENT_GENERATION_MISMATCH', 'message' => 'Akses ujian sudah berubah. Silakan masuk kembali.', 'status' => 409];
+
+        $storedClient = (string) ($attempt['client_uuid'] ?? '');
+        if ($storedClient !== '') {
+            return hash_equals($storedClient, $clientUuid)
+                ? null
+                : ['code' => 'CLIENT_MISMATCH', 'message' => 'Ujian aktif pada client lain. Hubungi pengawas bila perlu Reset Akses.', 'status' => 409];
+        }
+
+        // Reset Akses deliberately clears client_uuid and increments generation.
+        // Permit a new client to bind only while that manager-created pause is open.
+        // Fullscreen pauses must continue through the dedicated fullscreen guard.
+        if (!empty($attempt['pause_started_at']) && $pauseReason !== null && $pauseReason !== 'FULLSCREEN_EXIT') {
+            try {
+                $loginAt = $sessionLoginAt !== null ? new DateTimeImmutable($sessionLoginAt) : null;
+                $pauseAt = new DateTimeImmutable((string) $attempt['pause_started_at'], $this->timezone());
+            } catch (\Throwable) {
+                $loginAt = null;
+                $pauseAt = null;
+            }
+            if ($loginAt !== null && $pauseAt !== null && $loginAt->getTimestamp() > $pauseAt->getTimestamp())
+                return null;
+
+            return ['code' => 'REAUTH_REQUIRED', 'message' => 'Reset Akses mengharuskan peserta login ulang sebelum melanjutkan ujian.', 'status' => 401];
+        }
+
+        return ['code' => 'CLIENT_MISMATCH', 'message' => 'Ujian aktif pada client lain. Hubungi pengawas bila perlu Reset Akses.', 'status' => 409];
+    }
+
     public function validClientUuid(string $value): bool
     {
         return (bool) preg_match('/^[A-Za-z0-9._:-]{16,128}$/D', $value);

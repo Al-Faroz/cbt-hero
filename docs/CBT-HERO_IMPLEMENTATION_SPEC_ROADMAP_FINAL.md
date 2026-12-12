@@ -1518,7 +1518,7 @@ Scoring matrix
 Norm optional
 Interpretation optional
 Rich content / image
-Word + Excel import
+Word (.docx) import
 Manual editor
 ```
 
@@ -1545,7 +1545,7 @@ Tidak ada public Live Scoring untuk psych.
 
 - instrument DRAFT/READY;
 - dimensions/matrix/norm valid;
-- Word/Excel staging;
+- Word (.docx) staging;
 - manual editor;
 - runtime menggunakan Attempt Engine yang sama;
 - scoring dimension reproducible;

@@ -11,18 +11,42 @@ class QuestionMediaService
 {
     private const DRIVE_PROVIDER = 'GDRIVE';
 
+    private const MAX_IMPORTED_IMAGE_BYTES = 5 * 1024 * 1024;
+    private const MAX_IMPORTED_IMAGE_WIDTH = 10000;
+    private const MAX_IMPORTED_IMAGE_HEIGHT = 10000;
+    private const MAX_IMPORTED_IMAGE_PIXELS = 25000000;
+
     public function importImage(string $bytes, int $actor): int
     {
-        if (strlen($bytes) > 5 * 1024 * 1024 || strlen($bytes) < 1 || @getimagesizefromstring($bytes) === false)
+        if (strlen($bytes) > self::MAX_IMPORTED_IMAGE_BYTES || strlen($bytes) < 1) {
             throw new RuntimeException('Gambar dokumen tidak valid atau lebih dari 5 MB.');
+        }
+        $imageInfo = @getimagesizefromstring($bytes);
+        if (!is_array($imageInfo) || !isset($imageInfo[0], $imageInfo[1], $imageInfo['mime'])) {
+            throw new RuntimeException('Isi gambar dokumen tidak valid.');
+        }
+        $width = (int) $imageInfo[0];
+        $height = (int) $imageInfo[1];
+        if ($width < 1 || $height < 1
+            || $width > self::MAX_IMPORTED_IMAGE_WIDTH
+            || $height > self::MAX_IMPORTED_IMAGE_HEIGHT
+            || $width > intdiv(self::MAX_IMPORTED_IMAGE_PIXELS, $height)) {
+            throw new RuntimeException('Dimensi gambar dokumen melebihi batas aman (maksimal 25 megapiksel).');
+        }
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
         $extension = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? null;
-        if ($extension === null) throw new RuntimeException('Gambar harus JPG, PNG, atau WebP.');
+        if ($extension === null || $mime !== strtolower((string) $imageInfo['mime'])) {
+            throw new RuntimeException('Gambar harus JPG, PNG, atau WebP dengan MIME yang konsisten.');
+        }
         $folder = WRITEPATH . 'uploads/question-media/';
         if (!is_dir($folder) && !mkdir($folder, 0750, true) && !is_dir($folder))
             throw new RuntimeException('Penyimpanan media tidak tersedia.');
         $name = bin2hex(random_bytes(20)) . '.' . $extension;
-        if (file_put_contents($folder . $name, $bytes, LOCK_EX) === false) throw new RuntimeException('Gambar tidak dapat disimpan.');
+        $written = file_put_contents($folder . $name, $bytes, LOCK_EX);
+        if ($written !== strlen($bytes)) {
+            $this->removeStoredFile($folder . $name, 'penulisan gambar impor tidak lengkap');
+            throw new RuntimeException('Gambar tidak dapat disimpan secara utuh.');
+        }
         try {
             $db = Database::connect();
             $db->table('media_assets')->insert(['storage_type' => 'LOCAL', 'media_kind' => 'IMAGE',
@@ -30,7 +54,10 @@ class QuestionMediaService
                 'size_bytes' => strlen($bytes), 'sha256' => hash('sha256', $bytes),
                 'status' => 'ACTIVE', 'created_by' => $actor]);
             return (int) $db->insertID();
-        } catch (Throwable $e) { @unlink($folder . $name); throw $e; }
+        } catch (Throwable $e) {
+            $this->removeStoredFile($folder . $name, 'pembuatan record gambar impor gagal');
+            throw $e;
+        }
     }
 
     public function discardImport(int $id): void
@@ -42,15 +69,17 @@ class QuestionMediaService
             || !is_string($asset['file_path'] ?? null)
             || !preg_match('~^question-media/[a-f0-9]{40}\\.(?:jpg|png|webp)$~D', $asset['file_path'])) return;
 
-        // Imported assets may be shared by multiple staging rows or already attached
-        // to a committed question revision. Never delete an asset while either
-        // reference exists; the FK on soal_revision_media is an additional guard.
+        // Imported assets may be shared by staging rows, committed revisions, or
+        // historical prepared assignments/Attempts. Assignment mappings are kept
+        // for result history, so they are a deletion guard even after source changes.
         $token = '[[media:' . $id . ']]';
         $revisionRefs = $db->table('soal_revision_media')->where('media_asset_id', $id)->countAllResults();
         $psychRevisionRefs = $db->table('psych_item_revision_media')->where('media_asset_id', $id)->countAllResults();
+        $assignmentRefs = $db->table('prepared_assignment_media')->where('media_asset_id', $id)->countAllResults();
         $stagingRefs = $db->table('import_staging_items')->like('payload_json', $token, 'both')->countAllResults();
         $psychStagingRefs = $db->table('psych_import_staging_items')->like('payload_json', $token, 'both')->countAllResults();
-        if ($revisionRefs > 0 || $psychRevisionRefs > 0 || $stagingRefs > 0 || $psychStagingRefs > 0) return;
+        if ($revisionRefs > 0 || $psychRevisionRefs > 0 || $assignmentRefs > 0
+            || $stagingRefs > 0 || $psychStagingRefs > 0) return;
 
         $db->transBegin();
         try {
@@ -61,9 +90,11 @@ class QuestionMediaService
             }
             $revisionRefs = $db->table('soal_revision_media')->where('media_asset_id', $id)->countAllResults();
             $psychRevisionRefs = $db->table('psych_item_revision_media')->where('media_asset_id', $id)->countAllResults();
+            $assignmentRefs = $db->table('prepared_assignment_media')->where('media_asset_id', $id)->countAllResults();
             $stagingRefs = $db->table('import_staging_items')->like('payload_json', $token, 'both')->countAllResults();
             $psychStagingRefs = $db->table('psych_import_staging_items')->like('payload_json', $token, 'both')->countAllResults();
-            if ($revisionRefs > 0 || $psychRevisionRefs > 0 || $stagingRefs > 0 || $psychStagingRefs > 0) {
+            if ($revisionRefs > 0 || $psychRevisionRefs > 0 || $assignmentRefs > 0
+                || $stagingRefs > 0 || $psychStagingRefs > 0) {
                 $db->transRollback();
                 return;
             }
@@ -72,7 +103,7 @@ class QuestionMediaService
                 $db->transRollback();
                 return;
             }
-            @unlink(WRITEPATH . 'uploads/' . $asset['file_path']);
+            $this->removeStoredFile(WRITEPATH . 'uploads/' . $asset['file_path'], 'record media impor telah dihapus');
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('warning', 'Pembersihan media impor dilewati: {message}', ['message' => $e->getMessage()]);
@@ -85,8 +116,19 @@ class QuestionMediaService
             || $file->getSize() < 1) return $this->error(422, 'VALIDATION_FAILED', 'Gambar maksimal 10 MB.');
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($file->getTempName());
         $allowed = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
-        if (!isset($allowed[$mime]))
-            return $this->error(422, 'VALIDATION_FAILED', 'Hanya gambar JPG, PNG, atau WebP yang dapat diunggah. Audio/video menggunakan link Google Drive.');
+        $imageInfo = @getimagesize($file->getTempName());
+        if (!isset($allowed[$mime]) || !is_array($imageInfo)
+            || strtolower((string) ($imageInfo['mime'] ?? '')) !== $mime) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Hanya gambar JPG, PNG, atau WebP valid yang dapat diunggah. Audio/video menggunakan link Google Drive.');
+        }
+        $width = (int) ($imageInfo[0] ?? 0);
+        $height = (int) ($imageInfo[1] ?? 0);
+        if ($width < 1 || $height < 1
+            || $width > self::MAX_IMPORTED_IMAGE_WIDTH
+            || $height > self::MAX_IMPORTED_IMAGE_HEIGHT
+            || $width > intdiv(self::MAX_IMPORTED_IMAGE_PIXELS, $height)) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Dimensi gambar melebihi batas aman (maksimal 25 megapiksel).');
+        }
         $folder = WRITEPATH . 'uploads/question-media/';
         if (!is_dir($folder) && !mkdir($folder, 0750, true) && !is_dir($folder))
             return $this->error(503, 'STORAGE_ERROR', 'Penyimpanan media tidak tersedia.');
@@ -101,7 +143,7 @@ class QuestionMediaService
                 'status' => 'ACTIVE', 'created_by' => $actor]);
             return ['ok' => true, 'status' => 201, 'data' => ['id' => (int) $db->insertID(), 'kind' => 'IMAGE']];
         } catch (Throwable $e) {
-            @unlink($folder . $name);
+            $this->removeStoredFile($folder . $name, 'upload gambar gagal');
             return $this->error(503, 'STORAGE_ERROR', 'Gambar gagal disimpan.');
         }
     }
@@ -286,6 +328,16 @@ class QuestionMediaService
             if (is_string($candidate) && preg_match('/^[A-Za-z0-9_-]{10,200}$/D', $candidate)) $id = $candidate;
         }
         return $id;
+    }
+
+    private function removeStoredFile(string $path, string $context): void
+    {
+        if (is_file($path) && !@unlink($path)) {
+            log_message('warning', 'File media yatim tidak dapat dibersihkan ({context}): {path}', [
+                'context' => $context,
+                'path' => $path,
+            ]);
+        }
     }
 
     private function error(int $status, string $code, string $message): array

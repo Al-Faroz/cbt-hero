@@ -39,7 +39,7 @@ class ResultFinalizationService
             }
             // Lock all current susulan schedules so no new Attempt can start while root results are finalized.
             $childSchedules = $db->query(
-                'SELECT id FROM jadwal WHERE parent_jadwal_id = ? FOR UPDATE',
+                'SELECT id FROM jadwal WHERE parent_jadwal_id = ? ORDER BY id ASC FOR UPDATE',
                 [$jadwalId]
             )->getResultArray();
             // Validate the operation key before the already-final short circuit.
@@ -97,6 +97,11 @@ class ResultFinalizationService
             }
 
             $rootIsPsychology = $jadwal['psych_instrument_id'] !== null;
+            if ($rootIsPsychology && $this->hasInvalidPsychologyOfficialPointers($db, $jadwalId, (int) $jadwal['kegiatan_id'])) {
+                $db->transRollback();
+                return $this->error(409, 'PSYCHOLOGY_POINTER_INTEGRITY',
+                    'Finalisasi dibatalkan: terdapat official result pointer yang tidak konsisten dengan Attempt, snapshot, atau membership peserta. Periksa data hasil terlebih dahulu.');
+            }
             foreach ($attempts as $attempt) {
                 $attemptIsPsychology = $attempt['attempt_psych_instrument_id'] !== null;
                 $samePsychologyVersion = !$rootIsPsychology
@@ -148,6 +153,16 @@ class ResultFinalizationService
                     'results_finalized_by' => $finalizedBy,
                 ]);
             }
+
+            // Reconcile the complete root + Susulan group before committing FINAL.
+            // Every FINISHED Attempt must have its latest snapshot FINAL/COMPLETE,
+            // and each participant pointer must target their newest Attempt.
+            if ($this->hasInvalidOfficialResultIntegrity($db, $jadwalId)) {
+                throw new RuntimeException(
+                    'Official result pointer or FINAL snapshot integrity failed for the root/Susulan group.'
+                );
+            }
+
             $ops->complete($db, $idempotencyKey, $jadwalId);
 
             (new AuditService())->log(
@@ -178,6 +193,108 @@ class ResultFinalizationService
             log_message('error', 'Finalisasi hasil gagal: {message}', ['message' => $e->getMessage()]);
             return $this->error(409, 'STATE_CONFLICT', 'Finalisasi hasil belum dapat diselesaikan.');
         }
+    }
+
+    private function hasInvalidOfficialResultIntegrity($db, int $rootJadwalId): bool
+    {
+        $invalidPointers = $db->query(
+            "SELECT COUNT(*) AS invalid_count
+             FROM official_result_pointer op
+             LEFT JOIN attempt a ON a.id = op.attempt_id
+             LEFT JOIN peserta_kegiatan pk ON pk.id = op.peserta_kegiatan_id
+             LEFT JOIN jadwal root_j ON root_j.id = op.root_jadwal_id
+             LEFT JOIN jadwal attempt_j ON attempt_j.id = a.jadwal_id
+             LEFT JOIN result_snapshot rs ON rs.id = op.result_snapshot_id
+             WHERE op.root_jadwal_id = ? AND (
+                a.id IS NULL OR a.status <> 'FINISHED'
+                OR a.root_jadwal_id <> op.root_jadwal_id
+                OR a.peserta_kegiatan_id <> op.peserta_kegiatan_id
+                OR pk.id IS NULL OR pk.peserta_id <> a.peserta_id
+                OR pk.kegiatan_id <> root_j.kegiatan_id
+                OR attempt_j.id IS NULL OR attempt_j.kegiatan_id <> root_j.kegiatan_id
+                OR (attempt_j.id <> root_j.id AND COALESCE(attempt_j.parent_jadwal_id, 0) <> root_j.id)
+                OR rs.id IS NULL OR rs.attempt_id <> a.id OR rs.jadwal_id <> a.jadwal_id
+                OR rs.is_final <> 1 OR rs.scoring_status <> 'COMPLETE' OR rs.final_score IS NULL
+                OR rs.finalized_at IS NULL OR rs.finalized_at <> root_j.results_finalized_at
+                OR rs.result_type <> CASE WHEN root_j.psych_instrument_id IS NULL THEN 'ACADEMIC' ELSE 'PSYCHOLOGY' END
+                OR EXISTS (
+                    SELECT 1 FROM attempt newer
+                    WHERE newer.root_jadwal_id = a.root_jadwal_id
+                      AND newer.peserta_kegiatan_id = a.peserta_kegiatan_id
+                      AND newer.status = 'FINISHED' AND newer.id > a.id
+                )
+                OR EXISTS (
+                    SELECT 1 FROM result_snapshot newer_rs
+                    WHERE newer_rs.attempt_id = rs.attempt_id
+                      AND newer_rs.snapshot_version > rs.snapshot_version
+                )
+             )",
+            [$rootJadwalId]
+        )->getRowArray();
+
+        $missingLatestPointers = $db->query(
+            "SELECT COUNT(*) AS invalid_count
+             FROM attempt a
+             LEFT JOIN official_result_pointer op
+               ON op.root_jadwal_id = a.root_jadwal_id
+              AND op.peserta_kegiatan_id = a.peserta_kegiatan_id
+             WHERE a.root_jadwal_id = ? AND a.status = 'FINISHED'
+               AND NOT EXISTS (
+                    SELECT 1 FROM attempt newer
+                    WHERE newer.root_jadwal_id = a.root_jadwal_id
+                      AND newer.peserta_kegiatan_id = a.peserta_kegiatan_id
+                      AND newer.status = 'FINISHED' AND newer.id > a.id
+               )
+               AND (op.id IS NULL OR op.attempt_id <> a.id)",
+            [$rootJadwalId]
+        )->getRowArray();
+
+        $invalidLatestSnapshots = $db->query(
+            "SELECT COUNT(*) AS invalid_count
+             FROM attempt a
+             JOIN jadwal root_j ON root_j.id = a.root_jadwal_id
+             LEFT JOIN result_snapshot rs
+               ON rs.attempt_id = a.id
+              AND rs.snapshot_version = (
+                    SELECT MAX(latest_rs.snapshot_version)
+                    FROM result_snapshot latest_rs
+                    WHERE latest_rs.attempt_id = a.id
+              )
+             WHERE a.root_jadwal_id = ? AND a.status = 'FINISHED'
+               AND (
+                    rs.id IS NULL OR rs.jadwal_id <> a.jadwal_id
+                    OR rs.is_final <> 1 OR rs.scoring_status <> 'COMPLETE' OR rs.final_score IS NULL
+                    OR rs.finalized_at IS NULL OR rs.finalized_at <> root_j.results_finalized_at
+                    OR rs.result_type <> CASE WHEN root_j.psych_instrument_id IS NULL THEN 'ACADEMIC' ELSE 'PSYCHOLOGY' END
+               )",
+            [$rootJadwalId]
+        )->getRowArray();
+
+        return (int) ($invalidPointers['invalid_count'] ?? 0) > 0
+            || (int) ($missingLatestPointers['invalid_count'] ?? 0) > 0
+            || (int) ($invalidLatestSnapshots['invalid_count'] ?? 0) > 0;
+    }
+
+    private function hasInvalidPsychologyOfficialPointers($db, int $rootJadwalId, int $kegiatanId): bool
+    {
+        $row = $db->query(
+            "SELECT COUNT(*) AS invalid_count
+             FROM official_result_pointer op
+             LEFT JOIN attempt a ON a.id = op.attempt_id
+             LEFT JOIN peserta_kegiatan pk ON pk.id = op.peserta_kegiatan_id
+             LEFT JOIN result_snapshot rs ON rs.id = op.result_snapshot_id
+             LEFT JOIN jadwal attempt_j ON attempt_j.id = a.jadwal_id
+             WHERE op.root_jadwal_id = ? AND (
+                a.id IS NULL OR a.status <> 'FINISHED' OR a.root_jadwal_id <> op.root_jadwal_id
+                OR a.peserta_kegiatan_id <> op.peserta_kegiatan_id
+                OR pk.id IS NULL OR pk.peserta_id <> a.peserta_id OR pk.kegiatan_id <> ?
+                OR attempt_j.id IS NULL OR attempt_j.kegiatan_id <> ?
+                OR (attempt_j.id <> op.root_jadwal_id AND COALESCE(attempt_j.parent_jadwal_id, 0) <> op.root_jadwal_id)
+                OR rs.id IS NULL OR rs.attempt_id <> op.attempt_id OR rs.result_type <> 'PSYCHOLOGY'
+             )",
+            [$rootJadwalId, $kegiatanId, $kegiatanId]
+        )->getRowArray();
+        return (int) ($row['invalid_count'] ?? 0) > 0;
     }
 
     private function state(array $jadwal, bool $repeated): array

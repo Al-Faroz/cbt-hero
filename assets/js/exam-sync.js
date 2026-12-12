@@ -16,7 +16,31 @@
         if (!navigator.onLine) runtime.setSyncState('Offline · tersimpan lokal', 'offline');
     };
 
-    const permanentReject = new Set(['STALE_REVISION', 'ANSWER_INVALID', 'ITEM_NOT_ASSIGNED', 'INVALID_MUTATION', 'TIME_EXPIRED', 'IDEMPOTENCY_CONFLICT']);
+    const permanentReject = new Set(['STALE_REVISION', 'ANSWER_INVALID', 'ITEM_NOT_ASSIGNED', 'INVALID_MUTATION', 'TIME_EXPIRED', 'IDEMPOTENCY_CONFLICT', 'REANSWER_REQUIRED']);
+
+    const unresolvedRejectedMutations = state => (Array.isArray(state?.rejected_mutations)
+        ? state.rejected_mutations : []).filter(row => String(row.status || 'REJECTED') !== 'RESOLVED');
+
+    const resolveRejectedMutations = (state, ack) => {
+        const rejected = Array.isArray(state?.rejected_mutations) ? state.rejected_mutations : [];
+        let resolved = false;
+        for (const row of rejected) {
+            const sameItem = Number(row.item_id) === Number(ack.item_id);
+            const coveredRevision = Number(ack.client_revision) >= Number(row.client_revision || 0);
+            if (sameItem && coveredRevision
+                && String(row.status || '') !== 'RESOLVED'
+                && String(row.reason || '') !== 'TIME_EXPIRED') {
+                row.status = 'RESOLVED';
+                row.resolved_at = Date.now();
+                resolved = true;
+            }
+        }
+        if (resolved) {
+            state.rejected_mutations = rejected;
+            state.updated_at = Date.now();
+        }
+        return resolved;
+    };
     let statusChecking = false;
 
     const applyRevisionChanges = async changes => {
@@ -69,12 +93,9 @@
 
                 const policy = String(change.answer_policy || 'PRESERVE');
                 if (policy === 'REANSWER') {
+                    // Keep queued mutations: the server must explicitly reject and
+                    // archive pre-reset payloads instead of silently discarding them.
                     await db.answer_store.delete([runtime.attemptId, itemId]);
-                    await db.sync_queue.where('attempt_id').equals(runtime.attemptId)
-                        .filter(row => Number(row.item_id) === itemId).delete();
-                } else if (change.voided) {
-                    await db.sync_queue.where('attempt_id').equals(runtime.attemptId)
-                        .filter(row => Number(row.item_id) === itemId).delete();
                 }
 
                 if (index === Number(runtime.currentIndex || 0)) rerender = true;
@@ -232,7 +253,7 @@
         const queue = await db.sync_queue.where('attempt_id').equals(runtime.attemptId).sortBy('queued_at');
         if (!queue.length) {
             const state = await db.runtime_state.get(runtime.attemptId);
-            const rejectedCount = Array.isArray(state?.rejected_mutations) ? state.rejected_mutations.length : 0;
+            const rejectedCount = unresolvedRejectedMutations(state).length;
             runtime.setSyncState(
                 rejectedCount ? `Tersinkron · ${rejectedCount} jawaban ditolak` : 'Tersinkron',
                 rejectedCount ? 'rejected' : 'synced'
@@ -294,7 +315,12 @@
                                 mutation_id: String(ack.mutation_id),
                                 item_id: Number(ack.item_id || 0),
                                 client_revision: Number(ack.client_revision || 0),
+                                status: String(ack.reason || '') === 'TIME_EXPIRED' ? 'REJECTED_EXPIRED' : 'REJECTED',
                                 reason: String(ack.reason),
+                                // Retain the original local payload for recovery/audit,
+                                // especially when Live Edit requires REANSWER.
+                                answer_payload: queued.answer_payload ?? null,
+                                is_flagged: Boolean(queued.is_flagged),
                                 rejected_at: Date.now()
                             });
                         }
@@ -309,6 +335,10 @@
                             answer.updated_at = Date.now();
                             await db.answer_store.put(answer);
                         }
+
+                        // An accepted answer resolves the earlier local rejection for this item.
+                        const state = await db.runtime_state.get(runtime.attemptId) || {attempt_id: runtime.attemptId};
+                        if (resolveRejectedMutations(state, ack)) await db.runtime_state.put(state);
                     }
                     if (ack.reason === 'TIME_EXPIRED') runtime.emit('cbt:timeout-authority');
                 }
@@ -330,8 +360,7 @@
 
             const remaining = await db.sync_queue.where('attempt_id').equals(runtime.attemptId).count();
             const persistedState = await db.runtime_state.get(runtime.attemptId);
-            const rejectedCount = Array.isArray(persistedState?.rejected_mutations)
-                ? persistedState.rejected_mutations.length : 0;
+            const rejectedCount = unresolvedRejectedMutations(persistedState).length;
             runtime.setSyncState(
                 remaining ? 'Belum sinkron'
                     : rejectedCount ? `Tersinkron · ${rejectedCount} jawaban ditolak` : 'Tersinkron',
@@ -369,16 +398,26 @@
         }
     };
 
-    const drain = async (timeoutMs = 12000) => {
+    const drain = async (timeoutMs = 12000, allowRejected = false) => {
+        // null means queue work remains; false means the queue is empty but has
+        // unresolved permanent rejections; true means finalization may proceed.
+        const drained = async () => {
+            const count = await db.sync_queue.where('attempt_id').equals(runtime.attemptId).count();
+            if (count > 0) return null;
+            if (allowRejected) return true;
+            const state = await db.runtime_state.get(runtime.attemptId);
+            return unresolvedRejectedMutations(state).length === 0;
+        };
+
         const start = Date.now();
         while (Date.now() - start < timeoutMs) {
-            const count = await db.sync_queue.where('attempt_id').equals(runtime.attemptId).count();
-            if (count === 0) return true;
+            const status = await drained();
+            if (status !== null) return status;
             if (!navigator.onLine) return false;
             await syncOnce();
             await new Promise(resolve => setTimeout(resolve, 120));
         }
-        return (await db.sync_queue.where('attempt_id').equals(runtime.attemptId).count()) === 0;
+        return (await drained()) === true;
     };
 
     const postEvent = async (eventType, metadata = {}) => {
@@ -452,5 +491,5 @@
 
     setOnlineState();
     setInterval(checkStatus, 30000);
-    window.CbtExamSync = {syncOnce, drain, postEvent, checkStatus, applyRevisionChanges};
+    window.CbtExamSync = {syncOnce, drain, postEvent, checkStatus, applyRevisionChanges, unresolvedRejectedMutations, resolveRejectedMutations};
 })();

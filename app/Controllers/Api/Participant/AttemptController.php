@@ -23,7 +23,8 @@ class AttemptController extends BaseController
             (int) $auth['peserta_id'],
             (int) $jadwalId,
             $payload,
-            $key
+            $key,
+            is_scalar($auth['credential_revision'] ?? null) ? (int) $auth['credential_revision'] : null
         ));
     }
 
@@ -37,7 +38,9 @@ class AttemptController extends BaseController
             (int) $auth['peserta_id'],
             (int) $attemptId,
             $payload,
-            $key
+            $key,
+            is_scalar($auth['login_at'] ?? null) ? (string) $auth['login_at'] : null,
+            is_scalar($auth['credential_revision'] ?? null) ? (int) $auth['credential_revision'] : null
         ));
     }
 
@@ -53,7 +56,8 @@ class AttemptController extends BaseController
             $payload,
             $this->clientUuid(),
             $this->clientGeneration(),
-            $key
+            $key,
+            is_scalar($auth['credential_revision'] ?? null) ? (int) $auth['credential_revision'] : null
         ));
     }
 
@@ -69,7 +73,8 @@ class AttemptController extends BaseController
             $payload,
             $this->clientUuid(),
             $this->clientGeneration(),
-            $key
+            $key,
+            is_scalar($auth['credential_revision'] ?? null) ? (int) $auth['credential_revision'] : null
         ));
     }
 

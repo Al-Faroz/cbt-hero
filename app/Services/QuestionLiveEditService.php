@@ -96,6 +96,15 @@ class QuestionLiveEditService
                 return $this->error(409, 'STATE_CONFLICT', 'Soal sudah mempunyai revisi lebih baru. Muat ulang.');
             }
 
+            // Result finalization locks root and susulan Jadwal rows. Live Edit
+            // takes the same schedule locks first so a result snapshot cannot race
+            // with assignment revision pinning.
+            $this->lockRelatedResultSchedules($db, $questionId);
+
+            // Serialize Live Edit with Answer Sync and Finalisasi Attempt. The same
+            // ACTIVE Attempt row locks are acquired before changing revision state.
+            $lockedActiveAttemptIds = $this->lockActiveAttempts($db, $questionId);
+
             $current = $db->table('soal_revision')
                 ->where('soal_id', $questionId)
                 ->where('revision_no', $expected)
@@ -135,11 +144,7 @@ class QuestionLiveEditService
                 return $this->error(422, 'CHANGE_KIND_MISMATCH', 'KEY_WEIGHT tidak boleh mengubah struktur jawaban.');
             }
 
-            $activeCount = (int) $db->table('attempt AS a')
-                ->join('prepared_assignment_item AS pai', 'pai.prepared_assignment_id = a.prepared_assignment_id')
-                ->where('pai.soal_id', $questionId)
-                ->where('a.status', 'ACTIVE')
-                ->countAllResults();
+            $activeCount = count($lockedActiveAttemptIds);
             if ($kind === 'STRUCTURAL' && $activeCount > 0 && !in_array($policy, self::POLICIES, true)) {
                 $db->transRollback();
                 return $this->error(422, 'ACTIVE_ANSWER_POLICY_REQUIRED', 'Pilih PRESERVE atau REANSWER untuk perubahan struktur saat ada Attempt aktif.');
@@ -196,7 +201,7 @@ class QuestionLiveEditService
 
             $db->table('soal')->where('id', $questionId)->update(['current_revision_no' => $next]);
             $this->refreshAssignments($db, $questionId, $revisionId, $data, $kind);
-            $serverRevisions = $this->touchActiveAttempts($db, $questionId);
+            $serverRevisions = $this->touchActiveAttempts($db, $questionId, $revisionId);
             if ($kind === 'STRUCTURAL' && $policy === 'REANSWER') {
                 $this->resetActiveAnswers($db, $questionId, $actor, $serverRevisions);
             } elseif (in_array($kind, ['KEY_WEIGHT', 'STRUCTURAL'], true)) {
@@ -416,6 +421,24 @@ class QuestionLiveEditService
             ->join('jadwal AS j', 'j.id = pa.generated_for_jadwal_id')
             ->where('pai.soal_id', $questionId)
             ->where('j.results_finalized_at', null)
+            // Preserve historical assignments after their Attempt has finished.
+            // Live edit still refreshes unused assignments and assignments with
+            // an ACTIVE Attempt, but must not mutate a FINISHED Attempt's manifest.
+            ->groupStart()
+                ->where(
+                    "(pa.used_at IS NULL AND NOT EXISTS (SELECT 1 FROM attempt historical_attempt "
+                    . "WHERE historical_attempt.prepared_assignment_id = pa.id))",
+                    null,
+                    false
+                )
+                ->orWhere(
+                    "EXISTS (SELECT 1 FROM attempt active_attempt "
+                    . "WHERE active_attempt.prepared_assignment_id = pa.id "
+                    . "AND active_attempt.status = 'ACTIVE')",
+                    null,
+                    false
+                )
+            ->groupEnd()
             ->get()->getResultArray();
 
         if ($kind === 'STRUCTURAL') {
@@ -455,6 +478,15 @@ class QuestionLiveEditService
                 }
                 if ($update) $db->table('prepared_assignment_item')->where('id', (int) $item['id'])->update($update);
             }
+        }
+
+        // Pin the revision used by each unused or ACTIVE assignment. FINISHED
+        // assignments are excluded by the query above and retain their historical
+        // revision for manager finalization and result snapshots.
+        foreach ($items as $item) {
+            $db->table('prepared_assignment_item')->where('id', (int) $item['id'])->update([
+                'soal_revision_id' => $revisionId,
+            ]);
         }
 
         $mediaRows = $db->table('soal_revision_media AS srm')
@@ -543,33 +575,127 @@ class QuestionLiveEditService
         }
     }
 
-    private function touchActiveAttempts($db, int $questionId): array
+    /**
+     * Serialize this Live Edit against manager result finalization.
+     * Lock root schedules first, then their susulan schedules, matching
+     * ResultFinalizationService's lock order.
+     */
+    private function lockRelatedResultSchedules($db, int $questionId): void
+    {
+        $roots = $db->query(
+            'SELECT DISTINCT COALESCE(j.parent_jadwal_id, j.id) AS root_id
+             FROM prepared_assignment_item AS pai
+             INNER JOIN prepared_assignment AS pa ON pa.id = pai.prepared_assignment_id
+             INNER JOIN jadwal AS j ON j.id = pa.generated_for_jadwal_id
+             WHERE pai.soal_id = ?
+             ORDER BY root_id ASC',
+            [$questionId]
+        )->getResultArray();
+
+        $rootIds = array_values(array_unique(array_map(
+            static fn(array $row): int => (int) $row['root_id'],
+            $roots
+        )));
+        if (!$rootIds) {
+            return;
+        }
+
+        $placeholders = implode(',', array_fill(0, count($rootIds), '?'));
+        $db->query(
+            'SELECT id FROM jadwal WHERE id IN (' . $placeholders . ') ORDER BY id ASC FOR UPDATE',
+            $rootIds
+        )->getResultArray();
+        $db->query(
+            'SELECT id FROM jadwal WHERE parent_jadwal_id IN (' . $placeholders . ') ORDER BY id ASC FOR UPDATE',
+            $rootIds
+        )->getResultArray();
+    }
+
+    /**
+     * Lock every currently ACTIVE Attempt that contains this question.
+     * The stable ascending order reduces deadlocks when multiple Live Edits
+     * touch overlapping participant Attempts.
+     */
+    private function lockActiveAttempts($db, int $questionId): array
+    {
+        $rows = $db->query(
+            'SELECT a.id
+             FROM attempt AS a
+             WHERE a.status = ?
+               AND EXISTS (
+                   SELECT 1 FROM prepared_assignment_item AS pai
+                   WHERE pai.prepared_assignment_id = a.prepared_assignment_id
+                     AND pai.soal_id = ?
+               )
+             ORDER BY a.id ASC
+             FOR UPDATE',
+            ['ACTIVE', $questionId]
+        )->getResultArray();
+
+        return array_values(array_map(
+            static fn(array $row): int => (int) $row['id'],
+            $rows
+        ));
+    }
+
+    private function touchActiveAttempts($db, int $questionId, int $revisionId): array
     {
         $rows = $db->table('attempt AS a')
-            ->select('DISTINCT a.id, a.server_sync_revision', false)
+            ->select('a.id AS attempt_id, a.prepared_assignment_id, a.server_sync_revision, pai.id AS assignment_item_id', false)
             ->join('prepared_assignment_item AS pai', 'pai.prepared_assignment_id = a.prepared_assignment_id')
             ->where('pai.soal_id', $questionId)
             ->where('a.status', 'ACTIVE')
+            ->orderBy('a.id', 'ASC')->orderBy('pai.id', 'ASC')
             ->get()->getResultArray();
 
-        $result = [];
+        $byAttempt = [];
         foreach ($rows as $row) {
-            $next = ((int) $row['server_sync_revision']) + 1;
-            $db->table('attempt')->where('id', (int) $row['id'])->update([
+            $attemptId = (int) $row['attempt_id'];
+            if (!isset($byAttempt[$attemptId])) {
+                $byAttempt[$attemptId] = [
+                    'server_sync_revision' => (int) $row['server_sync_revision'] + 1,
+                    'items' => [],
+                ];
+            }
+            $byAttempt[$attemptId]['items'][] = (int) $row['assignment_item_id'];
+        }
+
+        $result = [];
+        foreach ($byAttempt as $attemptId => $entry) {
+            $next = (int) $entry['server_sync_revision'];
+            $db->table('attempt')->where('id', (int) $attemptId)->update([
                 'server_sync_revision' => $next,
                 'last_sync_at' => date('Y-m-d H:i:s'),
             ]);
-            $result[(int) $row['id']] = $next;
+
+            foreach ($entry['items'] as $assignmentItemId) {
+                $db->table('attempt_live_edit_revision')->insert([
+                    'attempt_id' => (int) $attemptId,
+                    'prepared_assignment_item_id' => $assignmentItemId,
+                    'soal_revision_id' => $revisionId,
+                    'server_sync_revision' => $next,
+                ]);
+            }
+            $result[(int) $attemptId] = $next;
         }
         return $result;
     }
 
     private function resetActiveAnswers($db, int $questionId, array $actor, array $serverRevisions): void
     {
-        $responses = $db->table('attempt_response AS ar')
-            ->select('ar.*, a.id AS attempt_id')
-            ->join('attempt AS a', 'a.id = ar.attempt_id')
-            ->join('prepared_assignment_item AS pai', 'pai.id = ar.prepared_assignment_item_id')
+        // Create a server-side reset marker even when the participant's latest
+        // answer is still only in the browser queue. The marker prevents that
+        // pre-REANSWER mutation from being accepted as a fresh answer afterward.
+        $responses = $db->table('attempt AS a')
+            ->select('a.id AS attempt_id, pai.id AS assignment_item_id, ar.id, ar.answer_payload, '
+                . 'ar.auto_score, ar.manual_score, ar.effective_score, ar.scoring_state')
+            ->join('prepared_assignment_item AS pai', 'pai.prepared_assignment_id = a.prepared_assignment_id')
+            ->join(
+                'attempt_response AS ar',
+                'ar.attempt_id = a.id AND ar.prepared_assignment_item_id = pai.id',
+                'left',
+                false
+            )
             ->where('pai.soal_id', $questionId)
             ->where('a.status', 'ACTIVE')
             ->orderBy('a.id', 'ASC')
@@ -578,6 +704,28 @@ class QuestionLiveEditService
         foreach ($responses as $row) {
             $attemptId = (int) $row['attempt_id'];
             $nextServer = (int) ($serverRevisions[$attemptId] ?? 0);
+            $resetValues = [
+                'answer_payload' => null,
+                'client_revision' => 0,
+                'server_revision' => $nextServer,
+                'client_elapsed_ms' => null,
+                'answered_at_client' => null,
+                'received_at' => date('Y-m-d H:i:s'),
+                'is_flagged' => 0,
+                'auto_score' => null,
+                'manual_score' => null,
+                'effective_score' => null,
+                'scoring_state' => 'PENDING',
+                'last_mutation_id' => null,
+            ];
+
+            if ($row['id'] === null) {
+                $db->table('attempt_response')->insert([
+                    'attempt_id' => $attemptId,
+                    'prepared_assignment_item_id' => (int) $row['assignment_item_id'],
+                ] + $resetValues);
+                continue;
+            }
 
             (new AuditService())->log(
                 'MANAGER',
@@ -599,20 +747,7 @@ class QuestionLiveEditService
                 ['answer_payload' => null, 'scoring_state' => 'PENDING']
             );
 
-            $db->table('attempt_response')->where('id', (int) $row['id'])->update([
-                'answer_payload' => null,
-                'client_revision' => 0,
-                'server_revision' => $nextServer,
-                'client_elapsed_ms' => null,
-                'answered_at_client' => null,
-                'received_at' => date('Y-m-d H:i:s'),
-                'is_flagged' => 0,
-                'auto_score' => null,
-                'manual_score' => null,
-                'effective_score' => null,
-                'scoring_state' => 'PENDING',
-                'last_mutation_id' => null,
-            ]);
+            $db->table('attempt_response')->where('id', (int) $row['id'])->update($resetValues);
         }
     }
 

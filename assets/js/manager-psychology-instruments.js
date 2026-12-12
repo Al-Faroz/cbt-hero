@@ -240,12 +240,18 @@
 
     const syncItemSectionMode = () => {
         const objective = selectedItemSectionType() === 'OBJECTIVE';
+        const manualScoring = state.detail?.scoring_model === 'MANUAL';
         $('psychOptionEditor').closest('.border').hidden = !objective;
-        $('psychScoreEditor').closest('.border').hidden = !objective;
+        $('psychScoreEditor').closest('.border').hidden = !objective || manualScoring;
         $('psychAddOption').disabled = !objective || !state.version || state.version.status !== 'DRAFT';
         if (!objective) {
             $('psychItemOptions').value = '[]';
             $('psychItemScoreMap').value = '[]';
+        } else if (manualScoring) {
+            $('psychItemScoreMap').value = '[]';
+            if (!readOptions().length) {
+                $('psychItemOptions').value = '[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]';
+            }
         } else if (!readOptions().length) {
             $('psychItemOptions').value = '[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]';
         }
@@ -257,13 +263,16 @@
         return Number(state.version.id);
     };
     const toggleEditor = () => {
-        const enabled = Boolean(state.version && state.version.status === 'DRAFT');
+        const editable = Boolean(state.version
+            && state.version.status === 'DRAFT'
+            && !state.detail?.locked_at);
         for (const id of ['psychSectionForm','psychDimensionForm','psychItemForm','psychNormForm'])
-            $(id).querySelectorAll('input,select,textarea,button').forEach(node => { node.disabled = !enabled; });
-        for (const id of ['psychPreflight','psychPublish','psychNewVersion'])
-            $(id).disabled = !state.instrument || (id !== 'psychNewVersion' && !state.version);
+            $(id).querySelectorAll('input,select,textarea,button').forEach(node => { node.disabled = !editable; });
+        $('psychPreflight').disabled = !state.version;
+        $('psychPublish').disabled = !editable;
+        $('psychNewVersion').disabled = !state.instrument;
         $('psychVersion').disabled = !state.instrument;
-        $('psychImportUpload').disabled = !enabled;
+        $('psychImportUpload').disabled = !editable;
         updateWordTemplateLink();
     };
 
@@ -465,7 +474,20 @@
             const keyWrap = document.createElement('div'); keyWrap.className = 'col-sm-3';
             const keyLabel = document.createElement('label'); keyLabel.className = 'form-label small'; keyLabel.textContent = 'Kode opsi';
             const key = document.createElement('input'); key.className = 'form-control form-control-sm'; key.value = option.option_key || ''; key.maxLength = 64;
-            key.addEventListener('input', () => { options[index].option_key = key.value.trim().toUpperCase(); $('psychItemOptions').value = JSON.stringify(options); syncScoreEditor(); });
+            key.addEventListener('input', () => {
+                const previousKey = String(options[index].option_key || '').trim().toUpperCase();
+                const nextKey = key.value.trim().toUpperCase();
+                const scoreRows = readScoreMap();
+                for (const scoreRow of scoreRows) {
+                    if (String(scoreRow.option_key || '').trim().toUpperCase() === previousKey) {
+                        scoreRow.option_key = nextKey;
+                    }
+                }
+                options[index].option_key = nextKey;
+                $('psychItemOptions').value = JSON.stringify(options);
+                $('psychItemScoreMap').value = JSON.stringify(scoreRows);
+                syncScoreEditor();
+            });
             keyWrap.append(keyLabel,key);
             const contentWrap = document.createElement('div'); contentWrap.className = 'col-sm';
             const contentLabel = document.createElement('label'); contentLabel.className = 'form-label small'; contentLabel.textContent = 'Konten opsi (teks/HTML)';
@@ -486,6 +508,11 @@
         const host = $('psychScoreEditor'); if (!host) return;
         host.replaceChildren();
         const options = readOptions();
+        if (state.detail?.scoring_model === 'MANUAL') {
+            $('psychItemScoreMap').value = '[]';
+            host.textContent = 'Model MANUAL: matriks skor tidak digunakan. Skor pilihan diberikan melalui mekanisme penilaian manual.';
+            return;
+        }
         const dimensions = state.detail?.dimensions || [];
         if (!options.length || !dimensions.length) {
             host.textContent = options.length ? 'Tambahkan dimensi pada versi untuk mengatur matriks skor.' : 'Tambahkan opsi untuk membuat matriks skor.';
@@ -515,7 +542,10 @@
                 pointsWrap.append(points);
                 const roleWrap = document.createElement('div'); roleWrap.className = 'col-6 col-md-5';
                 const role = document.createElement('select'); role.className = 'form-select form-select-sm'; role.setAttribute('aria-label','Peran skor ' + dim.name);
-                [['SELECT','Dipilih'],['REVERSE','Dibalik'],['IGNORE','Abaikan']].forEach(([value,labelText]) => role.add(new Option(labelText,value)));
+                const roleOptions = $('psychItemType').value === 'MOST_LEAST'
+                ? [['SELECT','Dipilih'],['IGNORE','Abaikan']]
+                : [['SELECT','Dipilih'],['REVERSE','Dibalik'],['IGNORE','Abaikan']];
+            roleOptions.forEach(([value,labelText]) => role.add(new Option(labelText,value)));
                 role.value = score?.response_role || 'SELECT';
                 role.addEventListener('change', () => { score.response_role = role.value; $('psychItemScoreMap').value = JSON.stringify(rows); });
                 roleWrap.append(role); row.append(label,pointsWrap,roleWrap); group.append(row);
@@ -859,7 +889,7 @@
             const versionId = requireVersion();
             const isWritten = selectedItemSectionType() === 'WRITTEN';
             const options = isWritten ? [] : readOptions();
-            const scoreMap = isWritten ? [] : readScoreMap();
+            const scoreMap = isWritten || state.detail?.scoring_model === 'MANUAL' ? [] : readScoreMap();
             const dimensionMap = readDimensionMap();
             const versionItems = (state.detail?.sections || []).flatMap(section => section.items || []);
             const editing = versionItems.find(item => item.stable_key === $('psychItemKey').value.trim());
@@ -953,9 +983,10 @@
         } catch (error) { feedback(error.message, true); }
     });
 
-    $('psychItemType').addEventListener('change', updateItemTypeHelp);
-    updateItemTypeHelp();
-    $('psychItemType').addEventListener('change', updateItemTypeHelp);
+    $('psychItemType').addEventListener('change', () => {
+        updateItemTypeHelp();
+        syncScoreEditor();
+    });
     updateItemTypeHelp();
     syncOptionEditor();
     loadKegiatan().then(() => {

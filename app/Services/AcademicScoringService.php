@@ -21,6 +21,9 @@ class AcademicScoringService
                 . 'ar.id AS response_id, ar.answer_payload, ar.auto_score, ar.manual_score, ar.effective_score, ar.scoring_state'
             )
             ->join('soal AS s', 's.id = pai.soal_id')
+            // Use the revision pinned to this assignment. Live Edit advances
+            // this pin only for unused/ACTIVE assignments; FINISHED attempts keep
+            // the exact revision they completed with.
             ->join('soal_revision AS sr', 'sr.id = pai.soal_revision_id', 'left', false)
             ->join(
                 'attempt_response AS ar',

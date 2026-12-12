@@ -10,7 +10,7 @@ class AnswerSyncService
 {
     private const MAX_BATCH = 50;
 
-    public function sync(int $participantId, int $attemptId, array $payload, string $clientUuid, int $generation): array
+    public function sync(int $participantId, int $attemptId, array $payload, string $clientUuid, int $generation, ?int $credentialRevision = null): array
     {
         $mutations = $payload['mutations'] ?? null;
         if (!is_array($mutations) || count($mutations) < 1 || count($mutations) > self::MAX_BATCH)
@@ -18,6 +18,11 @@ class AnswerSyncService
 
         $db = Database::connect(); $db->transBegin();
         try {
+            $sessionError = (new ParticipantSessionGuardService())->lockActive($db, $participantId, $credentialRevision);
+            if ($sessionError !== null) {
+                $db->transRollback();
+                return $this->error($sessionError['status'], $sessionError['code'], $sessionError['message']);
+            }
             $ownership = new AttemptOwnershipService();
             $attempt = $ownership->owned($db, $participantId, $attemptId, true);
             if ($attempt === null) {
@@ -64,9 +69,13 @@ class AnswerSyncService
                 $answerService = new PsychologyAnswerService();
             } else {
                 $itemRows = $itemIds ? $db->table('prepared_assignment_item AS pai')
-                    ->select('pai.id AS item_id, pai.soal_revision_id, pai.mapping_json, sr.question_type, sr.max_point, '
+                    ->select('pai.id AS item_id, sr.id AS soal_revision_id, pai.mapping_json, sr.question_type, sr.max_point, '
                         . 'sr.scoring_mode, sr.short_answer_mode, sr.expected_numeric, sr.numeric_tolerance', false)
-                    ->join('soal_revision AS sr', 'sr.id = pai.soal_revision_id')
+                    // Runtime items are rendered from the current Live Edit revision.
+                    // Validate incoming answers against that same revision, not the
+                    // immutable preparation baseline stored on pai.soal_revision_id.
+                    ->join('soal AS s', 's.id = pai.soal_id')
+                    ->join('soal_revision AS sr', 'sr.soal_id = s.id AND sr.revision_no = s.current_revision_no', 'inner', false)
                     ->where('pai.prepared_assignment_id', (int) $attempt['prepared_assignment_id'])
                     ->whereIn('pai.id', $itemIds)->get()->getResultArray() : [];
                 $answerService = new AcademicAnswerService();
@@ -104,7 +113,8 @@ class AnswerSyncService
                 'revision_changes' => (new QuestionRuntimeItemService())->revisionChanges(
                     $db,
                     $attemptId,
-                    (int) $attempt['prepared_assignment_id']
+                    (int) $attempt['prepared_assignment_id'],
+                    $baseRevision
                 ),
             ]];
         } catch (Throwable $e) {
@@ -132,14 +142,19 @@ class AnswerSyncService
             'server_revision' => $serverRevision,
             'reason' => null,
         ];
-        if (!is_array($mutation)) return $baseAck + ['reason' => 'INVALID_MUTATION', 'server_revision_after' => $serverRevision];
+        if (!is_array($mutation)) {
+            $baseAck['reason'] = 'INVALID_MUTATION';
+            return $baseAck + ['server_revision_after' => $serverRevision];
+        }
 
         $mutationId = trim((string) ($mutation['mutation_id'] ?? ''));
         $itemId = is_scalar($mutation['item_id'] ?? null) ? (int) $mutation['item_id'] : 0;
         $clientRevision = is_scalar($mutation['client_revision'] ?? null) ? (int) $mutation['client_revision'] : 0;
         $isFlagged = $mutation['is_flagged'] ?? false;
-        if (!preg_match('/^[A-Za-z0-9._:-]{8,100}$/D', $mutationId) || $itemId < 1 || $clientRevision < 1 || !is_bool($isFlagged))
-            return $baseAck + ['reason' => 'INVALID_MUTATION', 'server_revision_after' => $serverRevision];
+        if (!preg_match('/^[A-Za-z0-9._:-]{8,100}$/D', $mutationId) || $itemId < 1 || $clientRevision < 1 || !is_bool($isFlagged)) {
+            $baseAck['reason'] = 'INVALID_MUTATION';
+            return $baseAck + ['server_revision_after' => $serverRevision];
+        }
 
         // Durable mutation ledger is checked before current assignment lookup:
         // an ACKed mutation remains replayable even if runtime item metadata changes.
@@ -173,8 +188,10 @@ class AnswerSyncService
         }
 
         $item = $items[$itemId] ?? null;
-        if ($item === null)
-            return $baseAck + ['reason' => 'ITEM_NOT_ASSIGNED', 'server_revision_after' => $serverRevision];
+        if ($item === null) {
+            $baseAck['reason'] = 'ITEM_NOT_ASSIGNED';
+            return $baseAck + ['server_revision_after' => $serverRevision];
+        }
 
         $existing = $db->table('attempt_response')->where('attempt_id', (int) $attempt['id'])
             ->where('prepared_assignment_item_id', $itemId)->get()->getRowArray();
@@ -182,7 +199,8 @@ class AnswerSyncService
             && (int) $existing['client_revision'] === 0
             && $existing['answer_payload'] === null
             && $existing['last_mutation_id'] === null
-            && (int) $existing['server_revision'] > $baseRevision) {
+            && (int) $existing['server_revision'] > 0
+            && (int) $existing['server_revision'] >= $baseRevision) {
             $baseAck['server_revision'] = (int) $existing['server_revision'];
             $baseAck['reason'] = 'REANSWER_REQUIRED';
             return $baseAck + ['server_revision_after' => $serverRevision];

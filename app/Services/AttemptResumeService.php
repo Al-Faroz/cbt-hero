@@ -8,7 +8,7 @@ use Throwable;
 
 class AttemptResumeService
 {
-    public function resume(int $participantId, int $attemptId, array $payload, string $idempotencyKey): array
+    public function resume(int $participantId, int $attemptId, array $payload, string $idempotencyKey, ?string $sessionLoginAt, ?int $credentialRevision = null): array
     {
         $ops = new ParticipantOperationService();
         $ownership = new AttemptOwnershipService();
@@ -34,7 +34,11 @@ class AttemptResumeService
 
         $db = Database::connect(); $db->transBegin();
         try {
-            $db->query('SELECT id FROM peserta WHERE id = ? FOR UPDATE', [$participantId])->getRowArray();
+            $sessionError = (new ParticipantSessionGuardService())->lockActive($db, $participantId, $credentialRevision);
+            if ($sessionError !== null) {
+                $db->transRollback();
+                return $this->error($sessionError['status'], $sessionError['code'], $sessionError['message']);
+            }
 
             // Match START/finalization lock order: participant -> root -> child -> Attempt.
             // This also closes legacy/inconsistent states where an ACTIVE Susulan
@@ -96,12 +100,17 @@ class AttemptResumeService
                     'Verifikasi Exam Browser belum tersedia. Attempt ini belum dapat dilanjutkan melalui mode wajib Exambro.');
             }
 
-            if ($generation !== (int) $attempt['client_generation']) {
-                $db->transRollback();
-                return $this->error(409, 'CLIENT_GENERATION_MISMATCH', 'Akses ujian sudah berubah. Muat ulang identitas client.');
-            }
-
-            $clientError = $ownership->validateClient($attempt, $clientUuid, $generation);
+            $openPause = !empty($attempt['pause_started_at'])
+                ? $db->table('attempt_pause_event')->where('attempt_id', $attemptId)
+                    ->where('ended_at', null)->orderBy('id', 'DESC')->get()->getRowArray()
+                : null;
+            $clientError = $ownership->validateClientForResume(
+                $attempt,
+                $clientUuid,
+                $generation,
+                $openPause['reason'] ?? null,
+                $sessionLoginAt
+            );
             if ($clientError !== null) {
                 $db->transRollback();
                 return $this->error($clientError['status'], $clientError['code'], $clientError['message']);
@@ -123,8 +132,6 @@ class AttemptResumeService
 
             $now = $ownership->now();
             if (!empty($attempt['pause_started_at'])) {
-                $openPause = $db->table('attempt_pause_event')->where('attempt_id', $attemptId)
-                    ->where('ended_at', null)->orderBy('id', 'DESC')->get()->getRowArray();
                 $pauseReason = (string) ($openPause['reason'] ?? '');
                 if ($pauseReason === 'FULLSCREEN_EXIT') {
                     $db->transRollback();

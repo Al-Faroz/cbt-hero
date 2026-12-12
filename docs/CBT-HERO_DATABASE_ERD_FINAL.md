@@ -107,7 +107,9 @@ KEGIATAN
 MEDIA / IMPORT
 ├── media_assets
 ├── import_jobs
-└── import_staging_items
+├── import_staging_items
+├── psych_import_jobs
+└── psych_import_staging_items
 
 BANK AKADEMIK
 ├── bank_soal
@@ -121,17 +123,25 @@ BANK AKADEMIK
 
 PSIKOLOGIS
 ├── psych_instrument
+├── psych_instrument_version
+├── psych_section
 ├── psych_dimension
+├── psych_version_dimension
 ├── psych_item
 ├── psych_item_revision
+├── psych_version_item
+├── psych_version_item_dimension
 ├── psych_option
 ├── psych_scoring_matrix
 ├── psych_norm
+├── psych_version_norm
 └── psych_item_revision_media
 
 JADWAL / PREPARATION
 ├── jadwal
+├── jadwal_operations
 ├── jadwal_peserta_target
+├── jadwal_type_selection
 ├── prepared_assignment
 ├── prepared_assignment_item
 └── prepared_assignment_media
@@ -139,10 +149,13 @@ JADWAL / PREPARATION
 ATTEMPT / RUNTIME
 ├── attempt
 ├── attempt_active_lock
+├── attempt_answer_mutations
+├── attempt_client_event
+├── attempt_control_operations
 ├── attempt_pause_event
 ├── attempt_time_adjustment
-├── attempt_client_event
-└── attempt_response
+├── attempt_response
+└── participant_operations
 
 SCORING / RESULT
 ├── score_adjustment_log
@@ -152,7 +165,7 @@ SCORING / RESULT
 └── psych_dimension_result
 ```
 
-Total baseline: **49 tabel**, termasuk `ci_sessions`.
+Total schema terrekonsiliasi: **62 tabel**, termasuk `ci_sessions`. Rincian perbedaan dan DDL kandidat dicatat pada Addendum Rekonsiliasi 12 Desember 2026.
 
 ---
 
@@ -1408,6 +1421,7 @@ prepared_assignment_item(prepared_assignment_id, sequence_no) UNIQUE
 attempt(peserta_id, status)
 attempt(jadwal_id, status, last_sync_at)
 attempt(root_jadwal_id, peserta_kegiatan_id)
+attempt(root_jadwal_id, status, peserta_kegiatan_id)
 attempt(status, last_activity_at)
 attempt_active_lock(peserta_id) PRIMARY KEY
 attempt_response(attempt_id, prepared_assignment_item_id) UNIQUE
@@ -1611,3 +1625,107 @@ ZYA/Garuda tetap berguna sebagai referensi perilaku, tetapi CBT-HERO membutuhkan
 - Public Live Scoring ringan.
 
 **Dokumen ini menjadi schema baseline yang harus diikuti saat membuat migration/SQL dan Model CI4.**
+
+
+---
+
+# 29. ADDENDUM REKONSILIASI SCHEMA — 12 DESEMBER 2026
+
+Addendum ini memperbarui inventaris fisik dan hubungan tabel berdasarkan dump struktur database `cbt_hero` tanggal 10 Desember 2026 dan source code pada branch audit. Tidak ada business rule baru yang ditetapkan.
+
+## 29.1 Artefak dan hasil hitung
+
+| Artefak | Jumlah tabel | Keterangan |
+|---|---:|---|
+| ERD sebelum rekonsiliasi | 49 | Peta domain lama |
+| `CBT-HERO_SCHEMA_v1.0.sql` | 53 | Seluruh tabelnya masih ditemukan dalam dump |
+| Dump 10 Desember 2026 | 62 | Seluruhnya InnoDB dan memiliki PK |
+
+Dump mendefinisikan 62 primary key, 41 unique key, 126 secondary key, dan 117 foreign-key constraint. Candidate menambahkan satu unique index Phase 9, satu secondary index Phase 5P, serta satu secondary index query-plan idx_attempt_schedule_membership; total candidate menjadi 42 unique key dan 128 secondary key.
+
+## 29.2 Tabel yang belum tercakup schema v1.0
+
+Sembilan tabel berikut sudah ada pada dump dan dipakai oleh implementasi:
+
+- `attempt_answer_mutations`
+- `psych_import_jobs`
+- `psych_import_staging_items`
+- `psych_instrument_version`
+- `psych_section`
+- `psych_version_dimension`
+- `psych_version_item`
+- `psych_version_item_dimension`
+- `psych_version_norm`
+
+Empat tabel lain sudah ada dalam schema v1.0 tetapi belum tercantum pada peta domain ERD lama: `attempt_control_operations`, `jadwal_operations`, `jadwal_type_selection`, dan `participant_operations`. Peta domain di atas kini memasukkan semuanya.
+
+## 29.3 Kolom yang belum tercakup schema v1.0
+
+| Tabel | Kolom | Fungsi |
+|---|---|---|
+| `jadwal` | `psych_instrument_version_id` | Mengikat Jadwal psikologis ke versi instrumen |
+| `prepared_assignment` | `psych_instrument_version_id` | Menyimpan versi instrumen yang dipakai assignment |
+| `prepared_assignment` | `psych_population_key_snapshot` | Snapshot kunci populasi untuk assignment psikologis |
+| `psych_dimension_result` | `dimension_code_snapshot` | Snapshot kode dimensi pada hasil |
+| `psych_dimension_result` | `dimension_name_snapshot` | Snapshot nama dimensi pada hasil |
+| `score_adjustment_log` | `idempotency_key`, `payload_hash`, `result_snapshot_id` | Idempotensi koreksi nilai dan referensi snapshot hasil |
+
+Lima kolom pertama ditemukan pada dump. Tiga kolom `score_adjustment_log` tidak ada pada dump maupun schema v1.0, tetapi diwajibkan oleh upgrade Phase 9 dan dipakai oleh `ManualOverrideService`. Jadi baseline untuk source saat ini memerlukan delapan kolom tambahan dibanding schema v1.0/dump.
+
+## 29.4 Indeks dan foreign key yang belum tercakup
+
+Terdapat 18 indeks non-FK pada dump yang belum ada di schema v1.0:
+
+- `attempt_answer_mutations`: `uq_attempt_answer_mutation`, `idx_answer_mutation_item`
+- `jadwal`: `idx_jadwal_psych_version`
+- `prepared_assignment`: `idx_assignment_psych_version`, `idx_assignment_psych_population`
+- `psych_import_jobs`: `idx_psych_import_version`, `idx_psych_import_status`
+- `psych_import_staging_items`: `uq_psych_import_row`, `idx_psych_import_item_status`
+- `psych_instrument_version`: `uq_psych_instrument_version`, `idx_psych_version_status`
+- `psych_section`: `uq_psych_section_key`, `idx_psych_section_order`
+- `psych_version_dimension`: `uq_psych_version_dimension`
+- `psych_version_item`: `uq_psych_version_sequence`, `uq_psych_version_item`, `idx_psych_version_section`
+- `psych_version_item_dimension`: `uq_psych_version_item_dimension`, `idx_psych_item_dimension`
+- `psych_version_norm`: `idx_psych_version_norm`
+
+
+Jumlah yang benar pada daftar dump-only di atas adalah **18 indeks non-FK**. Di luar dump, upgrade Phase 9 menambahkan satu unique index `uq_score_adjustment_idempotency_key`; schema v1.0 juga memiliki satu indeks Phase 5P (`idx_attempt_root_status_membership`) yang tidak terdapat pada dump. Candidate baseline memasukkan kedua perubahan upgrade tersebut. Setelah benchmark Query Plan MariaDB 10.4 dengan data sintetis representatif, candidate juga memasukkan idx_attempt_schedule_membership(jadwal_id, peserta_kegiatan_id); lihat addendum Query Plan 12 Desember 2026.
+
+Upgrade tambahan yang belum ada pada dump: Phase 9 menambahkan unique index `uq_score_adjustment_idempotency_key` pada `score_adjustment_log`. Indeks ini dicatat terpisah dari 18 indeks dump-only di atas.
+
+Ditemukan 20 FK constraint pada dump yang tidak ada pada schema v1.0:
+- `attempt_answer_mutations`: FK ke `attempt` dan `prepared_assignment_item`;
+- `jadwal` dan `prepared_assignment`: FK ke `psych_instrument_version`;
+- tabel `psych_import_jobs`, `psych_import_staging_items`, `psych_instrument_version`, `psych_section`, `psych_version_dimension`, `psych_version_item`, `psych_version_item_dimension`, dan `psych_version_norm`: relasi version/import/item/dimension sebagaimana tercantum pada DDL kandidat.
+
+## 29.5 Kesesuaian dengan implementasi
+
+`PsychologyInstrumentService`, `PsychologyPreparationService`, dan `PsychologyImportService` menggunakan tabel versioned psychometric tersebut secara langsung. `AttemptStartService` juga membaca versi instrumen dari Jadwal. Test `MariaDbPsychologySchemaTest` memeriksa keberadaan tabel versioned dan menguji alur database psikologis; test tersebut juga menggunakan `attempt_answer_mutations`.
+
+Karena itu, sembilan tabel dan lima kolom di atas bukan tabel/kolom spekulatif atau usulan fitur baru. Mereka merupakan dependensi schema yang sudah dipakai implementasi.
+
+## 29.6 Baseline DDL kandidat
+
+`docs/CBT-HERO_SCHEMA_RECONCILED_CANDIDATE_2026-12-12.sql` berisi DDL-only hasil rekonstruksi struktur 62 tabel dari dump, tanpa statement data. File tersebut juga memasukkan indeks Phase 5P yang telah ditetapkan di schema repository, indeks idx_attempt_schedule_membership yang didukung hasil EXPLAIN fixture MariaDB 10.4, serta perubahan Phase 9 manual-score idempotency yang belum ada pada dump.
+
+File kandidat **belum menggantikan** `CBT-HERO_SCHEMA_v1.0.sql` sebagai baseline normatif sebelum review dan persetujuan. Jangan menjalankan file ini pada database yang sudah berisi data; ia merupakan baseline instalasi baru, bukan upgrade in-place.
+
+## 29.7 Batas keamanan dan operasional
+
+Dump sumber memuat data operasional sensitif, termasuk record session dan kolom credential/token. Tidak ada nilai credential atau session yang disalin ke dokumen atau DDL kandidat. Dump mentah tidak boleh dimasukkan ke repository atau dibagikan sebagai artefak publik.
+
+Tidak ada DDL/DML yang dijalankan pada database lokal. Pembuatan DDL kandidat hanya dilakukan dari struktur; seluruh statement INSERT dan seed AUTO_INCREMENT dari dump dikecualikan.
+
+
+## 29.8 Addendum Query Plan dan indeks Attempt — 12 Desember 2026
+
+Benchmark dijalankan oleh GitHub Actions pada MariaDB 10.4.34 terisolasi, dengan data sintetis 1.000 Jadwal, 30.000 Prepared Assignment, 30.000 Attempt, 10.000 target peserta, dan 10.000 official result pointer. Database lokal tidak disentuh.
+
+- Sebelum indeks kandidat, lookup Attempt START memakai idx_attempt_monitor/fk_attempt_pk melalui strategi yang dilaporkan planner; estimasi 3 baris.
+- Setelah indeks idx_attempt_schedule_membership(jadwal_id, peserta_kegiatan_id) ditambahkan, lookup START memakai strategi index_merge yang melibatkan indeks kandidat, dengan estimasi 1 baris.
+- Query anti-join target Susulan memilih indeks kandidat sebagai index_subquery pada tabel Attempt, dengan estimasi 1 baris.
+- Preparation READY memilih idx_assignment_jadwal_status; Jadwal per kegiatan memilih idx_jadwal_kegiatan_time; lookup official pointer memilih unique uq_official_result.
+
+**Keputusan:** indeks idx_attempt_schedule_membership dimasukkan ke DDL candidate fresh-install karena dipakai optimizer pada dua jalur query yang diuji. Ini bukan pernyataan bahwa latency produksi telah meningkat; EXPLAIN berisi estimasi planner, dan distribusi data sintetis bukan beban produksi. Indeks belum diterapkan ke database lokal dan belum dibuatkan patch in-place. Penerapan pada database yang sudah berjalan memerlukan persetujuan dan upgrade terarah tersendiri.
+
+GitHub Actions run #48945767537: seluruh 6 job PASS, termasuk import candidate, benchmark Query Plan, dan 3 PHPUnit tests kelompok Psychology (171 assertions).

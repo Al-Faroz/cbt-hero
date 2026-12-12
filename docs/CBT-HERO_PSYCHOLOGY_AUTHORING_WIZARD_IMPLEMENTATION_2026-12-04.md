@@ -364,3 +364,95 @@ PHP lint, PHPUnit, dan uji DB/runtime belum dijalankan.
 - Karena runtime hanya menerapkan norma dengan exact match terhadap `psych_population_key_snapshot`, penyimpanan norma sekarang mewajibkan `norm_group` non-kosong dengan format kunci yang valid.
 - Preflight menandai norma legacy dengan kunci populasi kosong sebagai error agar norma yang tidak mungkin dipakai tidak ikut dipublikasikan seolah-olah aktif.
 - Tidak ada fallback antar-populasi dan tidak ada kategori norma default.
+
+## Audit lanjutan — konsistensi UI pada versi terkunci
+
+- Ditemukan gap pada fungsi toggleEditor: kontrol edit dan upload impor hanya memeriksa status DRAFT, sedangkan seluruh service authoring juga mensyaratkan locked_at kosong.
+- Akibatnya, versi berstatus DRAFT tetapi sudah memiliki locked_at (misalnya data transisi/legacy yang tidak konsisten) masih menampilkan form aktif; server menolak simpan sehingga operator mendapat UI yang seolah-olah dapat diedit.
+- UI kini memakai satu kondisi DRAFT dan locked_at kosong untuk form, upload, dan tombol publikasi. Preflight tetap dapat dijalankan sebagai pemeriksaan baca; pemilihan versi dan pembuatan versi baru tetap mengikuti ketersediaan instrumen.
+- Perubahan ini hanya menyelaraskan affordance UI dengan guard service; tidak mengubah lifecycle atau aturan lock.
+
+## Audit lanjutan — pembersihan media pada pembatalan impor
+
+- Ditemukan bug pada pola regex pembersihan media di discard(): pola sebelumnya mengharuskan backslash sebelum token [[media:ID]], padahal token yang disimpan parser Word tidak memakai backslash.
+- Akibatnya media hasil ekstraksi DOCX berpotensi tertinggal sebagai file impor yatim ketika operator membatalkan job staging.
+- Regex diperbaiki agar mengenali token [[media:ID]] pada konten butir maupun opsi. Tidak menghapus media yang bukan bagian dari job impor.
+
+
+## Audit lanjutan — kode opsi otomatis pada impor Word
+
+- Parser pilihan respons Word sebelumnya membentuk kode otomatis dengan `chr(65 + jumlah opsi)`. Setelah opsi ke-26, hasilnya menjadi tanda baca (misalnya `[`) yang tidak memenuhi kontrak kode opsi dan menyebabkan baris impor ditolak.
+- Kode otomatis kini memakai label gaya spreadsheet: A–Z, AA, AB, dan seterusnya. Kode eksplisit dari dokumen tetap dipertahankan; duplikasi tetap ditolak oleh validasi staging.
+- Perubahan ini memperbaiki batas jumlah opsi tanpa mengubah format input Word atau aturan scoring.
+- Verifikasi masih source-level; fixture DOCX dengan lebih dari 26 opsi dan runtime import belum dijalankan.
+
+- Audit lanjutan pada parser yang sama menemukan campuran kode eksplisit dan otomatis dapat menghasilkan tabrakan (contoh: opsi pertama berkode B, opsi berikutnya tanpa kode juga otomatis B). Generator kini melacak kode yang sudah dipakai dan melewati kandidat yang bertabrakan; duplikasi eksplisit tetap ditolak validasi.
+
+
+## Audit lanjutan — nilai non-finite pada validasi staging Word
+
+- Validasi staging sebelumnya memakai `is_numeric()` dan pemeriksaan nilai negatif untuk Skor Maksimum serta bobot alokasi dimensi. Notasi numerik overflow seperti `1e999` dapat lolos pemeriksaan awal sebagai nilai non-finite.
+- Validator kini mensyaratkan nilai maksimum dan bobot dimensi juga lolos `is_finite()`, sebelum baris dinyatakan VALID. Ini menyamakan gerbang staging dengan validasi domain yang fail-closed.
+- Perubahan source-level; fixture payload overflow dan uji runtime database belum dijalankan.
+
+
+## Audit lanjutan — integritas arsip DOCX dan race kondisi lock versi
+
+Audit upload dan ekstraksi DOCX menemukan dua celah:
+- Arsip ZIP dapat memuat nama entry duplikat. Parser mengambil entry berdasarkan nama (getFromName), sehingga arsip ambigu tidak semestinya diproses.
+- Status DRAFT/locked diperiksa sebelum parsing. Versi dapat terkunci selama parsing berlangsung, tetapi job staging masih sempat dibuat.
+
+Perbaikan:
+- Parser menolak entry ZIP yang nama/path-nya kosong, absolut, memakai segmen traversal, mengandung NUL, atau berduplikasi setelah normalisasi separator.
+- Pemeriksaan nama makro dibuat case-insensitive; batas jumlah entry dan total ukuran hasil ekstraksi tetap berlaku.
+- Sebelum membuat job staging, transaksi mengunci ulang baris versi dengan SELECT ... FOR UPDATE dan memeriksa status DRAFT serta locked_at. Jika versi sudah terkunci, transaksi dibatalkan, media hasil ekstraksi dibersihkan, dan respons menjadi VERSION_LOCKED.
+
+Verifikasi masih source-level. Belum dijalankan PHP lint, fixture ZIP/DOCX ber-entry duplikat/path traversal, maupun uji konkurensi penguncian versi.
+
+
+## Audit lanjutan — batas dimensi gambar DOCX
+
+Pemeriksaan media menemukan bahwa batas byte dan MIME saja belum membatasi dimensi gambar. File gambar terkompresi yang kecil dapat mendeklarasikan dimensi sangat besar dan membebani proses decode/tampilan.
+
+Perbaikan pada QuestionMediaService::importImage():
+- Validasi header gambar dilakukan sekali dan memastikan metadata dimensi serta MIME tersedia.
+- Lebar dan tinggi masing-masing dibatasi maksimal 10.000 piksel; total area dibatasi maksimal 25 megapiksel dengan perhitungan overflow-safe.
+- MIME dari finfo harus termasuk JPG/PNG/WebP dan harus cocok dengan MIME hasil identifikasi gambar.
+- Batas ukuran file 5 MB tetap berlaku untuk gambar tertanam DOCX.
+
+Belum dijalankan PHP lint, fixture gambar dengan dimensi ekstrem, maupun pengujian decode/render pada browser. Status perbaikan source-level.
+
+
+## Audit lanjutan — konsistensi tulis dan pembersihan file media
+
+- Penulisan gambar hasil ekstraksi DOCX sebelumnya hanya memeriksa `file_put_contents() !== false`; penulisan parsial masih dapat dianggap berhasil dan dibuatkan record `media_assets` dengan ukuran/hash yang menggambarkan byte sumber, bukan file yang benar-benar tersimpan.
+- Penyimpanan impor kini mensyaratkan jumlah byte tertulis sama persis dengan panjang data. Jika tidak, file parsial dibersihkan dan proses dihentikan sebelum record database dibuat.
+- Pembersihan file setelah kegagalan insert, kegagalan upload, atau penghapusan record media kini mencatat warning jika file fisik gagal dihapus, sehingga kegagalan cleanup tidak lagi senyap.
+- `discardImport()` tetap memeriksa referensi revisi Akademik/Psikologi dan payload staging, lalu mengunci record media serta mengulang pemeriksaan sebelum menghapus record. File fisik baru dibersihkan setelah transaksi penghapusan record berhasil.
+- Verifikasi masih source-level; PHP lint, simulasi disk penuh/short write, kegagalan unlink, serta uji konkurensi referensi media belum dijalankan.
+
+
+## Audit lanjutan — keamanan penyajian file media peserta
+
+- Endpoint media peserta sudah membatasi akses melalui kepemilikan Attempt aktif dan keanggotaan media pada `prepared_assignment_media`; pemeriksaan otorisasi ini dipertahankan.
+- Respons file kini memvalidasi ekstensi dan MIME dengan allowlist JPG/PNG/WebP, memastikan MIME aktual melalui `finfo`, memeriksa `realpath` agar file berada tepat di direktori penyimpanan media, serta membatasi ukuran respons maksimal 10 MB.
+- `Content-Type` tidak lagi langsung mempercayai nilai database; `Content-Length` dan pemeriksaan jumlah byte hasil baca ditambahkan. Header `nosniff` dan cache privat tetap dipakai.
+- Verifikasi masih source-level; PHP lint, uji akses lintas peserta/assignment, file hilang, MIME mismatch, symlink, dan pengujian streaming belum dijalankan.
+
+
+## Audit lanjutan — manifest dan rendering media Akademik/Psikologi
+
+- Jalur integrasi peserta sudah memiliki rantai yang konsisten: Preparation Akademik mengumpulkan `soal_revision_media`, Preparation Psikologi mengumpulkan `psych_item_revision_media`, keduanya menyimpan ke `prepared_assignment_media`; Bootstrap membaca manifest assignment, lalu `exam-runtime-state.js` membangun `mediaMap` yang dipakai `question-renderer.js` untuk mengganti `[[media:ID]]` menjadi gambar/audio/video.
+- `exam-bootstrap.js` menyimpan manifest dan cache media per Attempt; `exam-media.js` hanya mem-prefetch gambar kritis ke IndexedDB. Renderer memakai `mediaMap` yang sama untuk konten butir dan opsi, sehingga directive gambar pada opsi juga didukung.
+- Gap yang ditemukan ada pada endpoint preview Manager: file lokal hanya diperiksa pola nama dan keberadaannya, sementara MIME dari database langsung dipakai dan path fisik belum dikonfirmasi. Endpoint kini memvalidasi ekstensi/MIME allowlist, MIME aktual, `realpath` direktori, ukuran maksimum 10 MB, dan jumlah byte hasil baca.
+- Upload gambar manual sebelumnya hanya membatasi ukuran byte dan MIME; sekarang juga memvalidasi header gambar serta batas dimensi 10.000 × 10.000 dan luas maksimum 25 megapiksel, sama seperti gambar hasil ekstraksi DOCX.
+- Pemeriksaan kode mengonfirmasi manifest Psikologi sudah tersedia; tidak dilakukan perubahan pada kontrak manifest. PHP lint, pemeriksaan syntax JavaScript, dan uji browser online/offline untuk gambar butir/opsi Akademik maupun Psikologi masih belum dijalankan.
+
+
+## Audit lanjutan — cache media IndexedDB dan pemulihan offline
+
+- Bootstrap menyimpan manifest per Attempt dan mem-prefetch gambar kritis dengan batas concurrency 4; media cache memakai kunci gabungan `attempt_id` + `media_id`, sehingga cache tidak bercampur antar-Attempt.
+- Ditemukan dua gap pada jalur cache: Blob dari IndexedDB sebelumnya dipercaya tanpa pemeriksaan tipe/ukuran, dan object URL yang diganti saat pemuatan ulang tetap hidup sampai halaman ditutup.
+- `exam-media.js` kini hanya menerima Blob JPEG/PNG/WebP dengan ukuran 1 byte–10 MB, menghapus cache Blob yang tidak valid, memvalidasi hasil unduhan sebelum menyimpan, dan mencabut object URL lama ketika URL untuk media yang sama diganti.
+- `question-renderer.js` kini menampilkan pesan pemulihan yang jelas jika gambar gagal dimuat, bukan membiarkan ikon gambar rusak tanpa keterangan. Berlaku pada media yang dirender dari konten butir maupun opsi karena keduanya menggunakan renderer yang sama.
+- Jalur offline tetap menggunakan cache per Attempt; bila gambar belum pernah berhasil di-cache, renderer menampilkan pesan gagal muat dan tidak menganggap paket media lengkap. Uji browser online/offline, quota IndexedDB, dan pemulihan setelah reload masih menunggu tahap pengujian terkontrol.

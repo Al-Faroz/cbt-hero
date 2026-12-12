@@ -5,7 +5,12 @@
     const db = window.CbtExamDb;
     if (!runtime || !db) return;
 
-    const objectUrls = new Set();
+    const objectUrls = new Map();
+
+    const validImageBlob = blob => blob instanceof Blob
+        && blob.size > 0
+        && blob.size <= 10 * 1024 * 1024
+        && ['image/jpeg', 'image/png', 'image/webp'].includes(String(blob.type || '').toLowerCase());
 
     const localUrl = value => {
         try {
@@ -24,7 +29,8 @@
         let blob = null;
         try {
             const cached = await db.media_cache.get([runtime.attemptId, mediaId]);
-            if (cached?.blob instanceof Blob) blob = cached.blob;
+            if (validImageBlob(cached?.blob)) blob = cached.blob;
+            else if (cached) await db.media_cache.delete([runtime.attemptId, mediaId]);
         } catch (_) {}
 
         if (!blob && navigator.onLine) {
@@ -40,7 +46,7 @@
                     });
                     if (response.ok) {
                         const candidate = await response.blob();
-                        if (candidate.type.startsWith('image/')) {
+                        if (validImageBlob(candidate)) {
                             await db.media_cache.put({
                                 attempt_id: runtime.attemptId,
                                 media_id: mediaId,
@@ -61,9 +67,19 @@
         if (!blob) return false;
         try {
             const objectUrl = URL.createObjectURL(blob);
-            objectUrls.add(objectUrl);
             const asset = runtime.mediaMap[String(mediaId)];
-            if (asset) asset.url = objectUrl;
+            if (asset) {
+                const previous = objectUrls.get(mediaId);
+                if (previous) {
+                    URL.revokeObjectURL(previous);
+                    objectUrls.delete(mediaId);
+                }
+                objectUrls.set(mediaId, objectUrl);
+                asset.url = objectUrl;
+            } else {
+                URL.revokeObjectURL(objectUrl);
+                return false;
+            }
             return true;
         } catch (_) {
             return false;
@@ -94,7 +110,7 @@
     };
 
     window.addEventListener('beforeunload', () => {
-        for (const url of objectUrls) URL.revokeObjectURL(url);
+        for (const url of objectUrls.values()) URL.revokeObjectURL(url);
         objectUrls.clear();
     });
 

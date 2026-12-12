@@ -38,7 +38,7 @@ class RescoreService
                 return $this->error(422, 'ROOT_SCHEDULE_REQUIRED', 'Rescore dilakukan dari Jadwal utama, bukan Jadwal Susulan.');
             }
             $db->query(
-                'SELECT id FROM jadwal WHERE parent_jadwal_id = ? FOR UPDATE',
+                'SELECT id FROM jadwal WHERE parent_jadwal_id = ? ORDER BY id ASC FOR UPDATE',
                 [$jadwalId]
             )->getResultArray();
 

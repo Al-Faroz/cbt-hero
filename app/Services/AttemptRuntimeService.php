@@ -45,7 +45,8 @@ class AttemptRuntimeService
                 ? (new QuestionRuntimeItemService())->revisionChanges(
                     $db,
                     $attemptId,
-                    (int) $attempt['prepared_assignment_id']
+                    (int) $attempt['prepared_assignment_id'],
+                    $since
                 )
                 : [],
         ]];
@@ -80,7 +81,8 @@ class AttemptRuntimeService
             ? (new QuestionRuntimeItemService())->revisionChanges(
                 $db,
                 $attemptId,
-                (int) $attempt['prepared_assignment_id']
+                (int) $attempt['prepared_assignment_id'],
+                $since
             )
             : [];
 
