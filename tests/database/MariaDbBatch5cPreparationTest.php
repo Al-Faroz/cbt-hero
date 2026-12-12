@@ -21,6 +21,14 @@ final class MariaDbBatch5cPreparationTest extends CIUnitTestCase
 
         try {
             $suffix = bin2hex(random_bytes(6));
+            $db->table('manager_users')->insert([
+                'username' => 'prep-manager-' . $suffix,
+                'nama' => 'Preparation CI Manager',
+                'password_hash' => password_hash('ci-fixture', PASSWORD_DEFAULT),
+                'role' => 'ADMIN', 'status' => 'ACTIVE',
+            ]);
+            $managerId = (int) $db->insertID();
+
             $db->table('rombel')->insert([
                 'tingkat' => 7, 'kode_rombel' => 'P' . $suffix,
                 'display_name' => 'Preparation CI', 'status' => 'ACTIVE',
@@ -99,7 +107,7 @@ final class MariaDbBatch5cPreparationTest extends CIUnitTestCase
             ]);
 
             $service = new \App\Services\PreparationService();
-            $actor = ['user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit Batch 5C'];
+            $actor = ['user_id' => $managerId, 'ip' => '127.0.0.1', 'agent' => 'PHPUnit Batch 5C'];
             $payload = ['scope' => 'ALL', 'force_rebuild' => false];
             $key = 'ci-prep-' . $suffix;
 
