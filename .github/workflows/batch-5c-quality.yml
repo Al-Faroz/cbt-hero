@@ -1,0 +1,47 @@
+name: Batch 5C Schedule and Preparation Quality
+
+on:
+  push:
+    branches:
+      - feat/batch-5c-schedule-susulan-preparation
+
+permissions:
+  contents: read
+
+jobs:
+  php-quality:
+    name: PHP ${{ matrix.php }} changed-file lint and PHPUnit
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.2", "8.3"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, fileinfo, gd, intl, mbstring, mysqli, pdo_sqlite, sqlite3, zip, dom
+          coverage: none
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: PHP syntax check — Batch 5C changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only 15d7d0106c56be5736565ebf729ed3e58b27ac48...HEAD -- 'app/**/*.php' 'tests/**/*.php' > /tmp/php-files.txt
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            php -l "$file"
+          done < /tmp/php-files.txt
+
+      - name: PHPUnit
+        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage
