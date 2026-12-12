@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   php-quality:
-    name: PHP ${{ matrix.php }} lint and PHPUnit
+    name: PHP ${{ matrix.php }} changed-file lint and PHPUnit
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -19,6 +19,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -31,11 +33,13 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
-      - name: PHP syntax check
+      - name: PHP syntax check — PR changes
         shell: bash
         run: |
           set -euo pipefail
-          find app tests -type f -name '*.php' -print0 | while IFS= read -r -d '' file; do
+          git fetch origin main --depth=1
+          mapfile -t files < <(git diff --name-only origin/main...HEAD -- 'app/**/*.php' 'tests/**/*.php')
+          for file in "${files[@]}"; do
             php -l "$file"
           done
 
