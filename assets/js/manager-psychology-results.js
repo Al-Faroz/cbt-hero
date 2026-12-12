@@ -107,7 +107,10 @@
             const question = document.createElement('div'); question.className = 'mt-2';
             question.textContent = htmlToText(item.content_html);
             const answer = document.createElement('div'); answer.className = 'small text-secondary mt-2';
-            const value = item.answer?.text ?? item.answer?.selected ?? '';
+            const value = item.answer?.text ?? item.answer?.selected
+                ?? (item.answer?.most || item.answer?.least
+                    ? 'Sesuai: ' + (item.answer.most || '—') + ' · Tidak Sesuai: ' + (item.answer.least || '—')
+                    : '');
             answer.textContent = 'Jawaban: ' + (Array.isArray(value) ? value.join(', ') : String(value || '(kosong)'));
             const form = document.createElement('form'); form.className = 'mt-2';
             const score = document.createElement('input'); score.type = 'number'; score.min = '0'; score.max = String(item.max_point);
