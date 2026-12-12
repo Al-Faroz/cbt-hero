@@ -146,6 +146,8 @@ class PsychologyInstrumentService
                     $db->table('psych_version_dimension')->insert([
                         'psych_instrument_version_id' => $versionId,
                         'psych_dimension_id' => (int) $dimension['psych_dimension_id'],
+                        'dimension_code_snapshot' => $dimension['dimension_code_snapshot'] ?? null,
+                        'dimension_name_snapshot' => $dimension['dimension_name_snapshot'] ?? null,
                         'sort_order' => (int) $dimension['sort_order'],
                     ]);
                 }
@@ -217,8 +219,13 @@ class PsychologyInstrumentService
         unset($section);
         $version['sections'] = $sections;
         $version['dimensions'] = $db->table('psych_version_dimension AS vd')
-            ->select('d.*')->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
-            ->where('vd.psych_instrument_version_id', $versionId)->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
+            ->select('d.id, d.psych_instrument_id, '
+                . 'COALESCE(vd.dimension_code_snapshot, d.code) AS code, '
+                . 'COALESCE(vd.dimension_name_snapshot, d.name) AS name, '
+                . 'd.description, vd.sort_order', false)
+            ->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
+            ->where('vd.psych_instrument_version_id', $versionId)
+            ->orderBy('vd.sort_order', 'ASC')->get()->getResultArray();
         $version['norms'] = $db->table('psych_version_norm')
             ->where('psych_instrument_version_id', $versionId)
             ->orderBy('sort_order', 'ASC')->get()->getResultArray();
@@ -584,7 +591,10 @@ class PsychologyInstrumentService
             $dimensionId = (int) $db->insertID();
             $db->table('psych_version_dimension')->insert([
                 'psych_instrument_version_id' => $versionId,
-                'psych_dimension_id' => $dimensionId, 'sort_order' => $order,
+                'psych_dimension_id' => $dimensionId,
+                'dimension_code_snapshot' => $code,
+                'dimension_name_snapshot' => $name,
+                'sort_order' => $order,
             ]);
             $this->refreshDraftFingerprint($db, $versionId);
             if ($db->transStatus() === false || $db->transCommit() === false)
