@@ -1544,6 +1544,12 @@ ALTER TABLE attempt
   ADD INDEX idx_attempt_root_status_membership
   (root_jadwal_id, status, peserta_kegiatan_id);
 
+-- Query-plan-supported composite index for Attempt START and Susulan target anti-join.
+-- The representative MariaDB 10.4 fixture selects this index for the anti-join and
+-- includes it in the index-merge plan for the Attempt START lookup.
+ALTER TABLE attempt
+  ADD INDEX idx_attempt_schedule_membership (jadwal_id, peserta_kegiatan_id);
+
 -- Repository-required Phase 9 manual-score idempotency upgrade. These nullable
 -- columns preserve all historical score_adjustment_log rows.
 ALTER TABLE score_adjustment_log
