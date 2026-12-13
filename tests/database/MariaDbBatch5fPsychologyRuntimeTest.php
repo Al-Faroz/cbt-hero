@@ -406,7 +406,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'metadata_json' => json_encode(['planned_item_count' => 2]),
             ]);
 
-            $result = (new \App\\Services\\PsychologyImportService())->templateForVersion($versionId);
+            $result = (new \App\Services\PsychologyImportService())->templateForVersion($versionId);
             self::assertTrue($result['ok']);
             self::assertSame('template_import_instrumen_psikologi_v1.docx', $result['data']['filename']);
             self::assertNotFalse(file_put_contents($path, $result['data']['content']));
@@ -418,9 +418,9 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 self::assertStringContainsString('w:orient="landscape"', $xml);
                 self::assertStringContainsString('Dimensi Template ' . $suffix, $xml);
                 self::assertStringContainsString('Bagian Template ' . $suffix, $xml);
-                $parser = new ReflectionMethod(\App\\Services\\PsychologyImportService::class, 'parseDocx');
+                $parser = new ReflectionMethod(\App\Services\PsychologyImportService::class, 'parseDocx');
                 $parser->setAccessible(true);
-                $rows = $parser->invoke(new \App\\Services\\PsychologyImportService(), $zip);
+                $rows = $parser->invoke(new \App\Services\PsychologyImportService(), $zip);
                 self::assertCount(2, $rows);
                 self::assertSame('SECTION_' . $suffix, $rows[0]['payload']['section_key']);
                 self::assertSame('LIKERT', $rows[0]['payload']['item_type']);
@@ -432,7 +432,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
 
             $db->table('psych_instrument_version')->where('id', $versionId)
                 ->update(['locked_at' => date('Y-m-d H:i:s')]);
-            $locked = (new \App\\Services\\PsychologyImportService())->templateForVersion($versionId);
+            $locked = (new \App\Services\PsychologyImportService())->templateForVersion($versionId);
             self::assertFalse($locked['ok']);
             self::assertSame(423, $locked['status']);
         } finally {
@@ -488,8 +488,8 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $zip->close();
             self::assertTrue($zip->open($path) === true);
 
-            $service = new \App\\Services\\PsychologyImportService();
-            $extract = new ReflectionMethod(\App\\Services\\PsychologyImportService::class, 'extractDocxImages');
+            $service = new \App\Services\PsychologyImportService();
+            $extract = new ReflectionMethod(\App\Services\PsychologyImportService::class, 'extractDocxImages');
             $extract->setAccessible(true);
             $imageMap = $extract->invokeArgs($service, [$zip, ['user_id' => 0], &$mediaIds]);
             self::assertArrayHasKey('rId1', $imageMap);
@@ -502,7 +502,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $storedPath = WRITEPATH . 'uploads/' . $asset['file_path'];
             self::assertFileExists($storedPath);
 
-            $parse = new ReflectionMethod(\App\\Services\\PsychologyImportService::class, 'parseDocx');
+            $parse = new ReflectionMethod(\App\Services\PsychologyImportService::class, 'parseDocx');
             $parse->setAccessible(true);
             $parsed = $parse->invoke($service, $zip, $imageMap);
             self::assertStringContainsString('[[media:' . $assetId . ']]', $parsed[0]['payload']['content_html']);
