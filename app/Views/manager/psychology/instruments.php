@@ -136,7 +136,7 @@
                     </section>
                 </div>
                 <div class="col-12">
-                    <section class="manager-section-card">
+                    <section class="manager-section-card" id="psychItemsPanel">
                         <div class="card-body">
                             <h2 class="fs-6 mb-3">Butir Instrumen Baru</h2>
                             <form id="psychItemForm">
@@ -209,7 +209,7 @@
                     </section>
                 </div>
                 <div class="col-12">
-                    <section class="manager-section-card" id="psychItemsPanel">
+                    <section class="manager-section-card" id="psychScoringPanel">
                         <div class="card-body">
                             <h2 class="fs-6 mb-2">Normalisasi Skor</h2>
                             <p class="small text-secondary">Normalisasi opsional dan terpisah dari norma kategori. PERCENT_OF_MAX mengubah skor mentah menjadi skala 0–100 berdasarkan maksimum teoritis instrumen/dimensi.</p>
