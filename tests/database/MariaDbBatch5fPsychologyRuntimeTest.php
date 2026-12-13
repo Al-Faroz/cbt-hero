@@ -97,8 +97,8 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 ->where('response_role', 'MOST')
                 ->update(['points' => 2.0]);
 
-            $snapshotService = new \\App\\Services\\PsychologyScoringService();
-            $snapshotMethod = new ReflectionMethod(\\App\\Services\\PsychologyScoringService::class, 'scoreMostLeastSnapshot');
+            $snapshotService = new \App\Services\PsychologyScoringService();
+            $snapshotMethod = new ReflectionMethod(\App\Services\PsychologyScoringService::class, 'scoreMostLeastSnapshot');
             $snapshotMethod->setAccessible(true);
             $snapshotRow = [
                 'item_id' => $mostItemId,
