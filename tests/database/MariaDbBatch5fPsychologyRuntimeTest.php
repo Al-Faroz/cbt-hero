@@ -507,14 +507,14 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $parsed = $parse->invoke($service, $zip, $imageMap);
             self::assertStringContainsString('[[media:' . $assetId . ']]', $parsed[0]['payload']['content_html']);
 
-            (new \App\\Services\\QuestionMediaService())->discardImport($assetId);
+            (new \App\Services\QuestionMediaService())->discardImport($assetId);
             self::assertFileDoesNotExist($storedPath);
             self::assertNull(Database::connect()->table('media_assets')->where('id', $assetId)->get()->getRowArray());
             $mediaIds = [];
         } finally {
             if ($zip->status === ZipArchive::ER_OK) $zip->close();
             foreach ($mediaIds as $mediaId) {
-                try { (new \App\\Services\\QuestionMediaService())->discardImport((int) $mediaId); } catch (Throwable $e) {}
+                try { (new \App\Services\QuestionMediaService())->discardImport((int) $mediaId); } catch (Throwable $e) {}
             }
             if (is_string($path) && is_file($path)) @unlink($path);
         }
