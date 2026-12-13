@@ -710,7 +710,7 @@ class PsychologyImportService
                         throw new RuntimeException('Referensi gambar DOCX tidak dapat dipetakan.');
                     $paragraphs[] = '[[media:' . (int) $imageMap[$relationshipId] . ']]';
                 }
-                $cells[] = implode("\\n", $paragraphs);
+                $cells[] = implode("\n", $paragraphs);
                 $cellIndex++;
             }
             $rows[] = $cells;
