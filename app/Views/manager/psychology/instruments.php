@@ -9,9 +9,15 @@
 </section>
 
 <div id="psychInstrumentApp" data-api="<?= esc(base_url('manager/api/psychology'), 'attr') ?>">
+    <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Alur penyusunan instrumen Psikologi">
+        <a class="btn btn-outline-primary btn-sm" href="#psychIdentityPanel">1. Identitas</a>
+        <a class="btn btn-outline-primary btn-sm" href="#psychStructurePanel">2. Struktur</a>
+        <a class="btn btn-outline-primary btn-sm" href="#psychItemsPanel">3. Butir</a>
+        <a class="btn btn-outline-primary btn-sm" href="#psychImportPanel">4. Template Word & Impor</a>
+    </nav>
     <div class="row g-3">
         <div class="col-xl-4">
-            <section class="manager-section-card h-100">
+            <section class="manager-section-card h-100" id="psychIdentityPanel">
                 <div class="card-body">
                     <h2 class="fs-6 mb-3">Kegiatan Psikologis</h2>
                     <label class="cbt-form-label" for="psychKegiatan">Pilih Kegiatan</label>
@@ -89,7 +95,7 @@
                 <div id="psychImportFeedback" class="small mt-2" role="status" aria-live="polite"></div>
                 <div id="psychImportPreview" class="mt-3"></div>
             </section>
-            <div class="row g-3">
+            <div class="row g-3" id="psychStructurePanel">
                 <div class="col-lg-6">
                     <section class="manager-section-card h-100">
                         <div class="card-body">
@@ -221,7 +227,7 @@
                     </section>
                 </div>
                 <div class="col-12">
-                    <section class="manager-section-card">
+                    <section class="manager-section-card" id="psychItemsPanel">
                         <div class="card-body">
                             <h2 class="fs-6 mb-2">Normalisasi Skor</h2>
                             <p class="small text-secondary">Normalisasi opsional dan terpisah dari norma kategori. PERCENT_OF_MAX mengubah skor mentah menjadi skala 0–100 berdasarkan maksimum teoritis instrumen/dimensi.</p>
