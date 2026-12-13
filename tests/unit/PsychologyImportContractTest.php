@@ -101,4 +101,16 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         self::assertSame(2, substr_count($source, '|| $psychStagingRefs > 0'));
     }
 
+    public function testDocxImageExtractionIsBoundedAndRestrictedToQuestionStatement(): void
+    {
+        $source = file_get_contents(APPPATH . 'Services/PsychologyImportService.php');
+        self::assertIsString($source);
+        self::assertStringContainsString('Maksimal 20 gambar dalam satu dokumen.', $source);
+        self::assertStringContainsString('Setiap gambar maksimal 5 MB.', $source);
+        self::assertStringContainsString('Total ukuran gambar maksimal 10 MB.', $source);
+        self::assertStringContainsString('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan.', $source);
+        self::assertStringContainsString('discardMediaIds($mediaIds)', $source);
+        self::assertStringContainsString('importImage($bytes', $source);
+    }
+
 }
