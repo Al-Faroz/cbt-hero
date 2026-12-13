@@ -482,6 +482,14 @@ class PsychologyImportService
                 $contextLines[] = 'Model MATRIX: isi Pedoman Skor untuk setiap pilihan respons dan dimensi pada butir objektif; jangan mengisi skor berdasarkan tebakan sistem.';
                 $contextLines[] = 'Untuk butir Teks/isian, biarkan Pilihan Jawaban dan Pedoman Skor kosong.';
             }
+            $hasMostLeast = false;
+            foreach ($sections as $section) {
+                if (strtoupper((string) $section['response_mode']) === 'MOST_LEAST') $hasMostLeast = true;
+            }
+            if ($version['scoring_model'] === 'MATRIX' && $hasMostLeast) {
+                $contextLines[] = 'MOST_LEAST: gunakan role MOST, LEAST, atau IGNORE pada setiap pasangan opsi × dimensi yang diwajibkan.';
+                $contextLines[] = 'Poin LEAST boleh negatif dan dijumlahkan langsung; jangan menghitung LEAST sebagai komplemen dan jangan mengubah role menjadi SELECT/IGNORE.';
+            }
             $contextLines[] = 'Dimensi versi:';
             foreach ($dimensions as $dimension) {
                 $contextLines[] = strtoupper((string) $dimension['code']) . ' — ' . (string) $dimension['name'];
