@@ -233,14 +233,15 @@ Template DOCX harus:
 - menyediakan satu blok terstruktur per butir;
 - menampilkan kode butir yang stabil/unik;
 - menampilkan jenis butir dan response mode yang telah dikonfigurasi;
-- menyediakan area pernyataan/pertanyaan dengan rich text;
+- menyediakan area pernyataan/pertanyaan dengan rich text terkontrol: tebal, miring, garis bawah, subskrip/superskrip, paragraf, dan tabel sederhana;
 - menyediakan tabel pilihan respons sesuai format;
 - menampilkan tabel Pedoman Skor visual hanya untuk MATRIX, satu baris per opsi × dimensi;
 - menyediakan tabel Alokasi Dimensi terpisah dengan bobot per dimensi;
 - menampilkan isian manual yang relevan untuk MANUAL tanpa tabel matriks MATRIX;
 - menyediakan role reverse scoring hanya jika tipe butir mendukung;
 - menjaga label/marker kontrol parser agar tidak perlu diedit penyusun;
-- mendukung rich text, tabel, gambar, Unicode, Arab/RTL, dan media reference yang diizinkan sesuai batas renderer/parser;
+- mempertahankan Unicode dan arah RTL; gambar hanya pada area Pernyataan, format JPG/PNG/WebP, maksimal 20 gambar, 5 MB per gambar, dan 10 MB total;
+- menolak relasi eksternal, path traversal, gambar VML, makro, objek tertanam, serta konten Word yang tidak didukung;
 - menghindari JSON, HTML mentah, SQL, nama tabel, dan istilah internal.
 
 Instruksi kepada penyusun harus menyebutkan dengan jelas bahwa nilai matriks merupakan tanggung jawab penyusun instrumen, bukan hasil rekomendasi otomatis CBT-HERO.
