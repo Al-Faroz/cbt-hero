@@ -146,7 +146,7 @@ class PsychologyAnswerService
             foreach ($entries as $entry) {
                 if ($entry['role'] !== 'SELECT') continue;
                 $id = (int) $entry['dimension_id'];
-                if ($mode === 'SINGLE_CHOICE') {
+                if (in_array($mode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
                     $dimensionMaxima[$id] = max((float) ($dimensionMaxima[$id] ?? 0), (float) $entry['points']);
                 } else {
                     $dimensionMaxima[$id] = (float) ($dimensionMaxima[$id] ?? 0) + (float) $entry['points'];
@@ -217,7 +217,7 @@ class PsychologyAnswerService
             if ($isMostLeast && (!isset($rolesByOption[$id]['MOST']) || !isset($rolesByOption[$id]['LEAST']))) return false;
         }
         if ($isMostLeast && ((int) ($item['reverse_scoring'] ?? 0) === 1 || $hasReverse)) return false;
-        if ((int) ($item['reverse_scoring'] ?? 0) === 1 && $mode !== 'SINGLE_CHOICE') return false;
+        if ((int) ($item['reverse_scoring'] ?? 0) === 1 && !in_array($mode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) return false;
         if ($hasReverse && ($mode !== 'SINGLE_CHOICE' || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
         return true;
     }

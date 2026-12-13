@@ -259,10 +259,10 @@ class PsychologyScoringService
                 throw new \RuntimeException('Unknown selected option on Psychology item #' . (int) $row['item_id']);
             }
         }
-        if ($mode === 'SINGLE_CHOICE' && count($selected) > 1) {
+        if (in_array($mode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true) && count($selected) > 1) {
             throw new \RuntimeException('SINGLE_CHOICE item has multiple selected options #' . (int) $row['item_id']);
         }
-        if (!in_array($mode, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)) {
+        if (!in_array($mode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MULTIPLE_CHOICE'], true)) {
             throw new \RuntimeException('Unsupported objective response mode on Psychology item #' . (int) $row['item_id']);
         }
 
@@ -295,7 +295,7 @@ class PsychologyScoringService
         $dimensionMaxima = [];
         foreach ($optionMaxima as $key => $byDimension) {
             foreach ($byDimension as $dimensionId => $points) {
-                if ($mode === 'SINGLE_CHOICE') {
+                if (in_array($mode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
                     $dimensionMaxima[$dimensionId] = max((float) ($dimensionMaxima[$dimensionId] ?? 0), $points);
                 } else {
                     $dimensionMaxima[$dimensionId] = (float) ($dimensionMaxima[$dimensionId] ?? 0) + $points;
@@ -310,7 +310,7 @@ class PsychologyScoringService
                 $dimensionId = (int) $entry['dimension_id'];
                 $points = (float) $entry['points'];
                 if ($entry['role'] === 'REVERSE') {
-                    if ($mode !== 'SINGLE_CHOICE') {
+                    if (!in_array($mode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
                         throw new \RuntimeException('REVERSE option role is supported only for SINGLE_CHOICE items.');
                     }
                     $points = max(0.0, (float) ($dimensionMaxima[$dimensionId] ?? 0) - $points);
