@@ -783,6 +783,30 @@ class PsychologyImportService
                         throw new RuntimeException('Referensi gambar DOCX tidak dapat dipetakan.');
                     $paragraphs[] = '[[media:' . (int) $imageMap[$relationshipId] . ']]';
                 }
+                if (in_array($cellIndex, [7, 8], true)) {
+                    foreach ($xp->query('./*[local-name()="tbl"]', $tc) as $nestedTable) {
+                        $nestedRowIndex = 0;
+                        foreach ($xp->query('./*[local-name()="tr"]', $nestedTable) as $nestedRow) {
+                            if ($nestedRowIndex++ === 0) continue;
+                            $nestedValues = [];
+                            foreach ($xp->query('./*[local-name()="tc"]', $nestedRow) as $nestedCell) {
+                                $nestedText = '';
+                                foreach ($xp->query('.//*[local-name()="t"]', $nestedCell) as $part) {
+                                    $nestedText .= $part->textContent;
+                                }
+                                $nestedValues[] = trim($nestedText);
+                            }
+                            if ($cellIndex === 7) {
+                                if (count($nestedValues) !== 4) throw new RuntimeException('Tabel Pedoman Skor harus memiliki empat kolom.');
+                                if ($nestedValues[0] === '') continue;
+                            } else {
+                                if (count($nestedValues) !== 2) throw new RuntimeException('Tabel Alokasi Dimensi harus memiliki dua kolom.');
+                                if ($nestedValues[0] === '' || $nestedValues[1] === '') continue;
+                            }
+                            $paragraphs[] = implode(' | ', $nestedValues);
+                        }
+                    }
+                }
                 $cells[] = implode("\n", $paragraphs);
                 $cellIndex++;
             }
