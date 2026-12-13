@@ -33,7 +33,7 @@ assert_equals() {
 
 assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_import_jobs'")" "Psychology import jobs staging table exists"
 assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_import_staging_items'")" "Psychology import staging rows table exists"
-assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_import_staging_items' AND INDEX_NAME='uq_psych_import_row'")" "Psychology import staging row uniqueness exists"
+assert_equals "1" "$(query "SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_import_staging_items' AND INDEX_NAME='uq_psych_import_row'")" "Psychology import staging row uniqueness exists"
 
 assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='attempt_answer_mutations' AND COLUMN_NAME='payload_hash' AND DATA_TYPE='char' AND CHARACTER_MAXIMUM_LENGTH=64")" "Answer Sync ledger stores SHA-256 payload fingerprint"
 assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_version_dimension' AND COLUMN_NAME='dimension_code_snapshot'")" "instrument version freezes dimension code"
