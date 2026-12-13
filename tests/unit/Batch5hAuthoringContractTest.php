@@ -132,7 +132,11 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('psychStructurePanel', $view);
         self::assertStringContainsString('psychItemsPanel', $view);
         self::assertStringContainsString('psychImportPanel', $view);
+        self::assertStringContainsString('data-psych-step-panel="identity"', $view);
+        self::assertStringContainsString('data-psych-step-target="import"', $view);
         self::assertStringContainsString('Ikuti urutan kerja:', $view);
+        self::assertStringContainsString('setAuthoringStep', $script);
+        self::assertStringContainsString("panel.classList.toggle('d-none'", $script);
         self::assertStringContainsString('/template/docx', $script);
     }
 
