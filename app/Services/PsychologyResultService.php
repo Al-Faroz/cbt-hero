@@ -28,6 +28,8 @@ class PsychologyResultService
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
             ->where('op.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')
+            ->where('rs.is_final', 1)->where('rs.finalized_at IS NOT NULL', null, false)
+            ->where('rs.scoring_status', 'COMPLETE')->where('rs.final_score IS NOT NULL', null, false)
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nama_snapshot', 'ASC')
             ->get()->getResultArray();
 
@@ -126,7 +128,7 @@ class PsychologyResultService
             'schedule' => $schedule,
             'items' => $canViewIndividual ? $rows : [],
             'items_restricted' => !$canViewIndividual,
-            'summary' => $summary,
+            'summary' => $summary + ['is_finalized' => $schedule['results_finalized_at'] !== null],
         ]];
     }
 
@@ -134,13 +136,16 @@ class PsychologyResultService
     {
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
-            ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, pi.nama AS instrument_name, v.version_label')
+            ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, j.results_finalized_at, pi.nama AS instrument_name, v.version_label')
             ->join('kegiatan AS k', 'k.id = j.kegiatan_id')
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
             ->where('j.id', $jadwalId)->where('k.jenis', 'PSIKOLOGIS')
             ->where('j.jenis_jadwal', 'MAIN')->where('j.parent_jadwal_id', null)->get()->getRowArray();
         if ($schedule === null) return $this->error(404, 'NOT_FOUND', 'Jadwal Psikologi tidak ditemukan.');
+        if ($schedule['results_finalized_at'] === null) {
+            return $this->error(409, 'RESULTS_NOT_FINALIZED', 'Ekspor hanya tersedia setelah hasil Jadwal difinalisasi.');
+        }
 
         $dimensions = $db->table('psych_version_dimension AS vd')
             ->select('vd.psych_dimension_id AS id, vd.dimension_code_snapshot AS code, '
@@ -155,9 +160,14 @@ class PsychologyResultService
             ->join('jadwal AS attempt_j', 'attempt_j.id = a.jadwal_id')
             ->join('result_snapshot AS rs', 'rs.id = op.result_snapshot_id AND rs.attempt_id = op.attempt_id')
             ->where('op.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')
+            ->where('rs.is_final', 1)->where('rs.finalized_at IS NOT NULL', null, false)
+            ->where('rs.scoring_status', 'COMPLETE')->where('rs.final_score IS NOT NULL', null, false)
             ->orderBy('a.rombel_snapshot', 'ASC')->orderBy('a.nomor_peserta_snapshot', 'ASC')
             ->get()->getResultArray();
 
+        if ($results === []) {
+            return $this->error(409, 'NO_FINAL_RESULTS', 'Belum ada hasil FINAL yang dapat diekspor.');
+        }
         $expectedVersionId = (int) $schedule['psych_instrument_version_id'];
         foreach ($results as $result) {
             if ((int) $result['attempt_version_id'] !== $expectedVersionId) {
@@ -303,6 +313,8 @@ class PsychologyResultService
             ->join('psych_instrument AS pi', 'pi.id = j.psych_instrument_id')
             ->join('psych_instrument_version AS v', 'v.id = j.psych_instrument_version_id')
             ->where('rs.id', $snapshotId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')->where('k.jenis', 'PSIKOLOGIS')
+            ->where('rs.is_final', 1)->where('rs.finalized_at IS NOT NULL', null, false)
+            ->where('rs.scoring_status', 'COMPLETE')->where('rs.final_score IS NOT NULL', null, false)
             ->where('root_j.jenis_jadwal', 'MAIN')->where('root_j.parent_jadwal_id', null)
             ->where('a.root_jadwal_id', 'root_j.id', false)
             ->get()->getRowArray();
