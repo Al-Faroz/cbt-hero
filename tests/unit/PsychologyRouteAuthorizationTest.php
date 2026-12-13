@@ -35,4 +35,27 @@ final class PsychologyRouteAuthorizationTest extends CIUnitTestCase
         self::assertIsString($source);
         self::assertStringContainsString('new PsychologyRuntimeItemService())->items', $source);
     }
+    public function testPsychologyA4GuidePosterIsLinkedAndProtectedByExamPermission(): void
+    {
+        $routes = file_get_contents(APPPATH . 'Config/Routes.php');
+        $managerView = file_get_contents(APPPATH . 'Views/manager/psychology/instruments.php');
+        $controller = file_get_contents(APPPATH . 'Controllers/Manager/Psychology/GuideController.php');
+        $poster = file_get_contents(APPPATH . 'Views/manager/psychology/guide-poster.php');
+
+        self::assertIsString($routes);
+        self::assertIsString($managerView);
+        self::assertIsString($controller);
+        self::assertIsString($poster);
+
+        $routePosition = strpos($routes, "master-ujian/psikologi/panduan', 'Manager\\\\Psychology\\\\GuideController::index'");
+        self::assertNotFalse($routePosition);
+        self::assertStringContainsString("manager-role:master.exam.manage", substr($routes, $routePosition, 220));
+        self::assertStringContainsString("manager/master-ujian/psikologi/panduan", $managerView);
+        self::assertStringContainsString("guide-poster", $controller);
+        self::assertStringContainsString('Word (.docx) saja', $poster);
+        self::assertStringContainsString('Gaya dan Kebiasaan Belajar', $poster);
+        self::assertStringContainsString('Cetak / Simpan sebagai PDF', $poster);
+        self::assertStringNotContainsString('Excel', $poster);
+    }
+
 }
