@@ -61,7 +61,7 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         self::assertNotFalse($path);
         try {
             $zip = new ZipArchive();
-            self::assertSame(true, $zip->open($path, ZipArchive::OVERWRITE) === true);
+            self::assertSame(true, $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
             $zip->addFromString('word/document.xml', $document);
             $zip->close();
             self::assertSame(true, $zip->open($path) === true);
@@ -87,7 +87,7 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         self::assertIsString($importer);
         self::assertIsString($instrument);
         self::assertStringContainsString("['MOST', 'LEAST', 'IGNORE']", $importer);
-        self::assertStringContainsString("createItem($versionId, $itemPayload, $actor, false)", $importer);
+        self::assertStringContainsString('createItem($versionId, $itemPayload, $actor, false)', $importer);
         self::assertStringContainsString('bool $refreshFingerprint = true', $instrument);
         self::assertStringContainsString("if ($refreshFingerprint) $this->refreshDraftFingerprint", $instrument);
     }
