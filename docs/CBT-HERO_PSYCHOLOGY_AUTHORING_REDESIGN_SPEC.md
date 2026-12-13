@@ -172,24 +172,24 @@ Dengan demikian, sistem membuat *kerangka kosong*, bukan mengisi nilai psikometr
 
 ### 5.3 Bentuk matriks MATRIX
 
-Untuk butir SINGLE_CHOICE/Likert yang menggunakan MATRIX, satu baris mewakili satu pilihan respons dan satu kolom mewakili satu dimensi yang terdaftar.
+Template Word memakai tabel visual per butir dengan kolom:
 
-Contoh ilustratif (bukan norma atau rekomendasi skor baku):
-
-| Pilihan Respons | Ketekunan | Kemandirian |
-|---|---:|---:|
-| Sangat Tidak Sesuai | nilai penyusun | nilai penyusun |
-| Tidak Sesuai | nilai penyusun | nilai penyusun |
-| Sesuai | nilai penyusun | nilai penyusun |
-| Sangat Sesuai | nilai penyusun | nilai penyusun |
+| Kode Opsi | Kode Dimensi | Peran | Poin |
+|---|---|---|---:|
+| Kode opsi yang ditulis penyusun | Dimensi versi yang disediakan template | SELECT / REVERSE / IGNORE | nilai penyusun |
 
 Aturan:
-- kode/nama pilihan harus cocok dengan pilihan respons butir;
-- kolom dimensi harus merujuk dimensi versi instrumen yang tersedia;
-- semua sel yang diwajibkan harus eksplisit dan valid;
-- tidak ada nilai yang diisi otomatis berdasarkan teks;
-- nilai kosong, dimensi tak dikenal, opsi duplikat, atau pasangan opsi-dimensi duplikat harus ditolak sesuai validator;
-- batas nilai, skor maksimum, dan normalisasi mengikuti scoring contract existing, bukan asumsi baru dari template.
+- satu baris mewakili tepat satu kombinasi opsi × dimensi;
+- template menyediakan kerangka baris per dimensi; penyusun menggandakan baris untuk setiap opsi respons;
+- setiap kombinasi opsi × dimensi wajib diisi tepat satu kali; tuple duplikat ditolak;
+- role MATRIX biasa adalah SELECT, REVERSE, atau IGNORE sesuai batas tipe butir;
+- untuk MOST_LEAST, role adalah MOST, LEAST, atau IGNORE sesuai kontrak Batch 5J;
+- poin ditentukan penyusun; nilai LEAST negatif sah dan dijumlahkan langsung;
+- alokasi dimensi ditampilkan sebagai tabel terpisah dengan kolom Kode Dimensi dan Bobot (%), total bobot harus 100%;
+- kode opsi harus cocok dengan pilihan respons butir dan kode dimensi harus merujuk dimensi versi instrumen;
+- sistem tidak mengisi nilai, menebak arah pernyataan, atau mengubah nilai menjadi komplemen.
+
+Contoh hanya menjelaskan struktur tabel, bukan norma atau rekomendasi skor baku.
 
 ### 5.4 MANUAL
 
@@ -235,9 +235,10 @@ Template DOCX harus:
 - menampilkan jenis butir dan response mode yang telah dikonfigurasi;
 - menyediakan area pernyataan/pertanyaan dengan rich text;
 - menyediakan tabel pilihan respons sesuai format;
-- menampilkan matriks hanya untuk MATRIX;
-- menampilkan isian manual yang relevan untuk MANUAL;
-- menyediakan alokasi dimensi/reverse scoring hanya jika tipe butir mendukung;
+- menampilkan tabel Pedoman Skor visual hanya untuk MATRIX, satu baris per opsi × dimensi;
+- menyediakan tabel Alokasi Dimensi terpisah dengan bobot per dimensi;
+- menampilkan isian manual yang relevan untuk MANUAL tanpa tabel matriks MATRIX;
+- menyediakan role reverse scoring hanya jika tipe butir mendukung;
 - menjaga label/marker kontrol parser agar tidak perlu diedit penyusun;
 - mendukung rich text, tabel, gambar, Unicode, Arab/RTL, dan media reference yang diizinkan sesuai batas renderer/parser;
 - menghindari JSON, HTML mentah, SQL, nama tabel, dan istilah internal.
