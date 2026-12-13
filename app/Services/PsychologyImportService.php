@@ -209,9 +209,10 @@ class PsychologyImportService
                                         break;
                                     }
                                     $tuple = $scoreKey . ':' . $dimensionId;
-                                    if (isset($matrixTuples[$tuple])) $errors[] = 'Matriks memiliki pasangan opsi/dimensi duplikat.';
-                                    $matrixTuples[$tuple] = true;
-                                    $matrixRules[$scoreKey][$dimensionId] = ['points' => $points, 'role' => $role];
+                                    $tupleKey = $section['response_mode'] === 'MOST_LEAST' ? $tuple . ':' . $role : $tuple;
+                                    if (isset($matrixTuples[$tupleKey])) $errors[] = 'Matriks memiliki pasangan opsi/dimensi/peran duplikat.';
+                                    $matrixTuples[$tupleKey] = true;
+                                    $matrixRules[$scoreKey][$dimensionId][$role] = $points;
                                     if ($role === 'SELECT') {
                                         $dimensionScaleMaxima[$dimensionId] = max(
                                             (float) ($dimensionScaleMaxima[$dimensionId] ?? 0), $points
@@ -222,19 +223,30 @@ class PsychologyImportService
                                 foreach (array_keys($optionKeys) as $optionKey) {
                                     $optionTotals[$optionKey] = 0.0;
                                     foreach ($dimensions as $dimensionId) {
-                                        $rule = $matrixRules[$optionKey][$dimensionId] ?? null;
-                                        if ($rule === null) {
+                                        $rules = $matrixRules[$optionKey][$dimensionId] ?? null;
+                                        if ($rules === null) {
                                             $errors[] = 'Matriks belum memiliki aturan untuk setiap kombinasi opsi dan dimensi.';
                                             continue;
                                         }
-                                        $role = $rule['role'];
-                                        if ($role === 'IGNORE') continue;
-                                        $points = (float) $rule['points'];
-                                        if ($role === 'REVERSE') $points = max(0.0, (float) ($dimensionScaleMaxima[$dimensionId] ?? 0) - $points);
-                                        if ($role === 'MOST' || $role === 'LEAST') {
-                                            $optionRoleTotals[$optionKey][$role] = (float) ($optionRoleTotals[$optionKey][$role] ?? 0) + $points;
+                                        if ($section['response_mode'] === 'MOST_LEAST') {
+                                            foreach (['MOST', 'LEAST'] as $role) {
+                                                if (!array_key_exists($role, $rules)) {
+                                                    $errors[] = 'MOST_LEAST memerlukan aturan MOST dan LEAST untuk setiap opsi/dimensi.';
+                                                    continue;
+                                                }
+                                                $optionRoleTotals[$optionKey][$role] = (float) ($optionRoleTotals[$optionKey][$role] ?? 0) + (float) $rules[$role];
+                                            }
                                         } else {
-                                            $optionTotals[$optionKey] += $points;
+                                            $role = isset($rules['SELECT']) ? 'SELECT' : (isset($rules['REVERSE']) ? 'REVERSE' : (isset($rules['IGNORE']) ? 'IGNORE' : ''));
+                                            if ($role === '') {
+                                                $errors[] = 'Aturan scoring opsi tidak valid.';
+                                                continue;
+                                            }
+                                            if ($role !== 'IGNORE') {
+                                                $points = (float) $rules[$role];
+                                                if ($role === 'REVERSE') $points = max(0.0, (float) ($dimensionScaleMaxima[$dimensionId] ?? 0) - $points);
+                                                $optionTotals[$optionKey] += $points;
+                                            }
                                         }
                                     }
                                 }

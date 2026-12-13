@@ -223,8 +223,9 @@ class PsychologyAnswerService
             $optionId = (int) $row['psych_option_id'];
             $dimensionId = (int) $row['psych_dimension_id'];
             $tuple = $optionId . ':' . $dimensionId;
-            if (isset($seen[$tuple])) return false;
-            $seen[$tuple] = true;
+            $seenKey = $isMostLeast ? $tuple . ':' . $role : $tuple;
+            if (isset($seen[$seenKey])) return false;
+            $seen[$seenKey] = true;
             $mapped[$optionId] = true;
             if ($role !== 'IGNORE') $rolesByOption[$optionId][$role] = true;
         }

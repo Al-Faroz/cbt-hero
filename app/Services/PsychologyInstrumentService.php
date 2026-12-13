@@ -908,11 +908,12 @@ class PsychologyInstrumentService
                         $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki response role/poin tidak valid.';
                     }
                     $tuple = $optionId . ':' . $dimensionId;
-                    if (isset($seenMatrixTuples[$tuple])) {
+                    $tupleKey = (string) $item['response_mode'] === 'MOST_LEAST' ? $tuple . ':' . $role : $tuple;
+                    if (isset($seenMatrixTuples[$tupleKey])) {
                         $errors[] = 'Matriks item #' . $item['psych_item_id']
-                            . ' memiliki aturan ganda untuk opsi dan dimensi yang sama.';
+                            . ' memiliki aturan ganda untuk opsi, dimensi, dan peran yang sama.';
                     }
-                    $seenMatrixTuples[$tuple] = true;
+                    $seenMatrixTuples[$tupleKey] = true;
                     if ($role !== 'IGNORE') {
                         if ($role === 'REVERSE') {
                             $points = max(0.0, (float) ($dimensionScaleMaxima[$dimensionId] ?? 0) - $points);
