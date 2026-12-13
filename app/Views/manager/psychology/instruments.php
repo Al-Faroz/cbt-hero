@@ -5,6 +5,7 @@
         <div class="manager-page-kicker">Master Ujian</div>
         <h1 class="manager-page-title">Instrumen Psikologis</h1>
         <p class="manager-page-description">Kelola versi instrumen, Bagian objektif/isian, dimensi, butir, aturan penskoran, dan norma. Versi yang sudah dipakai Preparation tidak dapat diubah.</p>
+        <a class="btn btn-outline-primary btn-sm mt-2" href="<?= esc(base_url('manager/master-ujian/psikologi/panduan'), 'attr') ?>" target="_blank" rel="noopener">Poster Panduan A4</a>
     </div>
 </section>
 
