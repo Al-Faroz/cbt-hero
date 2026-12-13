@@ -54,7 +54,8 @@ class RekapNilaiService
             ->join('attempt AS a', 'a.id = orp.attempt_id')
             ->where('rootj.kegiatan_id', $kegiatanId)
             ->where('rootj.psych_instrument_id', null)
-            ->where('rs.result_type', 'ACADEMIC');
+            ->where('rs.result_type', 'ACADEMIC')
+            ->where('a.status', 'FINISHED');
 
         if ($rombel !== '') {
             $builder->where('a.rombel_snapshot', $rombel);
@@ -142,7 +143,9 @@ class RekapNilaiService
             'rombel' => $db->table('official_result_pointer AS orp')
                 ->select('a.rombel_snapshot AS nama')
                 ->join('attempt AS a', 'a.id = orp.attempt_id')
+                ->join('jadwal AS rootj', 'rootj.id = orp.root_jadwal_id')
                 ->join('result_snapshot AS rs', 'rs.id = orp.result_snapshot_id')
+                ->where('rootj.psych_instrument_id', null)
                 ->where('rs.result_type', 'ACADEMIC')
                 ->groupBy('a.rombel_snapshot')
                 ->orderBy('a.rombel_snapshot', 'ASC')
