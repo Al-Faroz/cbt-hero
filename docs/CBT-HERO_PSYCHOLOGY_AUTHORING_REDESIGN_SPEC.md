@@ -218,7 +218,7 @@ Kontrak Batch 5J yang berlaku dan wajib dipertahankan:
 - UI/validator mencegah item-level reverse dan role REVERSE diterapkan bersamaan jika kontrak melarangnya.
 - MOST_LEAST tidak menggunakan reverse scoring.
 - Jangan mengubah aturan MATRIX normal/reverse yang telah diperbaiki dalam Batch 5J.
-- Interpretasi skor negatif belum boleh disederhanakan atau di-clamp oleh UI/template. Semantik nilai negatif harus memiliki keputusan eksplisit pada scoring contract sebelum validator final menetapkan batasnya.
+- Nilai LEAST negatif adalah bagian kontrak Batch 5J yang sah. UI/template tidak boleh melakukan clamp, komplemen, atau mengubah role LEAST menjadi SELECT/IGNORE.
 
 ### 5.7 Norma bukan matriks
 
@@ -357,7 +357,7 @@ Uji penerimaan dilakukan setelah implementasi lengkap, bukan hanya berdasarkan p
 5. Mengunduh DOCX dan memastikan jumlah blok sesuai rencana.
 6. Mengisi MATRIX dengan tabel lengkap.
 7. Membuat instrumen MANUAL dan memastikan tabel MATRIX tidak muncul.
-8. Mengisi butir MOST_LEAST dan memahami Most/Least tanpa mengisi matriks Least duplikat.
+8. Mengisi butir MOST_LEAST dengan role MOST/LEAST/IGNORE secara eksplisit, termasuk nilai LEAST negatif yang sah.
 9. Mengunggah DOCX valid, melihat preview, lalu commit.
 10. Mengunggah DOCX dengan matriks kosong/opsi salah/dimensi tidak dikenal dan menerima pesan yang menunjuk butir/field.
 11. Memperbaiki file dan mengulangi proses tanpa kehilangan data instrumen yang sudah ada.
