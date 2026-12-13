@@ -368,7 +368,7 @@ class PsychologyScoringService
             $dimensionId = (int) $entry['psych_dimension_id'];
             $role = strtoupper((string) $entry['response_role']);
             $points = (float) $entry['points'];
-            if (!in_array($role, ['MOST', 'LEAST', 'IGNORE'], true) || !is_finite($points) || $points < 0) {
+            if (!in_array($role, ['MOST', 'LEAST', 'IGNORE'], true) || !is_finite($points)) {
                 throw new \RuntimeException('Invalid MOST_LEAST scoring matrix.');
             }
             $matrix[$key][$dimensionId][$role] = $points;

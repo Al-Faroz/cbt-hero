@@ -201,7 +201,7 @@ class PsychologyImportService
                                         ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'IGNORE', 'REVERSE'];
                                     if (!is_array($score) || !isset($optionKeys[$scoreKey])
                                         || !in_array($dimensionId, $dimensions, true)
-                                        || !is_finite($points) || $points < 0
+                                        || !is_finite($points) || ($section['response_mode'] !== 'MOST_LEAST' && $points < 0)
                                         || !in_array($role, $allowedRoles, true)
                                         || ($role === 'REVERSE' && (!in_array($section['response_mode'], ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)
                                             || (int) ($payload['reverse_scoring'] ?? 0) === 1))) {
