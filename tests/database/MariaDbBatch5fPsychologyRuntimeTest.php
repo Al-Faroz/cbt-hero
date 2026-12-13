@@ -598,6 +598,10 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                     return true;
                 }
             };
+            self::assertTrue($uploaded->isValid());
+            self::assertSame('fixture.docx', $uploaded->getClientName());
+            self::assertGreaterThanOrEqual(100, $uploaded->getSize());
+            self::assertLessThanOrEqual(5 * 1024 * 1024, $uploaded->getSize());
             $result = (new \App\Services\PsychologyImportService())->upload(
                 $versionId,
                 $uploaded,
