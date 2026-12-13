@@ -28,7 +28,7 @@ class QuestionMediaService
             $db->table('media_assets')->insert(['storage_type' => 'LOCAL', 'media_kind' => 'IMAGE',
                 'file_path' => 'question-media/' . $name, 'mime_type' => $mime,
                 'size_bytes' => strlen($bytes), 'sha256' => hash('sha256', $bytes),
-                'status' => 'ACTIVE', 'created_by' => $actor]);
+                'status' => 'ACTIVE', 'created_by' => $actor > 0 ? $actor : null]);
             return (int) $db->insertID();
         } catch (Throwable $e) { @unlink($folder . $name); throw $e; }
     }
