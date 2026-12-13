@@ -256,9 +256,10 @@
                         <a href="#" id="psychDownloadTemplate" aria-disabled="true">Unduh Template Word sesuai Versi</a>
                         <details class="small mt-2"><summary>Panduan pedoman skor dan alokasi dimensi</summary>
                             <p class="mb-1">Pedoman skor: isi tabel pada setiap butir, satu baris untuk setiap kombinasi opsi dan dimensi. Untuk MOST_LEAST gunakan peran MOST, LEAST, atau IGNORE; poin LEAST boleh negatif.</p>
-                            <p class="mb-0">Alokasi dimensi: isi bobot pada tabel dimensi yang disediakan. Total bobot seluruh dimensi harus 100%.</p>
+                            <p class="mb-1">Alokasi dimensi: isi bobot pada tabel dimensi yang disediakan. Total bobot seluruh dimensi harus 100%.</p>
+                            <p class="mb-0">Gambar pernyataan: JPG/PNG/WebP, maksimal 20 gambar, 5 MB per gambar dan 10 MB total hasil ekstraksi. Batas dokumen Word 5 MB tetap berlaku.</p>
                         </details>
-                    </div><span class="badge text-bg-warning">Maks. 200 butir / DOCX 5 MB · 20 gambar · 10 MB total</span>
+                    </div><span class="badge text-bg-warning">Maks. 200 butir / DOCX 5 MB</span>
                 </div>
                 <form id="psychImportForm" class="row g-2 align-items-end mt-2">
                     <div class="col-md-8"><label class="cbt-form-label" for="psychImportFile">Dokumen Word (.docx)</label>
