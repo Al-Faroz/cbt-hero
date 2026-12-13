@@ -138,7 +138,7 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
 
     public function testAuthoringNavigationMatchesIdentityStructureItemsThenWordImportOrder(): void
     {
-        $view = $this->source('../Views/manager/psychology/instruments.php');
+        $view = $this->source('Views/manager/psychology/instruments.php');
         $identity = strpos($view, 'id="psychIdentityPanel"');
         $structure = strpos($view, 'id="psychStructurePanel"');
         $items = strpos($view, 'id="psychItemsPanel"');
