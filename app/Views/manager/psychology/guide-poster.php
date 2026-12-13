@@ -30,13 +30,13 @@
         .format{background:var(--mint);border-radius:2.5mm;padding:2.8mm}
         .format b{display:block;font-size:8.5pt;color:var(--green);margin-bottom:1mm}
         .format span{font-size:7.3pt;line-height:1.3;color:#46584e;display:block}
-        .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:2mm}
+        .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:2mm}
         .step{position:relative;border:1px solid var(--line);border-radius:3mm;padding:3mm 2.5mm 2.5mm;text-align:center;min-height:19mm}
         .step strong{display:block;color:var(--green);font-size:8pt;margin-bottom:1mm}
-        .step span{font-size:7pt;color:var(--muted);line-height:1.25;display:block}
+        .step span{font-size:6.8pt;color:var(--muted);line-height:1.2;display:block}
         .step em{position:absolute;left:2mm;top:1.5mm;font-style:normal;font-weight:800;font-size:7pt;color:#b07b1d}
-        .rules{display:grid;grid-template-columns:1.08fr .92fr;gap:4mm}
-        .rulebox{border:1px solid var(--line);border-radius:3mm;padding:3.5mm}
+        .rules{display:grid;grid-template-columns:1fr 1fr;gap:3mm}
+        .rulebox{border:1px solid var(--line);border-radius:3mm;padding:3mm}.rulebox:last-child{grid-column:1/-1}
         .rulebox h3{margin:0 0 2mm;color:var(--green);font-size:9pt}
         ul{padding-left:4mm;margin:0}
         li{font-size:7.3pt;line-height:1.35;margin:0 0 1.2mm}
