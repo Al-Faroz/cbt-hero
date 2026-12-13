@@ -763,6 +763,7 @@ class PsychologyImportService
             throw new RuntimeException('Gambar hanya boleh ditempatkan pada tabel butir, bukan header atau area lain dokumen.');
 
         $rows = [];
+        $nestedRowsTotal = 0;
         foreach ($xp->query('./*[local-name()="tr"]', $table) as $tr) {
             $cells = [];
             $cellIndex = 0;
@@ -790,6 +791,7 @@ class PsychologyImportService
                         $nestedRowIndex = 0;
                         foreach ($xp->query('./*[local-name()="tr"]', $nestedTable) as $nestedRow) {
                             if ($nestedRowIndex++ === 0) continue;
+                            if (++$nestedRowsTotal > 20000) throw new RuntimeException('Jumlah baris matriks Word melebihi batas keamanan.');
                             $nestedValues = [];
                             foreach ($xp->query('./*[local-name()="tc"]', $nestedRow) as $nestedCell) {
                                 $nestedText = '';
