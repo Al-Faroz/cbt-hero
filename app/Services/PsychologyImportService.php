@@ -444,7 +444,7 @@ class PsychologyImportService
             'PANDUAN IMPOR BUTIR INSTRUMEN PSIKOLOGI',
             'Isi satu baris untuk setiap butir. Jangan mengubah judul kolom.',
             'Pilihan Jawaban: satu pilihan per baris, contoh A. Pernyataan.',
-            'Pedoman Skor MATRIX: isi tabel visual pada setiap butir, satu baris untuk setiap kombinasi opsi × dimensi; tambahkan baris bila diperlukan.',
+            'Pedoman Skor MATRIX: isi tabel visual pada setiap butir, satu baris untuk setiap kombinasi opsi × dimensi; duplikasi baris dimensi untuk setiap opsi dan jangan membuat tuple ganda.',
             'Alokasi Dimensi: isi bobot pada tabel dimensi; total bobot harus 100%.',
             'Nilai matriks ditetapkan penyusun instrumen; sistem tidak menebak nilai psikometri.',
         ];
