@@ -172,4 +172,96 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         $this->parseDocxFixtureWithImageInCell(6);
     }
 
+    public function testDocxImporterRejectsCorruptZip(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'psych-corrupt-docx-');
+        self::assertNotFalse($path);
+        self::assertNotFalse(file_put_contents($path, 'not a DOCX archive'));
+        $mediaIds = [];
+        try {
+            $method = new ReflectionMethod(PsychologyImportService::class, 'parseOffice');
+            $method->setAccessible(true);
+            $method->invokeArgs(new PsychologyImportService(), [$path, 'docx', [], &$mediaIds]);
+            self::fail('Arsip DOCX yang rusak harus ditolak.');
+        } catch (RuntimeException $exception) {
+            self::assertNotSame('', $exception->getMessage());
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function testDocxImageExtractionRejectsMoreThanTwentyImages(): void
+    {
+        $blips = '';
+        for ($index = 1; $index <= 21; $index++) {
+            $blips .= '<a:blip r:embed="rId' . $index . '"/>';
+        }
+        $document = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+            . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+            . ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+            . '<w:body><w:p>' . $blips . '</w:p></w:body></w:document>';
+        $path = tempnam(sys_get_temp_dir(), 'psych-docx-image-count-');
+        self::assertNotFalse($path);
+        $zip = new ZipArchive();
+        try {
+            self::assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+            $zip->addFromString('word/document.xml', $document);
+            $zip->close();
+            self::assertTrue($zip->open($path) === true);
+            try {
+                $mediaIds = [];
+                $method = new ReflectionMethod(PsychologyImportService::class, 'extractDocxImages');
+                $method->setAccessible(true);
+                $method->invokeArgs(new PsychologyImportService(), [$zip, [], &$mediaIds]);
+            } finally {
+                $zip->close();
+            }
+            self::fail('Dokumen dengan lebih dari 20 gambar harus ditolak.');
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString('Maksimal 20 gambar', $exception->getMessage());
+        } finally {
+            if ($zip->status === ZipArchive::ER_OK) $zip->close();
+            @unlink($path);
+        }
+    }
+
+    public function testDocxImageExtractionRejectsAnImageLargerThanFiveMegabytes(): void
+    {
+        $document = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+            . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+            . ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+            . '<w:body><w:p><a:blip r:embed="rId1"/></w:p></w:body></w:document>';
+        $relationships = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>'
+            . '</Relationships>';
+        $path = tempnam(sys_get_temp_dir(), 'psych-docx-image-size-');
+        self::assertNotFalse($path);
+        $zip = new ZipArchive();
+        try {
+            self::assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+            $zip->addFromString('word/document.xml', $document);
+            $zip->addFromString('word/_rels/document.xml.rels', $relationships);
+            $zip->addFromString('word/media/image1.png', str_repeat('A', 5 * 1024 * 1024 + 1));
+            $zip->close();
+            self::assertTrue($zip->open($path) === true);
+            try {
+                $mediaIds = [];
+                $method = new ReflectionMethod(PsychologyImportService::class, 'extractDocxImages');
+                $method->setAccessible(true);
+                $method->invokeArgs(new PsychologyImportService(), [$zip, [], &$mediaIds]);
+            } finally {
+                $zip->close();
+            }
+            self::fail('Gambar di atas 5 MB harus ditolak.');
+        } catch (RuntimeException $exception) {
+            self::assertStringContainsString('Setiap gambar maksimal 5 MB', $exception->getMessage());
+        } finally {
+            if ($zip->status === ZipArchive::ER_OK) $zip->close();
+            @unlink($path);
+        }
+    }
+
 }
