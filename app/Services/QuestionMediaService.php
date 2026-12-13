@@ -49,7 +49,8 @@ class QuestionMediaService
         $revisionRefs = $db->table('soal_revision_media')->where('media_asset_id', $id)->countAllResults();
         $psychRevisionRefs = $db->table('psych_item_revision_media')->where('media_asset_id', $id)->countAllResults();
         $stagingRefs = $db->table('import_staging_items')->like('payload_json', $token, 'both')->countAllResults();
-        if ($revisionRefs > 0 || $psychRevisionRefs > 0 || $stagingRefs > 0) return;
+        $psychStagingRefs = $db->table('psych_import_staging_items')->like('payload_json', $token, 'both')->countAllResults();
+        if ($revisionRefs > 0 || $psychRevisionRefs > 0 || $stagingRefs > 0 || $psychStagingRefs > 0) return;
 
         $db->transBegin();
         try {
@@ -61,7 +62,8 @@ class QuestionMediaService
             $revisionRefs = $db->table('soal_revision_media')->where('media_asset_id', $id)->countAllResults();
             $psychRevisionRefs = $db->table('psych_item_revision_media')->where('media_asset_id', $id)->countAllResults();
             $stagingRefs = $db->table('import_staging_items')->like('payload_json', $token, 'both')->countAllResults();
-            if ($revisionRefs > 0 || $psychRevisionRefs > 0 || $stagingRefs > 0) {
+            $psychStagingRefs = $db->table('psych_import_staging_items')->like('payload_json', $token, 'both')->countAllResults();
+            if ($revisionRefs > 0 || $psychRevisionRefs > 0 || $stagingRefs > 0 || $psychStagingRefs > 0) {
                 $db->transRollback();
                 return;
             }
