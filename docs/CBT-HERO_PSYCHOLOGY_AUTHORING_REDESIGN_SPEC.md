@@ -201,14 +201,16 @@ Untuk model MANUAL:
 
 ### 5.5 MOST_LEAST
 
-Kontrak existing wajib dipertahankan:
+Kontrak Batch 5J yang berlaku dan wajib dipertahankan:
 - payload peserta `{most, least}`;
-- dua option key harus berbeda;
-- pilihan Most dan Least harus valid;
-- matriks dasar yang diisi penyusun adalah matriks pilihan untuk sisi Most;
-- nilai sisi Least dihitung oleh engine dengan komplemen terhadap maksimum dimensi sesuai kontrak yang telah ditetapkan;
-- jangan meminta penyusun mengisi matriks Least kedua jika hal itu menduplikasi aturan engine;
-- jangan mengubah rumus atau theoretical max melalui redesign template.
+- dua option key harus valid dan berbeda;
+- matriks menyimpan role `MOST`, `LEAST`, atau `IGNORE` untuk pasangan opsi × dimensi yang diwajibkan;
+- penyusun mengisi nilai MOST dan LEAST secara eksplisit; sistem tidak menebak nilai psikometri;
+- nilai LEAST boleh negatif dan tidak boleh di-clamp;
+- skor dimensi adalah penjumlahan langsung poin role MOST pada opsi Most dan poin role LEAST pada opsi Least;
+- tidak ada rumus komplemen LEAST, dan tidak boleh mengubah MOST/LEAST menjadi SELECT/IGNORE;
+- matriks harus lengkap; tuple role yang duplikat ditolak;
+- Answer Sync dan Result Snapshot harus konsisten terhadap matriks yang sama.
 
 ### 5.6 Reverse scoring dan batas kontrak
 
