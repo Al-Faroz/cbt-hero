@@ -29,6 +29,12 @@ class PsychologyResultController extends BaseController
             ->setBody($result['data']['csv']);
     }
 
+    public function auditHistory(string $jadwalId)
+    {
+        $this->response->setHeader('Cache-Control', 'no-store, private');
+        return $this->respond((new PsychologyResultService())->auditHistory((int) $jadwalId, $this->actor()));
+    }
+
     public function pendingScoring(string $jadwalId)
     {
         $this->response->setHeader('Cache-Control', 'no-store, private');
@@ -45,6 +51,7 @@ class PsychologyResultController extends BaseController
     {
         return [
             'user_id' => (int) (session()->get('manager_auth')['user_id'] ?? 0),
+            'role' => (string) (session()->get('manager_auth')['role'] ?? ''),
             'ip' => $this->request->getIPAddress(),
             'agent' => (string) $this->request->getUserAgent(),
         ];
