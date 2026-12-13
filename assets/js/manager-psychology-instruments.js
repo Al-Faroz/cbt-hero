@@ -4,7 +4,29 @@
     if (!app) return;
     const $ = id => document.getElementById(id);
     const base = app.dataset.api;
-    const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null, importJob: null};
+    const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null, importJob: null, authoringStep: 'identity'};
+
+    const setAuthoringStep = step => {
+        const allowed = ['identity', 'structure', 'items', 'import'];
+        const active = allowed.includes(step) ? step : 'identity';
+        state.authoringStep = active;
+        app.querySelectorAll('[data-psych-step-panel]').forEach(panel => {
+            const visible = panel.dataset.psychStepPanel === active;
+            panel.hidden = !visible;
+            panel.classList.toggle('d-none', !visible);
+        });
+        app.querySelectorAll('[data-psych-step-target]').forEach(button => {
+            const selected = button.dataset.psychStepTarget === active;
+            button.classList.toggle('btn-primary', selected);
+            button.classList.toggle('btn-outline-primary', !selected);
+            if (selected) button.setAttribute('aria-current', 'step');
+            else button.removeAttribute('aria-current');
+        });
+    };
+    app.querySelectorAll('[data-psych-step-target]').forEach(button => {
+        button.addEventListener('click', () => setAuthoringStep(button.dataset.psychStepTarget));
+    });
+    setAuthoringStep('identity');
 
     const feedback = (message, error = false) => {
         $('psychFeedback').textContent = message || '';
