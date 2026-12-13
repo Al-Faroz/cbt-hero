@@ -545,7 +545,7 @@ class PsychologyImportService
             foreach ($contextLines as $line) {
                 $paragraphXml .= '<w:p><w:r><w:t xml:space="preserve">' . $escape($line) . '</w:t></w:r></w:p>';
             }
-            $columnWidths = [800, 1000, 1100, 600, 800, 3000, 2000, 2500, 1400];
+            $columnWidths = [900, 1000, 1100, 600, 800, 2500, 1600, 4000, 1800];
             $gridXml = '';
             foreach ($columnWidths as $width) $gridXml .= '<w:gridCol w:w="' . $width . '"/>';
             $headerCells = '';
@@ -554,13 +554,58 @@ class PsychologyImportService
                 $headerCells .= '<w:tc><w:tcPr><w:tcW w:w="' . $width . '" w:type="dxa"/></w:tcPr>'
                     . '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>' . $escape($header) . '</w:t></w:r></w:p></w:tc>';
             }
+            $buildNestedTable = static function (array $headers, array $rows, array $widths) use ($escape): string {
+                $grid = '';
+                foreach ($widths as $width) $grid .= '<w:gridCol w:w="' . $width . '"/>';
+                $headerCells = '';
+                foreach ($headers as $index => $header) {
+                    $width = $widths[$index];
+                    $headerCells .= '<w:tc><w:tcPr><w:tcW w:w="' . $width . '" w:type="dxa"/></w:tcPr>'
+                        . '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>' . $escape($header) . '</w:t></w:r></w:p></w:tc>';
+                }
+                $body = '';
+                foreach ($rows as $row) {
+                    $cells = '';
+                    foreach ($row as $index => $value) {
+                        $width = $widths[$index];
+                        $cells .= '<w:tc><w:tcPr><w:tcW w:w="' . $width . '" w:type="dxa"/></w:tcPr>'
+                            . '<w:p><w:r><w:t xml:space="preserve">' . $escape((string) $value) . '</w:t></w:r></w:p></w:tc>';
+                    }
+                    $body .= '<w:tr>' . $cells . '</w:tr>';
+                }
+                return '<w:tbl><w:tblPr/><w:tblGrid>' . $grid . '</w:tblGrid>'
+                    . '<w:tr><w:trPr><w:tblHeader w:val="true"/></w:trPr>' . $headerCells . '</w:tr>'
+                    . $body . '</w:tbl>';
+            };
             $rowsXml = '';
             foreach ($templateRows as $row) {
+                $values = $row['values'];
                 $cells = '';
-                foreach ($row as $index => $value) {
+                foreach ($values as $index => $value) {
                     $width = $columnWidths[$index];
+                    $nested = '';
+                    if ($index === 7 && !empty($row['matrix_dimensions'])) {
+                        $matrixRows = [];
+                        foreach ($row['matrix_dimensions'] as $dimension) {
+                            $matrixRows[] = ['', (string) $dimension['code'], '', ''];
+                        }
+                        $nested = $buildNestedTable(
+                            ['Kode Opsi', 'Kode Dimensi', $row['matrix_role_header'], 'Poin'],
+                            $matrixRows,
+                            [900, 1000, 1300, 800]
+                        );
+                    } elseif ($index === 8 && !empty($row['allocation_dimensions'])) {
+                        $allocationRows = [];
+                        foreach ($row['allocation_dimensions'] as $dimension) {
+                            $allocationRows[] = [(string) $dimension['code'], ''];
+                        }
+                        $nested = $buildNestedTable(['Kode Dimensi', 'Bobot (%)'], $allocationRows, [900, 900]);
+                    }
+                    $cellContent = $nested !== ''
+                        ? '<w:p/>' . $nested
+                        : '<w:p><w:r><w:t xml:space="preserve">' . $escape((string) $value) . '</w:t></w:r></w:p>';
                     $cells .= '<w:tc><w:tcPr><w:tcW w:w="' . $width . '" w:type="dxa"/></w:tcPr>'
-                        . '<w:p><w:r><w:t xml:space="preserve">' . $escape((string) $value) . '</w:t></w:r></w:p></w:tc>';
+                        . $cellContent . '</w:tc>';
                 }
                 $rowsXml .= '<w:tr>' . $cells . '</w:tr>';
             }
