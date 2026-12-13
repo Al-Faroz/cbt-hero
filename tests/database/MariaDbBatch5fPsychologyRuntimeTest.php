@@ -396,14 +396,25 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'psych_dimension_id' => $dimensionId,
                 'sort_order' => 1,
             ]);
-            $db->table('psych_section')->insert([
-                'psych_instrument_version_id' => $versionId,
-                'section_key' => 'SECTION_' . $suffix,
-                'name' => 'Bagian Template ' . $suffix,
-                'section_type' => 'OBJECTIVE',
-                'response_mode' => 'LIKERT',
-                'sort_order' => 1,
-                'metadata_json' => json_encode(['planned_item_count' => 2]),
+            $db->table('psych_section')->insertBatch([
+                [
+                    'psych_instrument_version_id' => $versionId,
+                    'section_key' => 'SECTION_' . $suffix,
+                    'name' => 'Bagian Template ' . $suffix,
+                    'section_type' => 'OBJECTIVE',
+                    'response_mode' => 'LIKERT',
+                    'sort_order' => 1,
+                    'metadata_json' => json_encode(['planned_item_count' => 2]),
+                ],
+                [
+                    'psych_instrument_version_id' => $versionId,
+                    'section_key' => 'MOST_LEAST_' . $suffix,
+                    'name' => 'Bagian MOST_LEAST ' . $suffix,
+                    'section_type' => 'OBJECTIVE',
+                    'response_mode' => 'MOST_LEAST',
+                    'sort_order' => 2,
+                    'metadata_json' => json_encode(['planned_item_count' => 1]),
+                ],
             ]);
 
             $result = (new \App\Services\PsychologyImportService())->templateForVersion($versionId);
@@ -418,14 +429,18 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 self::assertStringContainsString('w:orient="landscape"', $xml);
                 self::assertStringContainsString('Dimensi Template ' . $suffix, $xml);
                 self::assertStringContainsString('Bagian Template ' . $suffix, $xml);
+                self::assertStringContainsString('Poin LEAST boleh negatif dan dijumlahkan langsung', $xml);
                 $parser = new ReflectionMethod(\App\Services\PsychologyImportService::class, 'parseDocx');
                 $parser->setAccessible(true);
                 $rows = $parser->invoke(new \App\Services\PsychologyImportService(), $zip);
-                self::assertCount(2, $rows);
+                self::assertCount(3, $rows);
                 self::assertSame('SECTION_' . $suffix, $rows[0]['payload']['section_key']);
                 self::assertSame('LIKERT', $rows[0]['payload']['item_type']);
                 self::assertSame('1', $rows[0]['payload']['sequence_no']);
                 self::assertSame('2', $rows[1]['payload']['sequence_no']);
+                self::assertSame('MOST_LEAST_' . $suffix, $rows[2]['payload']['section_key']);
+                self::assertSame('MOST_LEAST', $rows[2]['payload']['item_type']);
+                self::assertSame('3', $rows[2]['payload']['sequence_no']);
             } finally {
                 $zip->close();
             }
