@@ -74,4 +74,18 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('psych_population_key_snapshot VARCHAR(64) NULL', $sql);
         self::assertStringContainsString('idx_assignment_psych_population', $sql);
     }
+    public function testInstrumentIdentityUpdateIsDraftOnlyAuditedAndInvalidatesFingerprints(): void
+    {
+        $service = $this->source('Services/PsychologyInstrumentService.php');
+        $controller = $this->source('Controllers/Api/Manager/Psychology/PsychologyInstrumentController.php');
+        $routes = file_get_contents(ROOTPATH . 'app/Config/Routes.php');
+        self::assertIsString($routes);
+        self::assertStringContainsString('public function updateIdentity(int $versionId', $service);
+        self::assertStringContainsString("status <> 'DRAFT' OR locked_at IS NOT NULL", $service);
+        self::assertStringContainsString("'fingerprint' => null", $service);
+        self::assertStringContainsString('UPDATE_PSYCH_INSTRUMENT_IDENTITY', $service);
+        self::assertStringContainsString('updateIdentity(', $controller);
+        self::assertStringContainsString("psychology/versions/(:num)/identity", $routes);
+    }
+
 }
