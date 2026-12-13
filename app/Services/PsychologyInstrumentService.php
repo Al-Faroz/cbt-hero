@@ -689,7 +689,7 @@ class PsychologyInstrumentService
                 $allowedRoles = $section['response_mode'] === 'MOST_LEAST'
                     ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
                 if (!isset($optionIds[$key]) || $dimensionId < 1
-                    || !$this->isValidScoringPoints($points, (string) $section['response_mode'], $role)
+                    || !$this->isValidScoringPoints($points, (string) $section['response_mode'], $role, $itemType)
                     || !in_array($role, $allowedRoles, true)
                     || $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)
                         ->where('psych_dimension_id', $dimensionId)->countAllResults() < 1) {
