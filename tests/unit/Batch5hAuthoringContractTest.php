@@ -171,8 +171,8 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         $import = $this->source('Services/PsychologyImportService.php');
         self::assertStringContainsString('isValidScoringPoints($points, (string) $item[\'response_mode\'], $role, $itemType)', $source);
         self::assertStringContainsString("['MOST_LEAST', 'SINGLE_CHOICE']", $source);
-        self::assertStringContainsString("($points < 0 && !($isMostLeast && $role === 'LEAST'))", $answer);
-        self::assertStringContainsString("($points < 0 && !($section['response_mode'] === 'MOST_LEAST' && $role === 'LEAST'))", $import);
+        self::assertStringContainsString('($points < 0 && !($isMostLeast && $role === \'LEAST\'))', $answer);
+        self::assertStringContainsString('($points < 0 && !($section[\'response_mode\'] === \'MOST_LEAST\' && $role === \'LEAST\'))', $import);
     }
 
     public function testMostLeastManualEditorShowsSeparateMostAndLeastPointInputs(): void
