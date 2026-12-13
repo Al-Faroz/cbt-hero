@@ -770,9 +770,14 @@ class PsychologyImportService
             foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) {
                 $paragraphs = [];
                 foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
-                    $text = '';
-                    foreach ($xp->query('.//*[local-name()="t"]', $paragraph) as $part) $text .= $part->textContent;
-                    if (trim($text) !== '') $paragraphs[] = trim($text);
+                    if ($cellIndex === 5) {
+                        $html = $this->docxParagraphHtml($paragraph, $xp);
+                        if ($html !== '') $paragraphs[] = $html;
+                    } else {
+                        $text = '';
+                        foreach ($xp->query('.//*[local-name()="t"]', $paragraph) as $part) $text .= $part->textContent;
+                        if (trim($text) !== '') $paragraphs[] = trim($text);
+                    }
                 }
                 $images = $xp->query('.//*[local-name()="blip"]', $tc);
                 if ($images->length > 0 && $cellIndex !== 5)
@@ -784,7 +789,12 @@ class PsychologyImportService
                     );
                     if (!isset($imageMap[$relationshipId]))
                         throw new RuntimeException('Referensi gambar DOCX tidak dapat dipetakan.');
-                    $paragraphs[] = '[[media:' . (int) $imageMap[$relationshipId] . ']]';
+                    $paragraphs[] = '<p>[[media:' . (int) $imageMap[$relationshipId] . ']]</p>';
+                }
+                if ($cellIndex === 5) {
+                    foreach ($xp->query('./*[local-name()="tbl"]', $tc) as $statementTable) {
+                        $paragraphs[] = $this->docxTableHtml($statementTable, $xp);
+                    }
                 }
                 if (in_array($cellIndex, [7, 8], true)) {
                     foreach ($xp->query('./*[local-name()="tbl"]', $tc) as $nestedTable) {
@@ -811,13 +821,87 @@ class PsychologyImportService
                         }
                     }
                 }
-                $cells[] = implode("\n", $paragraphs);
+                $cells[] = $cellIndex === 5 ? implode('', $paragraphs) : implode("\n", $paragraphs);
                 $cellIndex++;
             }
             $rows[] = $cells;
             if (count($rows) > self::MAX_ROWS + 1) throw new RuntimeException('Maksimal 200 item per file.');
         }
-        return $this->rowsToPayload($rows);
+        return $this->rowsToPayload($rows, true);
+    }
+
+    private function docxParagraphHtml(DOMElement $paragraph, DOMXPath $xp): string
+    {
+        $rtl = $xp->query('./*[local-name()="pPr"]/*[local-name()="bidi"]', $paragraph)->length > 0;
+        $content = '';
+        foreach ($paragraph->childNodes as $child) {
+            if (!$child instanceof DOMElement) continue;
+            if ($child->localName === 'r') {
+                $content .= $this->docxRunHtml($child, $xp);
+            } elseif ($child->localName === 'hyperlink') {
+                foreach ($child->childNodes as $linkChild) {
+                    if ($linkChild instanceof DOMElement && $linkChild->localName === 'r') {
+                        $content .= $this->docxRunHtml($linkChild, $xp);
+                    }
+                }
+            }
+        }
+        if ($content === '') return '';
+        return '<p' . ($rtl ? ' dir="rtl"' : '') . '>' . $content . '</p>';
+    }
+
+    private function docxRunHtml(DOMElement $run, DOMXPath $xp): string
+    {
+        $properties = $xp->query('./*[local-name()="rPr"]', $run)->item(0);
+        $enabled = static function (string $name) use ($xp, $properties): bool {
+            if (!$properties instanceof DOMElement) return false;
+            $node = $xp->query('./*[local-name()="' . $name . '"]', $properties)->item(0);
+            if (!$node instanceof DOMElement) return false;
+            return !in_array(strtolower($node->getAttribute('val')), ['0', 'false', 'off', 'none'], true);
+        };
+
+        $content = '';
+        foreach ($run->childNodes as $child) {
+            if (!$child instanceof DOMElement) continue;
+            if ($child->localName === 't') {
+                $content .= htmlspecialchars($child->textContent, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            } elseif (in_array($child->localName, ['br', 'cr'], true)) {
+                $content .= '<br>';
+            } elseif ($child->localName === 'tab') {
+                $content .= '&nbsp;&nbsp;&nbsp;&nbsp;';
+            }
+        }
+        if ($content === '') return '';
+        if ($enabled('rtl')) $content = '<span dir="rtl">' . $content . '</span>';
+        if ($properties instanceof DOMElement) {
+            $vertical = $xp->query('./*[local-name()="vertAlign"]', $properties)->item(0);
+            if ($vertical instanceof DOMElement) {
+                $alignment = strtolower($vertical->getAttribute('val'));
+                if ($alignment === 'superscript') $content = '<sup>' . $content . '</sup>';
+                elseif ($alignment === 'subscript') $content = '<sub>' . $content . '</sub>';
+            }
+        }
+        if ($enabled('u')) $content = '<u>' . $content . '</u>';
+        if ($enabled('i')) $content = '<em>' . $content . '</em>';
+        if ($enabled('b')) $content = '<strong>' . $content . '</strong>';
+        return $content;
+    }
+
+    private function docxTableHtml(DOMElement $table, DOMXPath $xp): string
+    {
+        $html = '<table><tbody>';
+        foreach ($xp->query('./*[local-name()="tr"]', $table) as $row) {
+            $html .= '<tr>';
+            foreach ($xp->query('./*[local-name()="tc"]', $row) as $cell) {
+                $cellHtml = '';
+                foreach ($xp->query('./*[local-name()="p"]', $cell) as $paragraph) {
+                    $cellHtml .= $this->docxParagraphHtml($paragraph, $xp);
+                }
+                $html .= '<td>' . ($cellHtml !== '' ? $cellHtml : '&nbsp;') . '</td>';
+            }
+            $html .= '</tr>';
+        }
+        return $html . '</tbody></table>';
     }
 
     private function discardMediaIds(array $mediaIds): void
