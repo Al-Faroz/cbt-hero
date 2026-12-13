@@ -83,6 +83,20 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $this->assertSame(['most' => 'A', 'least' => 'B'], $valid['payload']);
             $this->assertEquals(2.5, $valid['auto_score']);
 
+            $matrixContract = new ReflectionMethod(PsychologyAnswerService::class, 'matrixContractIsScorable');
+            $this->assertTrue($matrixContract->invoke($service, $db, $mostItem));
+            $db->table('psych_scoring_matrix')
+                ->where('psych_item_revision_id', $mostRevisionId)
+                ->where('psych_option_id', $optionIds['A'])
+                ->where('response_role', 'MOST')
+                ->update(['points' => -0.5]);
+            $this->assertFalse($matrixContract->invoke($service, $db, $mostItem));
+            $db->table('psych_scoring_matrix')
+                ->where('psych_item_revision_id', $mostRevisionId)
+                ->where('psych_option_id', $optionIds['A'])
+                ->where('response_role', 'MOST')
+                ->update(['points' => 2.0]);
+
             $sameOption = $service->validate($db, $mostItem, ['most' => 'A', 'least' => 'A']);
             $this->assertFalse($sameOption['ok']);
 
