@@ -430,6 +430,9 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 self::assertStringContainsString('Dimensi Template ' . $suffix, $xml);
                 self::assertStringContainsString('Bagian Template ' . $suffix, $xml);
                 self::assertStringContainsString('Poin LEAST boleh negatif dan dijumlahkan langsung', $xml);
+                self::assertStringContainsString('Peran (MOST / LEAST / IGNORE)', $xml);
+                self::assertStringContainsString('Bobot (%)', $xml);
+                self::assertGreaterThanOrEqual(7, substr_count($xml, '<w:tbl>'));
                 $parser = new ReflectionMethod(\App\Services\PsychologyImportService::class, 'parseDocx');
                 $parser->setAccessible(true);
                 $rows = $parser->invoke(new \App\Services\PsychologyImportService(), $zip);
