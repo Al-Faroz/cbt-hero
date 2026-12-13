@@ -690,7 +690,8 @@ class PsychologyImportService
         $rows = [];
         foreach ($xp->query('./*[local-name()="tr"]', $table) as $tr) {
             $cells = [];
-            foreach ($xp->query('./*[local-name()="tc"]', $tr) as $cellIndex => $tc) {
+            $cellIndex = 0;
+            foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) {
                 $paragraphs = [];
                 foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
                     $text = '';
@@ -710,6 +711,7 @@ class PsychologyImportService
                     $paragraphs[] = '[[media:' . (int) $imageMap[$relationshipId] . ']]';
                 }
                 $cells[] = implode("\\n", $paragraphs);
+                $cellIndex++;
             }
             $rows[] = $cells;
             if (count($rows) > self::MAX_ROWS + 1) throw new RuntimeException('Maksimal 200 item per file.');
