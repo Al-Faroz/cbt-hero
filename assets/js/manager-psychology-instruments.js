@@ -15,6 +15,17 @@
             panel.hidden = !visible;
             panel.classList.toggle('d-none', !visible);
         });
+        const identityColumn = app.querySelector('[data-psych-step-identity-column]');
+        const instrumentColumn = app.querySelector('[data-psych-step-instrument-column]');
+        const identityVisible = active === 'identity';
+        if (identityColumn) {
+            identityColumn.hidden = !identityVisible;
+            identityColumn.classList.toggle('d-none', !identityVisible);
+        }
+        if (instrumentColumn) {
+            instrumentColumn.classList.toggle('col-xl-8', identityVisible);
+            instrumentColumn.classList.toggle('col-xl-12', !identityVisible);
+        }
         app.querySelectorAll('[data-psych-step-target]').forEach(button => {
             const selected = button.dataset.psychStepTarget === active;
             button.classList.toggle('btn-primary', selected);
