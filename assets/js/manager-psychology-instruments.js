@@ -308,9 +308,22 @@
         $('psychNormDimension').replaceChildren(new Option('Total instrumen', ''),
             ...dims.map(item => new Option(item.code + ' · ' + item.name, item.id)));
         const sections = detail.sections || [];
-        $('psychItemSection').replaceChildren(new Option('Pilih Section', ''),
+        $('psychItemSection').replaceChildren(new Option('Pilih Bagian', ''),
             ...sections.map(item => new Option(item.name + ' · ' + item.section_type, item.id)));
+        const plannedCount = section => {
+            let metadata = {};
+            try { metadata = JSON.parse(section.metadata_json || '{}'); } catch (_) {}
+            return Math.max(1, Math.min(200, Number(metadata.planned_item_count || 5)));
+        };
+        const plannedTotal = sections.reduce((sum, section) => sum + plannedCount(section), 0);
+        const enteredTotal = sections.reduce((sum, section) => sum + (section.items || []).length, 0);
         const wrapper = document.createElement('div');
+        const readiness = document.createElement('div');
+        readiness.className = 'alert alert-light border small mb-3';
+        readiness.textContent = 'Persiapan Template Word: ' + sections.length + ' bagian · '
+            + dims.length + ' dimensi · ' + plannedTotal + ' butir direncanakan · '
+            + enteredTotal + ' butir sudah tersedia.';
+        wrapper.append(readiness);
         for (const section of sections) {
             const card = document.createElement('div');
             card.className = 'border rounded p-3 mb-2';
@@ -319,7 +332,7 @@
             title.textContent = section.sort_order + '. ' + section.name + ' · ' + section.section_type + ' · ' + section.response_mode;
             const sub = document.createElement('div');
             sub.className = 'small text-secondary';
-            sub.textContent = (section.items || []).length + ' item';
+            sub.textContent = (section.items || []).length + ' dari ' + plannedCount(section) + ' butir direncanakan';
             const list = document.createElement('ol');
             list.className = 'small mb-0 mt-2';
             for (const item of section.items || []) {
@@ -533,12 +546,14 @@
             await api(base + '/versions/' + versionId + '/sections', 'POST', {
                 section_key: $('psychSectionKey').value.trim(), name: $('psychSectionName').value.trim(),
                 section_type: $('psychSectionType').value, response_mode: $('psychResponseMode').value,
+                planned_item_count: Number($('psychSectionPlannedCount').value),
                 sort_order: Number($('psychSectionOrder').value), instructions_html: $('psychSectionInstructions').value,
                 is_required: true,
             });
             await selectVersion(versionId); $('psychSectionForm').reset();
-            $('psychSectionOrder').value = '1'; $('psychResponseMode').value = 'SELECT_ONE';
-            feedback('Section ditambahkan.');
+            $('psychSectionOrder').value = '1'; $('psychSectionPlannedCount').value = '5';
+            $('psychResponseMode').value = 'SELECT_ONE';
+            feedback('Bagian instrumen ditambahkan.');
         } catch (error) { feedback(error.message, true); }
     });
 
