@@ -429,71 +429,126 @@ class PsychologyImportService
         }
     }
 
-    public function template(string $format): array
+    public function template(string $format, ?int $versionId = null): array
     {
         if ($format !== 'docx')
-            return $this->error(404, 'NOT_FOUND', 'Format template tidak didukung.');
+            return $this->error(404, 'NOT_FOUND', 'Template Psikologi V1 hanya tersedia dalam format Word DOCX.');
         if (!class_exists(ZipArchive::class)) return $this->error(503, 'DEPENDENCY_MISSING', 'Ekstensi PHP zip diperlukan.');
+
+        $contextLines = [
+            'PANDUAN IMPOR BUTIR INSTRUMEN PSIKOLOGI',
+            'Isi satu baris untuk setiap butir. Jangan mengubah judul kolom.',
+            'Pilihan Jawaban: satu pilihan per baris, contoh A. Pernyataan.',
+            'Pedoman Skor: KODE_OPSI | KODE_DIMENSI | PERAN | POIN.',
+            'Alokasi Dimensi: KODE_DIMENSI | PERSENTASE.',
+            'Nilai matriks ditetapkan penyusun instrumen; sistem tidak menebak nilai psikometri.',
+        ];
+        $templateRows = [];
+        $filename = 'template_import_instrumen_psikologi.docx';
+
+        if ($versionId !== null) {
+            if ($versionId < 1) return $this->error(422, 'VALIDATION_FAILED', 'Versi instrumen tidak valid.');
+            $db = Database::connect();
+            $version = $db->table('psych_instrument_version AS v')
+                ->select('v.id, v.version_no, v.version_label, v.status, v.locked_at, v.scoring_model, i.nama, i.category')
+                ->join('psych_instrument AS i', 'i.id = v.psych_instrument_id')
+                ->where('v.id', $versionId)->get()->getRowArray();
+            if ($version === null) return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
+            if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null)
+                return $this->error(423, 'VERSION_LOCKED', 'Template hanya dapat dibuat dari versi DRAFT yang belum terkunci.');
+
+            $sections = $db->table('psych_section')->select('section_key, name, section_type, response_mode, sort_order, metadata_json')
+                ->where('psych_instrument_version_id', $versionId)->orderBy('sort_order', 'ASC')->orderBy('id', 'ASC')
+                ->get()->getResultArray();
+            $dimensions = $db->table('psych_version_dimension AS v')
+                ->select('d.code, d.name')->join('psych_dimension AS d', 'd.id = v.psych_dimension_id')
+                ->where('v.psych_instrument_version_id', $versionId)->orderBy('v.sort_order', 'ASC')
+                ->get()->getResultArray();
+            if (!$sections || !$dimensions)
+                return $this->error(422, 'AUTHORING_INCOMPLETE', 'Lengkapi minimal satu Bagian dan satu Dimensi sebelum mengunduh template.');
+
+            $contextLines[] = 'Instrumen: ' . (string) $version['nama'];
+            $contextLines[] = 'Kategori: ' . (string) $version['category'];
+            $contextLines[] = 'Versi: ' . (string) $version['version_label'] . ' (v' . (int) $version['version_no'] . ')';
+            $contextLines[] = 'Model penskoran: ' . (string) $version['scoring_model'];
+            $contextLines[] = 'Dimensi versi:';
+            foreach ($dimensions as $dimension) {
+                $contextLines[] = strtoupper((string) $dimension['code']) . ' — ' . (string) $dimension['name'];
+            }
+            $contextLines[] = 'Baris yang sudah diisi Bagian, Tipe Respons, dan Urutan merupakan slot butir. Lengkapi Kode Item, Skor Maksimum, Pernyataan, Pilihan Jawaban, Pedoman Skor, dan Alokasi Dimensi sesuai kebutuhan.';
+            $sequence = 0;
+            $plannedTotal = 0;
+            foreach ($sections as $section) {
+                $metadata = json_decode((string) ($section['metadata_json'] ?? ''), true);
+                $planned = max(1, min(200, (int) (is_array($metadata) ? ($metadata['planned_item_count'] ?? 5) : 5)));
+                $plannedTotal += $planned;
+                if ($plannedTotal > self::MAX_ROWS)
+                    return $this->error(422, 'AUTHORING_INCOMPLETE', 'Total jumlah butir yang direncanakan melebihi 200.');
+                $itemType = $section['section_type'] === 'WRITTEN' ? 'TEXT' : strtoupper((string) $section['response_mode']);
+                if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST', 'TEXT'], true))
+                    return $this->error(422, 'AUTHORING_INCOMPLETE', 'Cara menjawab pada Bagian ' . $section['name'] . ' belum didukung template.');
+                for ($slot = 0; $slot < $planned; $slot++) {
+                    $sequence++;
+                    $templateRows[] = [
+                        (string) $section['section_key'],
+                        '',
+                        $itemType,
+                        (string) $sequence,
+                        '',
+                        '',
+                        '',
+                        '',
+                        '',
+                    ];
+                }
+            }
+            $filename = 'template_import_instrumen_psikologi_v' . (int) $version['version_no'] . '.docx';
+        }
+
         $path = tempnam(sys_get_temp_dir(), 'psych_import_');
         if ($path === false) return $this->error(500, 'TEMPLATE_FAILED', 'Template tidak dapat dibuat.');
         $zip = new ZipArchive();
         try {
             if ($zip->open($path, ZipArchive::OVERWRITE) !== true)
                 throw new RuntimeException('Arsip template tidak dapat dibuat.');
-            if (false) {
-                $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-                    . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-                    . '<Default Extension="xml" ContentType="application/xml"/>'
-                    . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-                    . '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-                    . '</Types>');
-                $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                    . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
-                    . '</Relationships>');
-                $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-                    . '<sheets><sheet name="ITEMS" sheetId="1" r:id="rId1"/></sheets></workbook>');
-                $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                    . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
-                    . '</Relationships>');
-                $cells = '';
-                foreach (self::HEADERS as $index => $header) {
-                    $column = chr(65 + $index);
-                    $cells .= '<c r="' . $column . '1" t="inlineStr"><is><t>' . htmlspecialchars($header, ENT_XML1) . '</t></is></c>';
-                }
-                $zip->addFromString('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">'
-                    . $cells . '</row></sheetData></worksheet>');
-                $filename = 'template_import_instrumen_psikologi.xlsx';
-                $mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-            } else {
-                $paragraphs = '';
-                foreach (self::HEADERS as $header) $paragraphs .= '<w:tc><w:tcPr/><w:p><w:r><w:t>'
-                    . htmlspecialchars($header, ENT_XML1) . '</w:t></w:r></w:p></w:tc>';
-                $doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                    . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
-                    . '<w:tbl><w:tblPr/><w:tblGrid>' . str_repeat('<w:gridCol w:w="1800"/>', count(self::HEADERS)) . '</w:tblGrid>'
-                    . '<w:tr>' . $paragraphs . '</w:tr></w:tbl><w:sectPr/></w:body></w:document>';
-                $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-                    . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-                    . '<Default Extension="xml" ContentType="application/xml"/>'
-                    . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
-                    . '</Types>');
-                $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?>'
-                    . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-                    . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
-                    . '</Relationships>');
-                $zip->addFromString('word/document.xml', $doc);
-                $filename = 'template_import_instrumen_psikologi.docx';
-                $mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+            $escape = static fn(string $value): string => htmlspecialchars($value, ENT_XML1 | ENT_COMPAT, 'UTF-8');
+            $paragraphXml = '';
+            foreach ($contextLines as $line) {
+                $paragraphXml .= '<w:p><w:r><w:t xml:space="preserve">' . $escape($line) . '</w:t></w:r></w:p>';
             }
+            $headerCells = '';
+            foreach (self::HEADERS as $header) {
+                $headerCells .= '<w:tc><w:tcPr/><w:p><w:r><w:t>' . $escape($header) . '</w:t></w:r></w:p></w:tc>';
+            }
+            $rowsXml = '';
+            foreach ($templateRows as $row) {
+                $cells = '';
+                foreach ($row as $value) {
+                    $cells .= '<w:tc><w:tcPr/><w:p><w:r><w:t xml:space="preserve">'
+                        . $escape((string) $value) . '</w:t></w:r></w:p></w:tc>';
+                }
+                $rowsXml .= '<w:tr>' . $cells . '</w:tr>';
+            }
+            $doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+                . $paragraphXml
+                . '<w:tbl><w:tblPr/><w:tblGrid>' . str_repeat('<w:gridCol w:w="1300"/>', count(self::HEADERS)) . '</w:tblGrid>'
+                . '<w:tr>' . $headerCells . '</w:tr>' . $rowsXml . '</w:tbl><w:sectPr/></w:body></w:document>';
+            $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?>'
+                . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                . '<Default Extension="xml" ContentType="application/xml"/>'
+                . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+                . '</Types>');
+            $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?>'
+                . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+                . '</Relationships>');
+            $zip->addFromString('word/document.xml', $doc);
             $zip->close();
             $content = file_get_contents($path);
             if ($content === false) throw new RuntimeException('Template tidak dapat dibaca.');
+            $mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
             return ['ok' => true, 'status' => 200, 'data' => compact('content', 'filename', 'mime')];
         } catch (Throwable $e) {
             $zip->close();
@@ -502,6 +557,11 @@ class PsychologyImportService
         } finally {
             @unlink($path);
         }
+    }
+
+    public function templateForVersion(int $versionId): array
+    {
+        return $this->template('docx', $versionId);
     }
 
     private function parseOffice(string $path, string $extension): array
