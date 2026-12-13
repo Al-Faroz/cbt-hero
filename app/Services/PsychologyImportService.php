@@ -5,6 +5,7 @@ namespace App\Services;
 use CodeIgniter\HTTP\Files\UploadedFile;
 use Config\Database;
 use DOMDocument;
+use DOMElement;
 use DOMXPath;
 use RuntimeException;
 use Throwable;
