@@ -604,7 +604,7 @@ class PsychologyImportService
                         $nested = $buildNestedTable(['Kode Dimensi', 'Bobot (%)'], $allocationRows, [900, 900]);
                     }
                     $cellContent = $nested !== ''
-                        ? '<w:p/>' . $nested
+                        ? '<w:p/>' . $nested . '<w:p/>'
                         : '<w:p><w:r><w:t xml:space="preserve">' . $escape((string) $value) . '</w:t></w:r></w:p>';
                     $cells .= '<w:tc><w:tcPr><w:tcW w:w="' . $width . '" w:type="dxa"/></w:tcPr>'
                         . $cellContent . '</w:tc>';
