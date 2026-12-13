@@ -136,4 +136,21 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('/template/docx', $script);
     }
 
+    public function testAuthoringNavigationMatchesIdentityStructureItemsThenWordImportOrder(): void
+    {
+        $view = $this->source('../Views/manager/psychology/instruments.php');
+        $identity = strpos($view, 'id="psychIdentityPanel"');
+        $structure = strpos($view, 'id="psychStructurePanel"');
+        $items = strpos($view, 'id="psychItemsPanel"');
+        $import = strpos($view, 'id="psychImportPanel"');
+        self::assertNotFalse($identity);
+        self::assertNotFalse($structure);
+        self::assertNotFalse($items);
+        self::assertNotFalse($import);
+        self::assertTrue($identity < $structure);
+        self::assertTrue($structure < $items);
+        self::assertTrue($items < $import);
+        self::assertStringContainsString('id="psychScoringPanel"', $view);
+    }
+
 }
