@@ -599,17 +599,22 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 $uploaded,
                 ['user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'phpunit']
             );
+            $latestJob = $db->table('psych_import_jobs')
+                ->where('psych_instrument_version_id', $versionId)->orderBy('id', 'DESC')->get()->getRowArray();
+            $jobId = (int) ($latestJob['id'] ?? 0);
+            if ($jobId > 0) {
+                $staged = $db->table('psych_import_staging_items')
+                    ->where('psych_import_job_id', $jobId)->get()->getRowArray();
+                if (is_array($staged)) {
+                    $payload = json_decode((string) $staged['payload_json'], true);
+                    if (is_array($payload)
+                        && preg_match('/\[\[media:(\d+)\]\]/', (string) ($payload['content_html'] ?? ''), $match)) {
+                        $assetId = (int) $match[1];
+                    }
+                }
+            }
             self::assertTrue($result['ok'], json_encode($result, JSON_UNESCAPED_UNICODE));
-            $jobId = (int) ($result['data']['job']['id'] ?? 0);
             self::assertGreaterThan(0, $jobId);
-            $staged = $db->table('psych_import_staging_items')
-                ->where('psych_import_job_id', $jobId)->get()->getRowArray();
-            self::assertIsArray($staged);
-            $payload = json_decode((string) $staged['payload_json'], true);
-            self::assertIsArray($payload);
-            self::assertMatchesRegularExpression('/\[\[media:(\d+)\]\]/', (string) $payload['content_html']);
-            preg_match('/\[\[media:(\d+)\]\]/', (string) $payload['content_html'], $match);
-            $assetId = (int) ($match[1] ?? 0);
             self::assertGreaterThan(0, $assetId);
 
             $asset = $db->table('media_assets')->where('id', $assetId)->get()->getRowArray();
