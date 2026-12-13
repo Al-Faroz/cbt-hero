@@ -883,7 +883,7 @@ class PsychologyImportService
         return $this->rowsToPayload($rows);
     }
 
-    private function rowsToPayload(array $rows): array
+    private function rowsToPayload(array $rows, bool $allowRichStatement = false): array
     {
         if (!$rows || count($rows[0]) !== count(self::HEADERS)
             || array_map(static fn($value) => mb_strtolower(trim((string) $value), 'UTF-8'), $rows[0]) !== array_map('mb_strtolower', self::HEADERS))
@@ -924,7 +924,7 @@ class PsychologyImportService
                 'section_key' => trim((string) $data['Bagian']), 'stable_key' => trim((string) $data['Kode Item']),
                 'item_type' => strtoupper(trim((string) $data['Tipe Respons'])), 'sequence_no' => trim((string) $data['Urutan']),
                 'max_point' => trim((string) $data['Skor Maksimum']),
-                'content_html' => $this->safeTextHtml((string) $data['Pernyataan']),
+                'content_html' => $allowRichStatement ? (string) $data['Pernyataan'] : $this->safeTextHtml((string) $data['Pernyataan']),
                 'options' => $options, 'score_map' => $scoreMap, 'dimension_map' => $dimensionMap,
             ];
             $result[] = ['row_no' => $index + 2, 'payload' => $payload];
