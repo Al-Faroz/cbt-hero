@@ -83,6 +83,49 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $this->assertSame(['most' => 'A', 'least' => 'B'], $valid['payload']);
             $this->assertEquals(2.5, $valid['auto_score']);
 
+            $matrixContract = new ReflectionMethod(PsychologyAnswerService::class, 'matrixContractIsScorable');
+            $this->assertTrue($matrixContract->invoke($service, $db, $mostItem));
+            $db->table('psych_scoring_matrix')
+                ->where('psych_item_revision_id', $mostRevisionId)
+                ->where('psych_option_id', $optionIds['A'])
+                ->where('response_role', 'MOST')
+                ->update(['points' => -0.5]);
+            $this->assertFalse($matrixContract->invoke($service, $db, $mostItem));
+            $db->table('psych_scoring_matrix')
+                ->where('psych_item_revision_id', $mostRevisionId)
+                ->where('psych_option_id', $optionIds['A'])
+                ->where('response_role', 'MOST')
+                ->update(['points' => 2.0]);
+
+            $snapshotService = new \App\Services\PsychologyScoringService();
+            $snapshotMethod = new ReflectionMethod(\App\Services\PsychologyScoringService::class, 'scoreMostLeastSnapshot');
+            $snapshotMethod->setAccessible(true);
+            $snapshotRow = [
+                'item_id' => $mostItemId,
+                'psych_item_revision_id' => $mostRevisionId,
+                'reverse_scoring' => 0,
+            ];
+            $snapshot = $snapshotMethod->invoke($snapshotService, $db, $snapshotRow, ['most' => 'A', 'least' => 'B'], 2.5);
+            $this->assertEquals(2.5, $snapshot[0]);
+
+            $db->table('psych_scoring_matrix')
+                ->where('psych_item_revision_id', $mostRevisionId)
+                ->where('psych_option_id', $optionIds['A'])
+                ->where('response_role', 'MOST')
+                ->update(['points' => -0.5]);
+            try {
+                $snapshotMethod->invoke($snapshotService, $db, $snapshotRow, ['most' => 'A', 'least' => 'B'], 2.5);
+                $this->fail('Negative points on MOST must be rejected by Result Snapshot scoring.');
+            } catch (RuntimeException $exception) {
+                $this->assertStringContainsString('Invalid MOST_LEAST scoring matrix', $exception->getMessage());
+            } finally {
+                $db->table('psych_scoring_matrix')
+                    ->where('psych_item_revision_id', $mostRevisionId)
+                    ->where('psych_option_id', $optionIds['A'])
+                    ->where('response_role', 'MOST')
+                    ->update(['points' => 2.0]);
+            }
+
             $sameOption = $service->validate($db, $mostItem, ['most' => 'A', 'least' => 'A']);
             $this->assertFalse($sameOption['ok']);
 
@@ -350,4 +393,361 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $db->transRollback();
         }
     }
+    public function testVersionAwareWordTemplateUsesDraftSectionsDimensionsAndPlannedCounts(): void
+    {
+        if (getenv('CBT_HERO_TEST_DB_DRIVER') !== 'MySQLi') {
+            $this->markTestSkipped('Requires the disposable MariaDB integration job.');
+        }
+
+        $db = Database::connect();
+        $db->transBegin();
+        $path = tempnam(sys_get_temp_dir(), 'psych-template-runtime-');
+        try {
+            $suffix = strtoupper(substr(bin2hex(random_bytes(6)), 0, 8));
+            $db->table('kegiatan')->insert([
+                'nama' => 'Template Runtime ' . $suffix,
+                'jenis' => 'PSIKOLOGIS',
+                'tahun_pelajaran' => '2026/2027',
+                'semester' => 'GENAP',
+                'status' => 'DRAFT',
+            ]);
+            $kegiatanId = (int) $db->insertID();
+            $db->table('psych_instrument')->insert([
+                'kegiatan_id' => $kegiatanId,
+                'nama' => 'Instrumen Template ' . $suffix,
+                'category' => 'PERSONALITY',
+                'status' => 'DRAFT',
+                'scoring_model' => 'MATRIX',
+            ]);
+            $instrumentId = (int) $db->insertID();
+            $db->table('psych_instrument_version')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'version_no' => 1,
+                'version_label' => 'v1',
+                'status' => 'DRAFT',
+                'scoring_model' => 'MATRIX',
+            ]);
+            $versionId = (int) $db->insertID();
+            $db->table('psych_dimension')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'code' => 'DIM_' . $suffix,
+                'name' => 'Dimensi Template ' . $suffix,
+            ]);
+            $dimensionId = (int) $db->insertID();
+            $db->table('psych_version_dimension')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'psych_dimension_id' => $dimensionId,
+                'sort_order' => 1,
+            ]);
+            $db->table('psych_section')->insertBatch([
+                [
+                    'psych_instrument_version_id' => $versionId,
+                    'section_key' => 'SECTION_' . $suffix,
+                    'name' => 'Bagian Template ' . $suffix,
+                    'section_type' => 'OBJECTIVE',
+                    'response_mode' => 'LIKERT',
+                    'sort_order' => 1,
+                    'metadata_json' => json_encode(['planned_item_count' => 2]),
+                ],
+                [
+                    'psych_instrument_version_id' => $versionId,
+                    'section_key' => 'MOST_LEAST_' . $suffix,
+                    'name' => 'Bagian MOST_LEAST ' . $suffix,
+                    'section_type' => 'OBJECTIVE',
+                    'response_mode' => 'MOST_LEAST',
+                    'sort_order' => 2,
+                    'metadata_json' => json_encode(['planned_item_count' => 1]),
+                ],
+            ]);
+
+            $result = (new \App\Services\PsychologyImportService())->templateForVersion($versionId);
+            self::assertTrue($result['ok']);
+            self::assertSame('template_import_instrumen_psikologi_v1.docx', $result['data']['filename']);
+            self::assertNotFalse(file_put_contents($path, $result['data']['content']));
+            $zip = new ZipArchive();
+            self::assertTrue($zip->open($path) === true);
+            try {
+                $xml = $zip->getFromName('word/document.xml');
+                self::assertIsString($xml);
+                self::assertStringContainsString('w:orient="landscape"', $xml);
+                self::assertStringContainsString('Dimensi Template ' . $suffix, $xml);
+                self::assertStringContainsString('Bagian Template ' . $suffix, $xml);
+                self::assertStringContainsString('Poin LEAST boleh negatif dan dijumlahkan langsung', $xml);
+                self::assertStringContainsString('Peran (MOST / LEAST / IGNORE)', $xml);
+                self::assertStringContainsString('Bobot (%)', $xml);
+                self::assertGreaterThanOrEqual(7, substr_count($xml, '<w:tbl>'));
+                $parser = new ReflectionMethod(\App\Services\PsychologyImportService::class, 'parseDocx');
+                $parser->setAccessible(true);
+                $rows = $parser->invoke(new \App\Services\PsychologyImportService(), $zip);
+                self::assertCount(3, $rows);
+                self::assertSame('SECTION_' . $suffix, $rows[0]['payload']['section_key']);
+                self::assertSame('LIKERT', $rows[0]['payload']['item_type']);
+                self::assertSame('1', $rows[0]['payload']['sequence_no']);
+                self::assertSame('2', $rows[1]['payload']['sequence_no']);
+                self::assertSame('MOST_LEAST_' . $suffix, $rows[2]['payload']['section_key']);
+                self::assertSame('MOST_LEAST', $rows[2]['payload']['item_type']);
+                self::assertSame('3', $rows[2]['payload']['sequence_no']);
+            } finally {
+                $zip->close();
+            }
+
+            $db->table('psych_instrument_version')->where('id', $versionId)
+                ->update(['locked_at' => date('Y-m-d H:i:s')]);
+            $locked = (new \App\Services\PsychologyImportService())->templateForVersion($versionId);
+            self::assertFalse($locked['ok']);
+            self::assertSame(423, $locked['status']);
+        } finally {
+            $db->transRollback();
+            if (is_string($path) && is_file($path)) @unlink($path);
+        }
+    }
+
+    public function testDocxEmbeddedImageIsImportedAsQuestionMediaAndCanBeCleaned(): void
+    {
+        if (getenv('CBT_HERO_TEST_DB_DRIVER') !== 'MySQLi') {
+            $this->markTestSkipped('Requires the disposable MariaDB integration job.');
+        }
+
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', true);
+        self::assertIsString($png);
+        $headers = ['Bagian','Kode Item','Tipe Respons','Urutan','Skor Maksimum','Pernyataan','Pilihan Jawaban','Pedoman Skor','Alokasi Dimensi'];
+        $values = ['A','ITEM_MEDIA','TEXT','1','1','Pernyataan bergambar','','','DIM_TEST|100'];
+        $xmlRows = '';
+        foreach ([$headers, $values] as $rowIndex => $row) {
+            $cells = '';
+            foreach ($row as $cellIndex => $cell) {
+                $content = '<w:p><w:r><w:t>' . htmlspecialchars($cell, ENT_XML1) . '</w:t></w:r></w:p>';
+                if ($rowIndex === 1 && $cellIndex === 5) {
+                    $content .= '<w:p><w:r><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic>'
+                        . '<pic:blipFill><a:blip r:embed="rId1"/></pic:blipFill>'
+                        . '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+                }
+                $cells .= '<w:tc>' . $content . '</w:tc>';
+            }
+            $xmlRows .= '<w:tr>' . $cells . '</w:tr>';
+        }
+        $document = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+            . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+            . ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+            . ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
+            . ' xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            . '<w:body><w:tbl>' . $xmlRows . '</w:tbl></w:body></w:document>';
+        $relationships = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>'
+            . '</Relationships>';
+        $path = tempnam(sys_get_temp_dir(), 'psych-docx-media-');
+        self::assertNotFalse($path);
+        $db = Database::connect();
+        $jobId = 0;
+        $assetId = 0;
+        $storedPath = null;
+        $versionId = 0;
+        $instrumentId = 0;
+        $kegiatanId = 0;
+        try {
+            $zip = new ZipArchive();
+            self::assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+            $zip->addFromString('word/document.xml', $document);
+            $zip->addFromString('word/_rels/document.xml.rels', $relationships);
+            $zip->addFromString('word/media/image1.png', $png);
+            $zip->close();
+
+            $suffix = strtoupper(substr(bin2hex(random_bytes(6)), 0, 8));
+            $db->table('kegiatan')->insert([
+                'nama' => 'Media Upload ' . $suffix, 'jenis' => 'PSIKOLOGIS',
+                'tahun_pelajaran' => '2026/2027', 'semester' => 'GENAP', 'status' => 'DRAFT',
+            ]);
+            $kegiatanId = (int) $db->insertID();
+            $db->table('psych_instrument')->insert([
+                'kegiatan_id' => $kegiatanId, 'nama' => 'Media Upload ' . $suffix,
+                'category' => 'PERSONALITY', 'status' => 'DRAFT', 'scoring_model' => 'MANUAL',
+            ]);
+            $instrumentId = (int) $db->insertID();
+            $db->table('psych_instrument_version')->insert([
+                'psych_instrument_id' => $instrumentId, 'version_no' => 1,
+                'version_label' => 'v1', 'status' => 'DRAFT', 'scoring_model' => 'MANUAL',
+            ]);
+            $versionId = (int) $db->insertID();
+            $db->table('psych_dimension')->insert([
+                'psych_instrument_id' => $instrumentId, 'code' => 'DIM_TEST',
+                'name' => 'Dimensi Media Test',
+            ]);
+            $dimensionId = (int) $db->insertID();
+            $db->table('psych_version_dimension')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'psych_dimension_id' => $dimensionId, 'sort_order' => 1,
+            ]);
+            $db->table('psych_section')->insert([
+                'psych_instrument_version_id' => $versionId, 'section_key' => 'A',
+                'name' => 'Bagian Teks', 'section_type' => 'WRITTEN',
+                'response_mode' => 'TEXT', 'sort_order' => 1,
+                'metadata_json' => json_encode(['planned_item_count' => 1]),
+            ]);
+
+            $uploaded = new class(
+                $path,
+                'fixture.docx',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                filesize($path),
+                UPLOAD_ERR_OK
+            ) extends \CodeIgniter\HTTP\Files\UploadedFile {
+                public function isValid(): bool
+                {
+                    return true;
+                }
+            };
+            self::assertTrue($uploaded->isValid());
+            self::assertSame('fixture.docx', $uploaded->getClientName());
+            self::assertGreaterThanOrEqual(100, $uploaded->getSize());
+            self::assertLessThanOrEqual(5 * 1024 * 1024, $uploaded->getSize());
+            $result = (new \App\Services\PsychologyImportService())->upload(
+                $versionId,
+                $uploaded,
+                ['user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'phpunit']
+            );
+            $latestJob = $db->table('psych_import_jobs')
+                ->where('psych_instrument_version_id', $versionId)->orderBy('id', 'DESC')->get()->getRowArray();
+            $jobId = (int) ($latestJob['id'] ?? 0);
+            if ($jobId > 0) {
+                $staged = $db->table('psych_import_staging_items')
+                    ->where('psych_import_job_id', $jobId)->get()->getRowArray();
+                if (is_array($staged)) {
+                    $payload = json_decode((string) $staged['payload_json'], true);
+                    if (is_array($payload)
+                        && preg_match('/\[\[media:(\d+)\]\]/', (string) ($payload['content_html'] ?? ''), $match)) {
+                        $assetId = (int) $match[1];
+                    }
+                }
+            }
+            self::assertTrue($result['ok'], json_encode($result, JSON_UNESCAPED_UNICODE));
+            self::assertGreaterThan(0, $jobId);
+            self::assertGreaterThan(0, $assetId);
+
+            $asset = $db->table('media_assets')->where('id', $assetId)->get()->getRowArray();
+            self::assertIsArray($asset);
+            self::assertSame('image/png', $asset['mime_type']);
+            $storedPath = WRITEPATH . 'uploads/' . $asset['file_path'];
+            self::assertFileExists($storedPath);
+
+            (new \App\Services\QuestionMediaService())->discardImport($assetId);
+            self::assertFileExists($storedPath);
+            self::assertNotNull($db->table('media_assets')->where('id', $assetId)->get()->getRowArray());
+
+            $db->table('psych_import_staging_items')->where('psych_import_job_id', $jobId)->delete();
+            $db->table('psych_import_jobs')->where('id', $jobId)->delete();
+            $jobId = 0;
+            (new \App\Services\QuestionMediaService())->discardImport($assetId);
+            self::assertFileDoesNotExist($storedPath);
+            self::assertNull($db->table('media_assets')->where('id', $assetId)->get()->getRowArray());
+            $assetId = 0;
+        } finally {
+            if ($jobId > 0) {
+                $db->table('psych_import_staging_items')->where('psych_import_job_id', $jobId)->delete();
+                $db->table('psych_import_jobs')->where('id', $jobId)->delete();
+            }
+            if ($versionId > 0) {
+                $db->table('psych_section')->where('psych_instrument_version_id', $versionId)->delete();
+                $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)->delete();
+                $db->table('psych_import_jobs')->where('psych_instrument_version_id', $versionId)->delete();
+                $db->table('psych_instrument_version')->where('id', $versionId)->delete();
+            }
+            if ($instrumentId > 0) {
+                $db->table('psych_dimension')->where('psych_instrument_id', $instrumentId)->delete();
+                $db->table('psych_instrument')->where('id', $instrumentId)->delete();
+            }
+            if ($kegiatanId > 0) $db->table('kegiatan')->where('id', $kegiatanId)->delete();
+            if ($assetId > 0) {
+                try { (new \App\Services\QuestionMediaService())->discardImport($assetId); } catch (Throwable $e) {}
+            }
+            if (is_string($path) && is_file($path)) @unlink($path);
+        }
+    }
+
+    public function testMostLeastNegativeLeastPointsPassInstrumentPreflight(): void
+    {
+        if (getenv('CBT_HERO_TEST_DB_DRIVER') !== 'MySQLi') {
+            $this->markTestSkipped('Requires the disposable MariaDB integration job.');
+        }
+
+        $db = Database::connect();
+        $db->transBegin();
+        try {
+            $suffix = strtoupper(substr(bin2hex(random_bytes(6)), 0, 8));
+            $db->table('kegiatan')->insert([
+                'nama' => 'MOST_LEAST Preflight ' . $suffix,
+                'jenis' => 'PSIKOLOGIS',
+                'tahun_pelajaran' => '2026/2027',
+                'semester' => 'GENAP',
+                'status' => 'DRAFT',
+            ]);
+            $kegiatanId = (int) $db->insertID();
+            $db->table('psych_instrument')->insert([
+                'kegiatan_id' => $kegiatanId,
+                'nama' => 'MOST_LEAST Negative LEAST ' . $suffix,
+                'category' => 'PERSONALITY',
+                'status' => 'DRAFT',
+                'scoring_model' => 'MATRIX',
+            ]);
+            $instrumentId = (int) $db->insertID();
+            $db->table('psych_instrument_version')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'version_no' => 1,
+                'version_label' => 'v1',
+                'status' => 'DRAFT',
+                'scoring_model' => 'MATRIX',
+            ]);
+            $versionId = (int) $db->insertID();
+            $db->table('psych_dimension')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'code' => 'DIM_' . $suffix,
+                'name' => 'Dimensi MOST_LEAST ' . $suffix,
+            ]);
+            $dimensionId = (int) $db->insertID();
+            $db->table('psych_version_dimension')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'psych_dimension_id' => $dimensionId,
+                'sort_order' => 1,
+            ]);
+            $db->table('psych_section')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'section_key' => 'MOST_LEAST_' . $suffix,
+                'name' => 'Bagian MOST_LEAST',
+                'section_type' => 'OBJECTIVE',
+                'response_mode' => 'MOST_LEAST',
+                'sort_order' => 1,
+                'metadata_json' => json_encode(['planned_item_count' => 1]),
+            ]);
+            $sectionId = (int) $db->insertID();
+
+            $created = (new \App\Services\PsychologyInstrumentService())->createItem($versionId, [
+                'section_id' => $sectionId,
+                'stable_key' => 'ITEM_' . $suffix,
+                'item_type' => 'MOST_LEAST',
+                'content_html' => '<p>Pilih pernyataan yang paling dan tidak paling sesuai.</p>',
+                'sequence_no' => 1,
+                'max_point' => 2,
+                'reverse_scoring' => false,
+                'options' => [
+                    ['option_key' => 'A', 'content_html' => 'Pernyataan A'],
+                    ['option_key' => 'B', 'content_html' => 'Pernyataan B'],
+                ],
+                'score_map' => [
+                    ['option_key' => 'A', 'dimension_id' => $dimensionId, 'response_role' => 'MOST', 'points' => 2],
+                    ['option_key' => 'A', 'dimension_id' => $dimensionId, 'response_role' => 'LEAST', 'points' => -1],
+                    ['option_key' => 'B', 'dimension_id' => $dimensionId, 'response_role' => 'MOST', 'points' => 1],
+                    ['option_key' => 'B', 'dimension_id' => $dimensionId, 'response_role' => 'LEAST', 'points' => 0],
+                ],
+                'dimension_map' => [],
+            ], ['user_id' => 0]);
+            self::assertTrue($created['ok'], $created['message'] ?? 'Item MOST_LEAST harus dapat dibuat.');
+            $preflight = (new \App\Services\PsychologyInstrumentService())->preflight($versionId);
+            self::assertTrue($preflight['data']['pass'], implode(' | ', $preflight['data']['errors'] ?? []));
+            self::assertSame([], $preflight['data']['errors']);
+        } finally {
+            $db->transRollback();
+        }
+    }
+
 }

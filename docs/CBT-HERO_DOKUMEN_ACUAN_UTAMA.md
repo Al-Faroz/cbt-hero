@@ -1984,6 +1984,17 @@ Tes kemampuan kognitif benar/salah dapat menggunakan engine akademik.
 
 Satu instrumen boleh mencampur tipe item sesuai kontrak runtime dan scoring. Forced Choice V1 adalah pemilihan satu opsi (bukan pairwise/ranking); MOST_LEAST memakai dua pilihan berbeda dengan payload `{most, least}`.
 
+### 39.2.1 Kontrak Scoring MOST_LEAST (Batch 5J)
+
+- Payload jawaban peserta adalah `{most, least}`; kedua option key wajib valid dan berbeda.
+- Matriks menyimpan role `MOST`, `LEAST`, atau `IGNORE` untuk setiap pasangan opsi dan dimensi yang diwajibkan.
+- Nilai `points` pada role `LEAST` boleh negatif; validasi tidak boleh menolak nilai negatif hanya karena role tersebut LEAST.
+- Skor per dimensi dihitung langsung dari poin role MOST pada opsi yang dipilih sebagai Most ditambah poin role LEAST pada opsi yang dipilih sebagai Least.
+- Dilarang mengganti role MOST/LEAST menjadi SELECT/IGNORE, menghitung LEAST sebagai komplemen, atau melakukan clamp nilai LEAST.
+- Matriks harus lengkap sesuai kontrak opsi × dimensi; tuple role yang duplikat ditolak.
+- Answer Sync dan Result Snapshot wajib menghasilkan nilai yang sama dari matriks dan payload yang sama.
+- Kontrak ini adalah bagian dari Batch 5J dan tidak boleh diubah oleh redesign authoring, DOCX import, atau Manual Editor.
+
 ## 39.3 Model Data Psikologis
 
 Mendukung:

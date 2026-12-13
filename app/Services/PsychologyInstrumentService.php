@@ -78,6 +78,99 @@ class PsychologyInstrumentService
         }
     }
 
+    public function updateIdentity(int $versionId, array $payload, array $actor): array
+    {
+        $name = trim($this->scalar($payload['nama'] ?? null));
+        $category = strtoupper(trim($this->scalar($payload['category'] ?? '')));
+        $notes = trim($this->scalar($payload['notes'] ?? null));
+        if ($versionId < 1 || $name === '' || mb_strlen($name) > 180
+            || !in_array($category, ['PERSONALITY', 'INTEREST', 'ATTITUDE', 'MOTIVATION', 'LEARNING_STYLE'], true)
+            || mb_strlen($notes) > 10000) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Nama, kategori, atau keterangan instrumen belum valid.');
+        }
+
+        $db = Database::connect();
+        $db->transBegin();
+        try {
+            $version = $db->query(
+                'SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE',
+                [$versionId]
+            )->getRowArray();
+            if ($version === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
+            }
+            if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'VERSION_LOCKED', 'Identitas hanya dapat diubah sebelum versi dikunci.');
+            }
+
+            $instrumentId = (int) $version['psych_instrument_id'];
+            $instrument = $db->query(
+                'SELECT * FROM psych_instrument WHERE id = ? FOR UPDATE',
+                [$instrumentId]
+            )->getRowArray();
+            if ($instrument === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Instrumen Psikologi tidak ditemukan.');
+            }
+            $lockedVersions = (int) $db->query(
+                "SELECT COUNT(*) AS total FROM psych_instrument_version
+                 WHERE psych_instrument_id = ? AND (status <> 'DRAFT' OR locked_at IS NOT NULL)",
+                [$instrumentId]
+            )->getRowArray()['total'];
+            if ($instrument['status'] !== 'DRAFT' || $lockedVersions > 0) {
+                $db->transRollback();
+                return $this->error(423, 'INSTRUMENT_LOCKED', 'Identitas tidak dapat diubah karena instrumen sudah memiliki versi terkunci atau terbit.');
+            }
+
+            $before = [
+                'nama' => (string) $instrument['nama'],
+                'category' => (string) $instrument['category'],
+                'notes' => $instrument['notes'] ?? null,
+            ];
+            $after = [
+                'nama' => $name,
+                'category' => $category,
+                'notes' => $notes === '' ? null : $notes,
+            ];
+            $db->table('psych_instrument')->where('id', $instrumentId)->update($after + [
+                'updated_by' => (int) ($actor['user_id'] ?? 0) ?: null,
+            ]);
+            $db->table('psych_instrument_version')->where('psych_instrument_id', $instrumentId)
+                ->where('status', 'DRAFT')->where('locked_at', null)
+                ->update(['fingerprint' => null]);
+
+            if ($db->transStatus() === false || $db->transCommit() === false) {
+                throw new RuntimeException('Pembaruan identitas instrumen gagal disimpan.');
+            }
+            (new AuditService())->log(
+                'MANAGER',
+                (int) ($actor['user_id'] ?? 0),
+                'UPDATE_PSYCH_INSTRUMENT_IDENTITY',
+                'MASTER_UJIAN',
+                'Memperbarui identitas instrumen Psikologi #' . $instrumentId,
+                (string) ($actor['ip'] ?? ''),
+                (string) ($actor['agent'] ?? ''),
+                'psych_instrument',
+                $instrumentId,
+                $before,
+                $after
+            );
+            return ['ok' => true, 'status' => 200, 'data' => [
+                'instrument_id' => $instrumentId,
+                'version_id' => $versionId,
+                'nama' => $name,
+                'category' => $category,
+                'notes' => $after['notes'],
+            ]];
+        } catch (Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Update Psychology instrument identity failed: {message}', ['message' => $e->getMessage()]);
+            return $this->error(409, 'STATE_CONFLICT', 'Identitas instrumen tidak dapat diperbarui.');
+        }
+    }
+
     public function createVersion(int $instrumentId, array $payload, array $actor): array
     {
         $label = trim($this->scalar($payload['version_label'] ?? ''));
@@ -255,7 +348,7 @@ class PsychologyInstrumentService
             || !in_array($type, ['OBJECTIVE', 'WRITTEN'], true)
             || !in_array($responseMode, $allowedModes, true)
             || !is_int($order) || $order < 0 || !is_bool($required)) {
-            return $this->error(422, 'VALIDATION_FAILED', 'Data section belum valid.');
+            return $this->error(422, 'VALIDATION_FAILED', 'Data bagian instrumen belum valid.');
         }
         $db = Database::connect();
         $db->transBegin();
@@ -265,28 +358,78 @@ class PsychologyInstrumentService
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
                 $db->transRollback(); return $this->error(423, 'VERSION_LOCKED', 'Versi sudah dipublikasikan atau digunakan Preparation.');
             }
-            $values = ['psych_instrument_version_id' => $versionId, 'section_key' => $key,
-                'name' => $name, 'section_type' => $type, 'response_mode' => $responseMode ?: null,
+
+            $existing = null;
+            if ($sectionId !== null) {
+                $existing = $db->table('psych_section')->where('id', $sectionId)
+                    ->where('psych_instrument_version_id', $versionId)->get()->getRowArray();
+                if ($existing === null) {
+                    $db->transRollback();
+                    return $this->error(404, 'NOT_FOUND', 'Bagian instrumen tidak ditemukan.');
+                }
+            }
+            $existingMeta = json_decode((string) ($existing['metadata_json'] ?? ''), true);
+            $fallbackPlanned = is_array($existingMeta)
+                ? (int) ($existingMeta['planned_item_count'] ?? 5) : 5;
+            $plannedItemCount = array_key_exists('planned_item_count', $payload)
+                ? filter_var($payload['planned_item_count'], FILTER_VALIDATE_INT)
+                : $fallbackPlanned;
+            if (!is_int($plannedItemCount) || $plannedItemCount < 1 || $plannedItemCount > 200) {
+                $db->transRollback();
+                return $this->error(422, 'VALIDATION_FAILED', 'Jumlah butir yang direncanakan harus 1–200 per bagian.');
+            }
+            $existingItemCount = $sectionId === null ? 0 : (int) $db->table('psych_version_item')
+                ->where('psych_section_id', $sectionId)->countAllResults();
+            if ($plannedItemCount < $existingItemCount) {
+                $db->transRollback();
+                return $this->error(422, 'VALIDATION_FAILED', 'Jumlah rencana tidak boleh lebih kecil dari butir yang sudah tersusun.');
+            }
+
+            $otherSections = $db->table('psych_section')->select('id, metadata_json')
+                ->where('psych_instrument_version_id', $versionId)->get()->getResultArray();
+            $plannedTotal = 0;
+            foreach ($otherSections as $other) {
+                if ($sectionId !== null && (int) $other['id'] === $sectionId) continue;
+                $meta = json_decode((string) ($other['metadata_json'] ?? ''), true);
+                $otherPlanned = max(1, min(200, (int) (is_array($meta) ? ($meta['planned_item_count'] ?? 5) : 5)));
+                $otherActual = (int) $db->table('psych_version_item')
+                    ->where('psych_section_id', (int) $other['id'])->countAllResults();
+                $plannedTotal += max($otherPlanned, $otherActual);
+            }
+            if ($plannedTotal + $plannedItemCount > 200) {
+                $db->transRollback();
+                return $this->error(422, 'VALIDATION_FAILED', 'Total rencana butir seluruh bagian tidak boleh melebihi 200.');
+            }
+
+            $values = [
+                'psych_instrument_version_id' => $versionId,
+                'section_key' => $key,
+                'name' => $name,
+                'section_type' => $type,
+                'response_mode' => $responseMode ?: null,
                 'instructions_html' => $this->scalar($payload['instructions_html'] ?? ''),
-                'sort_order' => $order, 'is_required' => $required ? 1 : 0,
-                'metadata_json' => null];
+                'sort_order' => $order,
+                'is_required' => $required ? 1 : 0,
+                'metadata_json' => json_encode(['planned_item_count' => $plannedItemCount], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            ];
             if ($sectionId === null) {
                 $db->table('psych_section')->insert($values);
                 $sectionId = (int) $db->insertID();
             } else {
-                $exists = $db->table('psych_section')->where('id', $sectionId)
-                    ->where('psych_instrument_version_id', $versionId)->get()->getRowArray();
-                if ($exists === null) { $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Section tidak ditemukan.'); }
                 $db->table('psych_section')->where('id', $sectionId)->update($values);
             }
             $this->refreshDraftFingerprint($db, $versionId);
             if ($db->transStatus() === false || $db->transCommit() === false)
-                throw new RuntimeException('Commit section gagal.');
-            return ['ok' => true, 'status' => 200, 'data' => ['section_id' => $sectionId]];
+                throw new RuntimeException('Penyimpanan bagian instrumen gagal.');
+            return ['ok' => true, 'status' => 200, 'data' => [
+                'section_id' => $sectionId,
+                'planned_item_count' => $plannedItemCount,
+                'planned_total' => $plannedTotal + $plannedItemCount,
+            ]];
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('error', 'Save Psychology section failed: {message}', ['message' => $e->getMessage()]);
-            return $this->error(409, 'STATE_CONFLICT', 'Section tidak dapat disimpan.');
+            return $this->error(409, 'STATE_CONFLICT', 'Bagian instrumen tidak dapat disimpan.');
         }
     }
 
@@ -427,7 +570,8 @@ class PsychologyInstrumentService
                 $role = strtoupper(trim($this->scalar($score['response_role'] ?? 'SELECT')));
                 $allowedRoles = $section['response_mode'] === 'MOST_LEAST'
                     ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
-                if (!isset($optionIds[$optionKey]) || $dimensionId < 1 || !is_numeric($points)
+                if (!isset($optionIds[$optionKey]) || $dimensionId < 1
+                    || !$this->isValidScoringPoints($points, (string) $section['response_mode'], $role, $itemType)
                     || !in_array($role, $allowedRoles, true)) {
                     throw new RuntimeException('Scoring matrix row invalid.');
                 }
@@ -544,7 +688,8 @@ class PsychologyInstrumentService
                 $role = strtoupper(trim($this->scalar($score['response_role'] ?? 'SELECT')));
                 $allowedRoles = $section['response_mode'] === 'MOST_LEAST'
                     ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
-                if (!isset($optionIds[$key]) || $dimensionId < 1 || !is_numeric($points)
+                if (!isset($optionIds[$key]) || $dimensionId < 1
+                    || !$this->isValidScoringPoints($points, (string) $section['response_mode'], $role, $itemType)
                     || !in_array($role, $allowedRoles, true)
                     || $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)
                         ->where('psych_dimension_id', $dimensionId)->countAllResults() < 1) {
@@ -787,7 +932,10 @@ class PsychologyInstrumentService
         }
         $seen = [];
         foreach ($items as $item) {
-            if ((string) $item['item_type'] !== (string) $item['response_mode']) {
+            $itemResponseMode = (string) $item['response_mode'];
+            $legacySingleChoiceMode = $itemResponseMode === 'SINGLE_CHOICE'
+                && in_array(strtoupper((string) $item['item_type']), ['LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST'], true);
+            if (strtoupper((string) $item['item_type']) !== $itemResponseMode && !$legacySingleChoiceMode) {
                 $errors[] = 'Tipe item #' . $item['psych_item_id'] . ' tidak sesuai dengan tipe respons section.';
             }
             if ($item['item_status'] !== 'ACTIVE') $errors[] = 'Item #' . $item['psych_item_id'] . ' tidak aktif.';
@@ -795,13 +943,10 @@ class PsychologyInstrumentService
             if (isset($seen[(int) $item['sequence_no']])) $errors[] = 'Urutan item duplikat.';
             $seen[(int) $item['sequence_no']] = true;
             $itemType = strtoupper((string) $item['item_type']);
-            if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE'], true)
-                && (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
-                $errors[] = 'Item ' . $itemType . ' #' . $item['psych_item_id'] . ' harus menggunakan SINGLE_CHOICE.';
-            }
             if ($itemType === 'MOST_LEAST') {
-                if ($item['section_type'] !== 'OBJECTIVE' || (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
-                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' harus berada pada section OBJECTIVE dengan response mode SINGLE_CHOICE.';
+                if ($item['section_type'] !== 'OBJECTIVE'
+                    || !in_array((string) $item['response_mode'], ['MOST_LEAST', 'SINGLE_CHOICE'], true)) {
+                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' harus berada pada section OBJECTIVE dengan response mode MOST_LEAST.';
                 }
                 if ((string) $version['scoring_model'] !== 'MATRIX') {
                     $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' memerlukan model scoring MATRIX.';
@@ -904,7 +1049,7 @@ class PsychologyInstrumentService
                             . ' menunjuk opsi yang bukan bagian dari revisi item.';
                     }
                     if (!in_array($role, ['SELECT', 'IGNORE', 'MOST', 'LEAST', 'REVERSE'], true)
-                        || !is_finite($points) || $points < 0) {
+                        || !$this->isValidScoringPoints($points, (string) $item['response_mode'], $role, $itemType)) {
                         $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki response role/poin tidak valid.';
                     }
                     $tuple = $optionId . ':' . $dimensionId;
@@ -1090,6 +1235,19 @@ class PsychologyInstrumentService
             'sections' => $sections, 'items' => $items, 'item_dimension_map' => $itemDimensionMap,
             'media' => $mediaRefs, 'dimensions' => $dimensions, 'norms' => $norms,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    private function isValidScoringPoints(
+        mixed $points,
+        string $responseMode,
+        string $role,
+        string $itemType = ''
+    ): bool {
+        if (!is_numeric($points)) return false;
+        $value = (float) $points;
+        if (!is_finite($value)) return false;
+        $isMostLeast = strtoupper($responseMode) === 'MOST_LEAST' || strtoupper($itemType) === 'MOST_LEAST';
+        return $value >= 0 || ($isMostLeast && strtoupper($role) === 'LEAST');
     }
 
     private function isValidNormGroup(string $group): bool

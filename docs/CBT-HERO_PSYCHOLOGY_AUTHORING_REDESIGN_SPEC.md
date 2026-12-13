@@ -172,24 +172,24 @@ Dengan demikian, sistem membuat *kerangka kosong*, bukan mengisi nilai psikometr
 
 ### 5.3 Bentuk matriks MATRIX
 
-Untuk butir SINGLE_CHOICE/Likert yang menggunakan MATRIX, satu baris mewakili satu pilihan respons dan satu kolom mewakili satu dimensi yang terdaftar.
+Template Word memakai tabel visual per butir dengan kolom:
 
-Contoh ilustratif (bukan norma atau rekomendasi skor baku):
-
-| Pilihan Respons | Ketekunan | Kemandirian |
-|---|---:|---:|
-| Sangat Tidak Sesuai | nilai penyusun | nilai penyusun |
-| Tidak Sesuai | nilai penyusun | nilai penyusun |
-| Sesuai | nilai penyusun | nilai penyusun |
-| Sangat Sesuai | nilai penyusun | nilai penyusun |
+| Kode Opsi | Kode Dimensi | Peran | Poin |
+|---|---|---|---:|
+| Kode opsi yang ditulis penyusun | Dimensi versi yang disediakan template | SELECT / REVERSE / IGNORE | nilai penyusun |
 
 Aturan:
-- kode/nama pilihan harus cocok dengan pilihan respons butir;
-- kolom dimensi harus merujuk dimensi versi instrumen yang tersedia;
-- semua sel yang diwajibkan harus eksplisit dan valid;
-- tidak ada nilai yang diisi otomatis berdasarkan teks;
-- nilai kosong, dimensi tak dikenal, opsi duplikat, atau pasangan opsi-dimensi duplikat harus ditolak sesuai validator;
-- batas nilai, skor maksimum, dan normalisasi mengikuti scoring contract existing, bukan asumsi baru dari template.
+- satu baris mewakili tepat satu kombinasi opsi × dimensi;
+- template menyediakan kerangka baris per dimensi; penyusun menggandakan baris untuk setiap opsi respons;
+- setiap kombinasi opsi × dimensi wajib diisi tepat satu kali; tuple duplikat ditolak;
+- role MATRIX biasa adalah SELECT, REVERSE, atau IGNORE sesuai batas tipe butir;
+- untuk MOST_LEAST, role adalah MOST, LEAST, atau IGNORE sesuai kontrak Batch 5J;
+- poin ditentukan penyusun; nilai LEAST negatif sah dan dijumlahkan langsung;
+- alokasi dimensi ditampilkan sebagai tabel terpisah dengan kolom Kode Dimensi dan Bobot (%), total bobot harus 100%;
+- kode opsi harus cocok dengan pilihan respons butir dan kode dimensi harus merujuk dimensi versi instrumen;
+- sistem tidak mengisi nilai, menebak arah pernyataan, atau mengubah nilai menjadi komplemen.
+
+Contoh hanya menjelaskan struktur tabel, bukan norma atau rekomendasi skor baku.
 
 ### 5.4 MANUAL
 
@@ -201,14 +201,16 @@ Untuk model MANUAL:
 
 ### 5.5 MOST_LEAST
 
-Kontrak existing wajib dipertahankan:
+Kontrak Batch 5J yang berlaku dan wajib dipertahankan:
 - payload peserta `{most, least}`;
-- dua option key harus berbeda;
-- pilihan Most dan Least harus valid;
-- matriks dasar yang diisi penyusun adalah matriks pilihan untuk sisi Most;
-- nilai sisi Least dihitung oleh engine dengan komplemen terhadap maksimum dimensi sesuai kontrak yang telah ditetapkan;
-- jangan meminta penyusun mengisi matriks Least kedua jika hal itu menduplikasi aturan engine;
-- jangan mengubah rumus atau theoretical max melalui redesign template.
+- dua option key harus valid dan berbeda;
+- matriks menyimpan role `MOST`, `LEAST`, atau `IGNORE` untuk pasangan opsi × dimensi yang diwajibkan;
+- penyusun mengisi nilai MOST dan LEAST secara eksplisit; sistem tidak menebak nilai psikometri;
+- nilai LEAST boleh negatif dan tidak boleh di-clamp;
+- skor dimensi adalah penjumlahan langsung poin role MOST pada opsi Most dan poin role LEAST pada opsi Least;
+- tidak ada rumus komplemen LEAST, dan tidak boleh mengubah MOST/LEAST menjadi SELECT/IGNORE;
+- matriks harus lengkap; tuple role yang duplikat ditolak;
+- Answer Sync dan Result Snapshot harus konsisten terhadap matriks yang sama.
 
 ### 5.6 Reverse scoring dan batas kontrak
 
@@ -216,7 +218,7 @@ Kontrak existing wajib dipertahankan:
 - UI/validator mencegah item-level reverse dan role REVERSE diterapkan bersamaan jika kontrak melarangnya.
 - MOST_LEAST tidak menggunakan reverse scoring.
 - Jangan mengubah aturan MATRIX normal/reverse yang telah diperbaiki dalam Batch 5J.
-- Interpretasi skor negatif belum boleh disederhanakan atau di-clamp oleh UI/template. Semantik nilai negatif harus memiliki keputusan eksplisit pada scoring contract sebelum validator final menetapkan batasnya.
+- Nilai LEAST negatif adalah bagian kontrak Batch 5J yang sah. UI/template tidak boleh melakukan clamp, komplemen, atau mengubah role LEAST menjadi SELECT/IGNORE.
 
 ### 5.7 Norma bukan matriks
 
@@ -231,13 +233,15 @@ Template DOCX harus:
 - menyediakan satu blok terstruktur per butir;
 - menampilkan kode butir yang stabil/unik;
 - menampilkan jenis butir dan response mode yang telah dikonfigurasi;
-- menyediakan area pernyataan/pertanyaan dengan rich text;
+- menyediakan area pernyataan/pertanyaan dengan rich text terkontrol: tebal, miring, garis bawah, subskrip/superskrip, paragraf, dan tabel sederhana;
 - menyediakan tabel pilihan respons sesuai format;
-- menampilkan matriks hanya untuk MATRIX;
-- menampilkan isian manual yang relevan untuk MANUAL;
-- menyediakan alokasi dimensi/reverse scoring hanya jika tipe butir mendukung;
+- menampilkan tabel Pedoman Skor visual hanya untuk MATRIX, satu baris per opsi × dimensi;
+- menyediakan tabel Alokasi Dimensi terpisah dengan bobot per dimensi;
+- menampilkan isian manual yang relevan untuk MANUAL tanpa tabel matriks MATRIX;
+- menyediakan role reverse scoring hanya jika tipe butir mendukung;
 - menjaga label/marker kontrol parser agar tidak perlu diedit penyusun;
-- mendukung rich text, tabel, gambar, Unicode, Arab/RTL, dan media reference yang diizinkan sesuai batas renderer/parser;
+- mempertahankan Unicode dan arah RTL; gambar hanya pada area Pernyataan, format JPG/PNG/WebP, maksimal 20 gambar, 5 MB per gambar, dan 10 MB total;
+- menolak relasi eksternal, path traversal, gambar VML, makro, objek tertanam, serta konten Word yang tidak didukung;
 - menghindari JSON, HTML mentah, SQL, nama tabel, dan istilah internal.
 
 Instruksi kepada penyusun harus menyebutkan dengan jelas bahwa nilai matriks merupakan tanggung jawab penyusun instrumen, bukan hasil rekomendasi otomatis CBT-HERO.
@@ -355,7 +359,7 @@ Uji penerimaan dilakukan setelah implementasi lengkap, bukan hanya berdasarkan p
 5. Mengunduh DOCX dan memastikan jumlah blok sesuai rencana.
 6. Mengisi MATRIX dengan tabel lengkap.
 7. Membuat instrumen MANUAL dan memastikan tabel MATRIX tidak muncul.
-8. Mengisi butir MOST_LEAST dan memahami Most/Least tanpa mengisi matriks Least duplikat.
+8. Mengisi butir MOST_LEAST dengan role MOST/LEAST/IGNORE secara eksplisit, termasuk nilai LEAST negatif yang sah.
 9. Mengunggah DOCX valid, melihat preview, lalu commit.
 10. Mengunggah DOCX dengan matriks kosong/opsi salah/dimensi tidak dikenal dan menerima pesan yang menunjuk butir/field.
 11. Memperbaiki file dan mengulangi proses tanpa kehilangan data instrumen yang sudah ada.

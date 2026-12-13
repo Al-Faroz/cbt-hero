@@ -4,11 +4,60 @@
     if (!app) return;
     const $ = id => document.getElementById(id);
     const base = app.dataset.api;
-    const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null, importJob: null};
+    const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null, importJob: null, authoringStep: 'identity'};
+
+    const setAuthoringStep = step => {
+        const allowed = ['identity', 'structure', 'items', 'import'];
+        const active = allowed.includes(step) ? step : 'identity';
+        state.authoringStep = active;
+        app.querySelectorAll('[data-psych-step-panel]').forEach(panel => {
+            const visible = panel.dataset.psychStepPanel === active;
+            panel.hidden = !visible;
+            panel.classList.toggle('d-none', !visible);
+        });
+        const identityColumn = app.querySelector('[data-psych-step-identity-column]');
+        const instrumentColumn = app.querySelector('[data-psych-step-instrument-column]');
+        const identityVisible = active === 'identity';
+        if (identityColumn) {
+            identityColumn.hidden = !identityVisible;
+            identityColumn.classList.toggle('d-none', !identityVisible);
+        }
+        if (instrumentColumn) {
+            instrumentColumn.classList.toggle('col-xl-8', identityVisible);
+            instrumentColumn.classList.toggle('col-xl-12', !identityVisible);
+        }
+        app.querySelectorAll('[data-psych-step-target]').forEach(button => {
+            const selected = button.dataset.psychStepTarget === active;
+            button.classList.toggle('btn-primary', selected);
+            button.classList.toggle('btn-outline-primary', !selected);
+            if (selected) button.setAttribute('aria-current', 'step');
+            else button.removeAttribute('aria-current');
+        });
+    };
+    app.querySelectorAll('[data-psych-step-target]').forEach(button => {
+        button.addEventListener('click', () => setAuthoringStep(button.dataset.psychStepTarget));
+    });
+    setAuthoringStep('identity');
 
     const feedback = (message, error = false) => {
         $('psychFeedback').textContent = message || '';
         $('psychFeedback').className = 'cbt-inline-feedback mt-2' + (message ? (error ? ' is-error' : ' is-info') : '');
+    };
+    const syncIdentityForm = () => {
+        const selected = Boolean(state.instrument);
+        if (selected) {
+            $('psychName').value = state.instrument.nama || '';
+            $('psychCategory').value = state.instrument.category || 'PERSONALITY';
+            $('psychNotes').value = state.instrument.notes || '';
+        } else {
+            $('psychName').value = '';
+            $('psychCategory').value = 'PERSONALITY';
+            $('psychNotes').value = '';
+        }
+        $('psychScoringModel').disabled = selected;
+        const submit = $('psychIdentitySubmit');
+        submit.textContent = selected ? 'Simpan Identitas' : 'Buat Instrumen';
+        submit.disabled = selected && (!state.version || state.version.status !== 'DRAFT');
     };
     const api = async (url, method = 'GET', payload = null) => {
         const headers = {Accept: 'application/json'};
@@ -37,6 +86,10 @@
     const selectedItemSectionType = () => {
         const section = (state.detail?.sections || []).find(item => Number(item.id) === Number($('psychItemSection').value));
         return String(section?.section_type || 'OBJECTIVE');
+    };
+    const selectedItemResponseMode = () => {
+        const section = (state.detail?.sections || []).find(item => Number(item.id) === Number($('psychItemSection').value));
+        return String(section?.response_mode || $('psychItemType').value || 'SELECT_ONE').toUpperCase();
     };
     const renderMediaPreview = (host, content) => {
         host.replaceChildren();
@@ -100,6 +153,10 @@
             $(id).disabled = !state.instrument || (id !== 'psychNewVersion' && !state.version);
         $('psychVersion').disabled = !state.instrument;
         $('psychImportUpload').disabled = !state.version || state.version.status !== 'DRAFT';
+        const canDownloadTemplate = Boolean(state.version && state.version.status === 'DRAFT'
+            && (state.detail?.sections || []).length > 0 && (state.detail?.dimensions || []).length > 0);
+        $('psychDownloadTemplate').setAttribute('aria-disabled', canDownloadTemplate ? 'false' : 'true');
+        $('psychDownloadTemplate').classList.toggle('disabled', !canDownloadTemplate);
     };
 
     const renderImportJob = data => {
@@ -113,7 +170,7 @@
         const table = document.createElement('div'); table.className = 'table-responsive';
         const rows = document.createElement('table'); rows.className = 'table table-sm table-bordered align-middle';
         const thead = document.createElement('thead'); const header = document.createElement('tr');
-        ['Baris','Bagian','Kode Item','Tipe','Status','Temuan','Aksi'].forEach(label => { const th=document.createElement('th'); th.textContent=label; header.append(th); });
+        ['Baris','Bagian','Kode Butir','Tipe','Status','Temuan','Aksi'].forEach(label => { const th=document.createElement('th'); th.textContent=label; header.append(th); });
         thead.append(header); rows.append(thead); const tbody=document.createElement('tbody');
         for (const item of data.items || []) {
             const payload=item.payload||{}; const tr=document.createElement('tr');
@@ -124,8 +181,8 @@
             tr.append(action);tbody.append(tr);
         }
         rows.append(tbody);table.append(rows);host.append(table);
-        if(job.status!=='COMMITTED'&&Number(job.valid_rows)>0&&Number(job.invalid_rows)===0){const commit=document.createElement('button');commit.type='button';commit.className='btn btn-cbt-primary btn-sm';commit.textContent='Commit '+job.valid_rows+' Item Valid';
-            commit.addEventListener('click',async()=>{if(!window.confirm('Commit seluruh item valid ke versi ini?'))return;commit.disabled=true;try{const result=await api(base+'/versions/'+requireVersion()+'/imports/'+job.id+'/commit','POST',{});$('psychImportFeedback').textContent='Import berhasil: '+result.committed_items+' item.';const refreshed=await api(base+'/versions/'+requireVersion()+'/imports/'+job.id);renderImportJob(refreshed);await selectVersion(requireVersion());}catch(error){$('psychImportFeedback').textContent=error.message;commit.disabled=false;}});host.append(commit);}
+        if(job.status!=='COMMITTED'&&Number(job.valid_rows)>0&&Number(job.invalid_rows)===0){const commit=document.createElement('button');commit.type='button';commit.className='btn btn-cbt-primary btn-sm';commit.textContent='Simpan '+job.valid_rows+' Butir Valid';
+            commit.addEventListener('click',async()=>{if(!window.confirm('Simpan seluruh butir valid ke versi ini?'))return;commit.disabled=true;try{const result=await api(base+'/versions/'+requireVersion()+'/imports/'+job.id+'/commit','POST',{});$('psychImportFeedback').textContent='Impor berhasil: '+result.committed_items+' butir.';const refreshed=await api(base+'/versions/'+requireVersion()+'/imports/'+job.id);renderImportJob(refreshed);await selectVersion(requireVersion());}catch(error){$('psychImportFeedback').textContent=error.message;commit.disabled=false;}});host.append(commit);}
         else if(job.status==='COMMITTED'){const done=document.createElement('span');done.className='text-success small fw-semibold';done.textContent='Import sudah di-commit.';host.append(done);}
     };
     const loadImportJobs = async versionId => {
@@ -141,6 +198,7 @@
 
     const loadInstruments = async () => {
         state.instrument = null; state.version = null; state.detail = null;
+        syncIdentityForm();
         $('psychInstrumentList').replaceChildren();
         $('psychVersion').replaceChildren(new Option('Versi', ''));
         $('psychVersionDetail').textContent = 'Pilih instrumen.';
@@ -170,6 +228,7 @@
     const selectInstrument = async id => {
         state.instrument = state.instruments.find(item => Number(item.id) === Number(id)) || null;
         state.version = null; state.detail = null;
+        syncIdentityForm();
         $('psychSelectedTitle').textContent = state.instrument?.nama || 'Instrumen';
         const versions = state.instrument?.versions || [];
         $('psychVersion').replaceChildren(new Option('Pilih Versi', ''),
@@ -189,6 +248,7 @@
         const detail = await api(base + '/versions/' + id);
         state.detail = detail;
         state.version = {id: detail.id, status: detail.status, version_label: detail.version_label};
+        syncIdentityForm();
         $('psychVersionStatus').textContent = 'Status ' + detail.status + ' · ' + detail.version_label
             + (detail.locked_at ? ' · Terkunci sejak ' + detail.locked_at : '');
         renderDetail();
@@ -235,34 +295,82 @@
             host.textContent = options.length ? 'Tambahkan dimensi pada versi untuk mengatur matriks skor.' : 'Tambahkan opsi untuk membuat matriks skor.';
             $('psychItemScoreMap').value = '[]'; return;
         }
-        let rows = readScoreMap();
-        const keySet = new Set(options.map(option => String(option.option_key || '').trim().toUpperCase()));
-        const dimSet = new Set(dimensions.map(dim => Number(dim.id)));
-        rows = rows.filter(row => keySet.has(String(row.option_key || '').toUpperCase()) && dimSet.has(Number(row.dimension_id)));
+        const mostLeast = selectedItemResponseMode() === 'MOST_LEAST';
+        const requiredRoles = mostLeast ? ['MOST', 'LEAST'] : [];
+        const allowedRoles = mostLeast ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
+        let rows = readScoreMap().filter(row =>
+            options.some(option => String(option.option_key || '').trim().toUpperCase() === String(row.option_key || '').trim().toUpperCase())
+            && dimensions.some(dim => Number(dim.id) === Number(row.dimension_id))
+            && allowedRoles.includes(String(row.response_role || (mostLeast ? '' : 'SELECT')).toUpperCase())
+        );
         for (const option of options) for (const dim of dimensions) {
-            if (!rows.some(row => String(row.option_key).toUpperCase() === String(option.option_key).toUpperCase() && Number(row.dimension_id) === Number(dim.id))) {
-                rows.push({option_key: String(option.option_key || '').toUpperCase(), dimension_id:Number(dim.id), points:0, response_role:'SELECT'});
+            const key = String(option.option_key || '').trim().toUpperCase();
+            if (mostLeast) {
+                for (const role of requiredRoles) {
+                    if (!rows.some(row => String(row.option_key || '').toUpperCase() === key
+                        && Number(row.dimension_id) === Number(dim.id)
+                        && String(row.response_role || '').toUpperCase() === role)) {
+                        rows.push({option_key:key,dimension_id:Number(dim.id),points:0,response_role:role});
+                    }
+                }
+            } else if (!rows.some(row => String(row.option_key || '').toUpperCase() === key
+                && Number(row.dimension_id) === Number(dim.id))) {
+                rows.push({option_key:key,dimension_id:Number(dim.id),points:0,response_role:'SELECT'});
             }
         }
         $('psychItemScoreMap').value = JSON.stringify(rows);
         options.forEach(option => {
             const group = document.createElement('div'); group.className = 'border rounded p-2';
-            const heading = document.createElement('div'); heading.className = 'fw-semibold small mb-2'; heading.textContent = 'Opsi ' + (option.option_key || '(kode belum diisi)');
+            const heading = document.createElement('div'); heading.className = 'fw-semibold small mb-2';
+            heading.textContent = 'Opsi ' + (option.option_key || '(kode belum diisi)');
             group.append(heading);
             dimensions.forEach(dim => {
-                const row = document.createElement('div'); row.className = 'row g-2 align-items-center mb-1';
-                const label = document.createElement('div'); label.className = 'col-md-4 small'; label.textContent = dim.code + ' · ' + dim.name;
-                const score = rows.find(item => String(item.option_key).toUpperCase() === String(option.option_key).toUpperCase() && Number(item.dimension_id) === Number(dim.id));
-                const pointsWrap = document.createElement('div'); pointsWrap.className = 'col-6 col-md-3';
-                const points = document.createElement('input'); points.type = 'number'; points.step = '0.01'; points.className = 'form-control form-control-sm'; points.value = score?.points ?? 0; points.setAttribute('aria-label','Poin ' + dim.name);
-                points.addEventListener('input', () => { score.points = points.value === '' ? 0 : Number(points.value); $('psychItemScoreMap').value = JSON.stringify(rows); });
-                pointsWrap.append(points);
-                const roleWrap = document.createElement('div'); roleWrap.className = 'col-6 col-md-5';
-                const role = document.createElement('select'); role.className = 'form-select form-select-sm'; role.setAttribute('aria-label','Peran skor ' + dim.name);
-                [['SELECT','Dipilih'],['REVERSE','Reverse'],['IGNORE','Abaikan']].forEach(([value,labelText]) => role.add(new Option(labelText,value)));
-                role.value = score?.response_role || 'SELECT';
-                role.addEventListener('change', () => { score.response_role = role.value; $('psychItemScoreMap').value = JSON.stringify(rows); });
-                roleWrap.append(role); row.append(label,pointsWrap,roleWrap); group.append(row);
+                const key = String(option.option_key || '').trim().toUpperCase();
+                const row = document.createElement('div'); row.className = 'row g-2 align-items-center mb-2';
+                const label = document.createElement('div'); label.className = 'col-md-3 small';
+                label.textContent = dim.code + ' · ' + dim.name;
+                row.append(label);
+                if (mostLeast) {
+                    for (const roleName of requiredRoles) {
+                        const score = rows.find(item => String(item.option_key || '').toUpperCase() === key
+                            && Number(item.dimension_id) === Number(dim.id)
+                            && String(item.response_role || '').toUpperCase() === roleName);
+                        const wrap = document.createElement('div'); wrap.className = 'col-6 col-md-4';
+                        const roleLabel = document.createElement('label'); roleLabel.className = 'form-label small';
+                        roleLabel.textContent = roleName === 'MOST' ? 'Poin Sesuai (MOST)' : 'Poin Tidak Sesuai (LEAST)';
+                        const points = document.createElement('input'); points.type = 'number'; points.step = '0.01';
+                        points.className = 'form-control form-control-sm'; points.value = score?.points ?? 0;
+                        points.setAttribute('aria-label', roleLabel.textContent + ' ' + dim.name);
+                        points.addEventListener('input', () => {
+                            score.points = points.value === '' ? 0 : Number(points.value);
+                            $('psychItemScoreMap').value = JSON.stringify(rows);
+                        });
+                        wrap.append(roleLabel,points); row.append(wrap);
+                    }
+                } else {
+                    const score = rows.find(item => String(item.option_key || '').toUpperCase() === key
+                        && Number(item.dimension_id) === Number(dim.id));
+                    const pointsWrap = document.createElement('div'); pointsWrap.className = 'col-6 col-md-3';
+                    const points = document.createElement('input'); points.type = 'number'; points.step = '0.01';
+                    points.className = 'form-control form-control-sm'; points.value = score?.points ?? 0;
+                    points.setAttribute('aria-label','Poin ' + dim.name);
+                    points.addEventListener('input', () => {
+                        score.points = points.value === '' ? 0 : Number(points.value);
+                        $('psychItemScoreMap').value = JSON.stringify(rows);
+                    });
+                    pointsWrap.append(points);
+                    const roleWrap = document.createElement('div'); roleWrap.className = 'col-6 col-md-6';
+                    const role = document.createElement('select'); role.className = 'form-select form-select-sm';
+                    role.setAttribute('aria-label','Peran skor ' + dim.name);
+                    [['SELECT','Dipilih'],['REVERSE','Reverse'],['IGNORE','Abaikan']].forEach(([value,labelText]) => role.add(new Option(labelText,value)));
+                    role.value = score?.response_role || 'SELECT';
+                    role.addEventListener('change', () => {
+                        score.response_role = role.value;
+                        $('psychItemScoreMap').value = JSON.stringify(rows);
+                    });
+                    roleWrap.append(role); row.append(pointsWrap,roleWrap);
+                }
+                group.append(row);
             });
             host.append(group);
         });
@@ -293,9 +401,22 @@
         $('psychNormDimension').replaceChildren(new Option('Total instrumen', ''),
             ...dims.map(item => new Option(item.code + ' · ' + item.name, item.id)));
         const sections = detail.sections || [];
-        $('psychItemSection').replaceChildren(new Option('Pilih Section', ''),
+        $('psychItemSection').replaceChildren(new Option('Pilih Bagian', ''),
             ...sections.map(item => new Option(item.name + ' · ' + item.section_type, item.id)));
+        const plannedCount = section => {
+            let metadata = {};
+            try { metadata = JSON.parse(section.metadata_json || '{}'); } catch (_) {}
+            return Math.max(1, Math.min(200, Math.max(Number(metadata.planned_item_count || 5), (section.items || []).length)));
+        };
+        const plannedTotal = sections.reduce((sum, section) => sum + plannedCount(section), 0);
+        const enteredTotal = sections.reduce((sum, section) => sum + (section.items || []).length, 0);
         const wrapper = document.createElement('div');
+        const readiness = document.createElement('div');
+        readiness.className = 'alert alert-light border small mb-3';
+        readiness.textContent = 'Persiapan Template Word: ' + sections.length + ' bagian · '
+            + dims.length + ' dimensi · ' + plannedTotal + ' butir direncanakan · '
+            + enteredTotal + ' butir sudah tersedia.';
+        wrapper.append(readiness);
         for (const section of sections) {
             const card = document.createElement('div');
             card.className = 'border rounded p-3 mb-2';
@@ -304,7 +425,7 @@
             title.textContent = section.sort_order + '. ' + section.name + ' · ' + section.section_type + ' · ' + section.response_mode;
             const sub = document.createElement('div');
             sub.className = 'small text-secondary';
-            sub.textContent = (section.items || []).length + ' item';
+            sub.textContent = (section.items || []).length + ' dari ' + plannedCount(section) + ' butir direncanakan';
             const list = document.createElement('ol');
             list.className = 'small mb-0 mt-2';
             for (const item of section.items || []) {
@@ -358,13 +479,13 @@
                     $('psychItemDimensionMap').value = JSON.stringify((item.dimension_map || []).map(row => ({dimension_id:Number(row.psych_dimension_id),weight_percent:Number(row.weight_percent)})));
                     syncOptionEditor(); syncDimensionMapEditor();
                     $('psychItemForm').scrollIntoView({behavior:'smooth',block:'start'});
-                    feedback('Konten item dimuat. Gunakan stable key yang sama untuk membuat revisi pada item ini.');
+                    feedback('Konten butir dimuat. Gunakan kode butir yang sama untuk membuat revisi.');
                 });
                 li.append(edit); list.append(li);
             }
             card.append(title, sub, list); wrapper.append(card);
         }
-        if (!sections.length) wrapper.textContent = 'Belum ada section.';
+        if (!sections.length) wrapper.textContent = 'Belum ada Bagian.';
         const dimensionLine = document.createElement('div');
         dimensionLine.className = 'small text-secondary mt-3';
         dimensionLine.textContent = 'Dimensi (gunakan ID ini pada matriks/alokasi): ' + dims.map(item => '#' + item.id + ' ' + item.code + ' — ' + item.name).join(', ');
@@ -430,6 +551,18 @@
     });
     $('psychItemContent').addEventListener('input', () => renderMediaPreview($('psychQuestionMediaPreview'), $('psychItemContent').value));
     $('psychItemSection').addEventListener('change', syncItemSectionMode);
+    $('psychDownloadTemplate').addEventListener('click', event => {
+        event.preventDefault();
+        try {
+            const versionId = requireVersion();
+            if (!(state.detail?.sections || []).length || !(state.detail?.dimensions || []).length)
+                throw new Error('Lengkapi minimal satu Bagian dan satu Dimensi sebelum mengunduh template.');
+            window.location.assign(base + '/versions/' + versionId + '/template/docx');
+        } catch (error) {
+            feedback(error.message, true);
+        }
+    });
+
     $('psychImportForm').addEventListener('submit', async event => {
         event.preventDefault();
         try {
@@ -454,16 +587,28 @@
         event.preventDefault();
         try {
             if (!currentKegiatanId()) throw new Error('Pilih Kegiatan Psikologis.');
-            const data = await api(base + '/kegiatan/' + currentKegiatanId() + '/instruments', 'POST', {
+            const payload = {
                 nama: $('psychName').value.trim(),
                 category: $('psychCategory').value,
-                scoring_model: $('psychScoringModel').value,
                 notes: $('psychNotes').value,
+            };
+            if (state.instrument) {
+                const versionId = requireVersion();
+                const instrumentId = Number(state.instrument.id);
+                await api(base + '/versions/' + versionId + '/identity', 'PUT', payload);
+                await loadInstruments();
+                await selectInstrument(instrumentId);
+                feedback('Identitas instrumen berhasil diperbarui.');
+                return;
+            }
+            const data = await api(base + '/kegiatan/' + currentKegiatanId() + '/instruments', 'POST', {
+                ...payload,
+                scoring_model: $('psychScoringModel').value,
             });
             $('psychName').value = ''; $('psychNotes').value = '';
             await loadInstruments();
             await selectInstrument(data.instrument_id);
-            feedback('Instrumen berhasil dibuat. Lengkapi section, dimensi, dan item sebelum publikasi.');
+            feedback('Instrumen berhasil dibuat. Lengkapi bagian, dimensi, dan butir sebelum publikasi.');
         } catch (error) { feedback(error.message, true); }
     });
 
@@ -506,12 +651,14 @@
             await api(base + '/versions/' + versionId + '/sections', 'POST', {
                 section_key: $('psychSectionKey').value.trim(), name: $('psychSectionName').value.trim(),
                 section_type: $('psychSectionType').value, response_mode: $('psychResponseMode').value,
+                planned_item_count: Number($('psychSectionPlannedCount').value),
                 sort_order: Number($('psychSectionOrder').value), instructions_html: $('psychSectionInstructions').value,
                 is_required: true,
             });
             await selectVersion(versionId); $('psychSectionForm').reset();
-            $('psychSectionOrder').value = '1'; $('psychResponseMode').value = 'SELECT_ONE';
-            feedback('Section ditambahkan.');
+            $('psychSectionOrder').value = '1'; $('psychSectionPlannedCount').value = '5';
+            $('psychResponseMode').value = 'SELECT_ONE';
+            feedback('Bagian instrumen ditambahkan.');
         } catch (error) { feedback(error.message, true); }
     });
 
@@ -622,7 +769,7 @@
         try {
             const versionId = requireVersion();
             if (state.version?.status !== 'DRAFT' || state.detail?.locked_at) {
-                throw new Error('Kebijakan scoring hanya dapat diubah pada versi DRAFT yang belum terkunci.');
+                throw new Error('Kebijakan penskoran hanya dapat diubah pada versi DRAFT yang belum terkunci.');
             }
             const formula = $('psychNormalizationFormula').value;
             await api(base + '/versions/' + versionId + '/scoring-config', 'PUT', {
