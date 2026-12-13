@@ -17,7 +17,7 @@
     </nav>
     <p class="small text-secondary mb-3">Ikuti urutan kerja: identitas instrumen → Bagian dan dimensi → butir melalui Editor Manual atau Template Word → validasi dan publikasi versi.</p>
     <div class="row g-3">
-        <div class="col-xl-4">
+        <div class="col-xl-4" data-psych-step-identity-column>
             <section class="manager-section-card h-100" id="psychIdentityPanel" data-psych-step-panel="identity">
                 <div class="card-body">
                     <h2 class="fs-6 mb-3">Kegiatan Psikologis</h2>
@@ -56,7 +56,7 @@
             </section>
         </div>
 
-        <div class="col-xl-8">
+        <div class="col-xl-8" data-psych-step-instrument-column>
             <section class="manager-section-card mb-3">
                 <div class="card-body">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
