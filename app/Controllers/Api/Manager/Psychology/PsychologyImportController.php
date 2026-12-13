@@ -18,14 +18,12 @@ class PsychologyImportController extends BaseController
 
     public function template(string $format)
     {
-        if ($format !== 'docx') return $this->apiError('NOT_FOUND', 'Template Psikologi V1 hanya tersedia dalam format Word DOCX.', 404);
-        $result = (new PsychologyImportService())->template($format);
-        if (!($result['ok'] ?? false))
-            return $this->apiError($result['code'], $result['message'], $result['status']);
-        $data = $result['data'];
-        return $this->response->setHeader('Content-Type', $data['mime'])
-            ->setHeader('Content-Disposition', 'attachment; filename="' . $data['filename'] . '"')
-            ->setHeader('Cache-Control', 'no-store, private')->setBody($data['content']);
+        $this->response->setHeader('Cache-Control', 'no-store, private');
+        return $this->apiError(
+            'VERSION_REQUIRED',
+            'Unduh template melalui versi DRAFT yang dipilih agar bagian, dimensi, dan jumlah butir sesuai instrumen.',
+            409
+        );
     }
 
     public function templateForVersion(string $versionId)
