@@ -37,7 +37,7 @@
                         </select>
                         <label class="cbt-form-label" for="psychNotes">Catatan</label>
                         <textarea class="form-control mb-3" id="psychNotes" rows="2"></textarea>
-                        <button class="btn btn-cbt-primary w-100" type="submit">Buat Instrumen</button>
+                        <button class="btn btn-cbt-primary w-100" type="submit" id="psychIdentitySubmit">Buat Instrumen</button>
                     </form>
                 </div>
                 <div class="border-top card-body">
