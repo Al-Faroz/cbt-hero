@@ -97,6 +97,35 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 ->where('response_role', 'MOST')
                 ->update(['points' => 2.0]);
 
+            $snapshotService = new \\App\\Services\\PsychologyScoringService();
+            $snapshotMethod = new ReflectionMethod(\\App\\Services\\PsychologyScoringService::class, 'scoreMostLeastSnapshot');
+            $snapshotMethod->setAccessible(true);
+            $snapshotRow = [
+                'item_id' => $mostItemId,
+                'psych_item_revision_id' => $mostRevisionId,
+                'reverse_scoring' => 0,
+            ];
+            $snapshot = $snapshotMethod->invoke($snapshotService, $db, $snapshotRow, ['most' => 'A', 'least' => 'B'], 2.5);
+            $this->assertEquals(2.5, $snapshot[0]);
+
+            $db->table('psych_scoring_matrix')
+                ->where('psych_item_revision_id', $mostRevisionId)
+                ->where('psych_option_id', $optionIds['A'])
+                ->where('response_role', 'MOST')
+                ->update(['points' => -0.5]);
+            try {
+                $snapshotMethod->invoke($snapshotService, $db, $snapshotRow, ['most' => 'A', 'least' => 'B'], 2.5);
+                $this->fail('Negative points on MOST must be rejected by Result Snapshot scoring.');
+            } catch (RuntimeException $exception) {
+                $this->assertStringContainsString('Invalid MOST_LEAST scoring matrix', $exception->getMessage());
+            } finally {
+                $db->table('psych_scoring_matrix')
+                    ->where('psych_item_revision_id', $mostRevisionId)
+                    ->where('psych_option_id', $optionIds['A'])
+                    ->where('response_role', 'MOST')
+                    ->update(['points' => 2.0]);
+            }
+
             $sameOption = $service->validate($db, $mostItem, ['most' => 'A', 'least' => 'A']);
             $this->assertFalse($sameOption['ok']);
 
