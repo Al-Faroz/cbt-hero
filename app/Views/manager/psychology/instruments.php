@@ -120,6 +120,8 @@
                                 </div>
                                 <label class="cbt-form-label mt-2" for="psychSectionOrder">Urutan</label>
                                 <input class="form-control mb-2" type="number" min="0" value="1" id="psychSectionOrder">
+                                <label class="cbt-form-label" for="psychSectionPlannedCount">Jumlah Butir yang Direncanakan</label>
+                                <input class="form-control mb-2" type="number" min="1" max="200" value="5" id="psychSectionPlannedCount" required>
                                 <label class="cbt-form-label" for="psychSectionInstructions">Petunjuk Section (HTML)</label>
                                 <textarea class="form-control mb-3" id="psychSectionInstructions" rows="3"></textarea>
                                 <button class="btn btn-outline-primary w-100" type="submit">Tambah Section</button>
