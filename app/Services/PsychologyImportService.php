@@ -32,13 +32,17 @@ class PsychologyImportService
             return $this->error(422, 'VALIDATION_FAILED', 'Pilih dokumen Word DOCX valid dengan ukuran maksimal 5 MB.');
         }
 
+        $mediaIds = [];
         try {
-            $rows = $this->parseOffice($file->getTempName(), $extension);
+            $rows = $this->parseOffice($file->getTempName(), $extension, $actor, $mediaIds);
         } catch (Throwable $e) {
+            $this->discardMediaIds($mediaIds);
             return $this->error(422, 'IMPORT_INVALID', $e->getMessage());
         }
-        if (!$rows || count($rows) > self::MAX_ROWS)
+        if (!$rows || count($rows) > self::MAX_ROWS) {
+            $this->discardMediaIds($mediaIds);
             return $this->error(422, 'IMPORT_INVALID', 'File harus berisi 1–200 baris item.');
+        }
 
         $db->transBegin();
         try {
@@ -67,6 +71,7 @@ class PsychologyImportService
             return $this->validate($versionId, $jobId, $actor);
         } catch (Throwable $e) {
             $db->transRollback();
+            $this->discardMediaIds($mediaIds);
             log_message('error', 'Psychology import staging failed: {message}', ['message' => $e->getMessage()]);
             return $this->error(409, 'STATE_CONFLICT', 'Staging impor tidak dapat dibuat.');
         }
@@ -570,32 +575,107 @@ class PsychologyImportService
         return $this->template('docx', $versionId);
     }
 
-    private function parseOffice(string $path, string $extension): array
+    private function parseOffice(string $path, string $extension, array $actor, array &$mediaIds): array
     {
-        if (!extension_loaded('zip') || !extension_loaded('dom')) throw new RuntimeException('Ekstensi PHP zip dan DOM diperlukan.');
+        if (!extension_loaded('zip') || !extension_loaded('dom'))
+            throw new RuntimeException('Ekstensi PHP zip dan DOM diperlukan.');
         $zip = new ZipArchive();
         if ($zip->open($path) !== true) throw new RuntimeException('File Office tidak valid.');
         try {
             if ($zip->numFiles > 250) throw new RuntimeException('Dokumen terlalu kompleks.');
             $total = 0;
             for ($i = 0; $i < $zip->numFiles; $i++) {
-                $entry = $zip->statIndex($i); $entryName = (string) ($entry['name'] ?? '');
+                $entry = $zip->statIndex($i);
+                $entryName = (string) ($entry['name'] ?? '');
                 $total += (int) ($entry['size'] ?? 0);
                 if ($total > self::MAX_UNCOMPRESSED) throw new RuntimeException('Ukuran hasil ekstraksi melebihi batas.');
                 if (str_contains($entryName, '..') || str_contains($entryName, 'vbaProject'))
                     throw new RuntimeException('Path traversal atau dokumen bermakro tidak didukung.');
                 if (str_ends_with($entryName, '.rels')) {
                     $rel = $zip->getFromIndex($i);
-                    if (is_string($rel) && preg_match('/TargetMode\s*=\s*["\']External["\']/i', $rel))
+                    if (is_string($rel) && preg_match('/TargetMode\\s*=\\s*["\\']External["\\']/i', $rel))
                         throw new RuntimeException('Relasi eksternal Office tidak didukung.');
                 }
             }
             if ($extension !== 'docx') throw new RuntimeException('Psikologi V1 hanya menerima dokumen Word DOCX.');
-            return $this->parseDocx($zip);
-        } finally { $zip->close(); }
+            $imageMap = $this->extractDocxImages($zip, $actor, $mediaIds);
+            return $this->parseDocx($zip, $imageMap);
+        } catch (Throwable $e) {
+            $this->discardMediaIds($mediaIds);
+            $mediaIds = [];
+            throw $e;
+        } finally {
+            $zip->close();
+        }
     }
 
-    private function parseDocx(ZipArchive $zip): array
+    private function extractDocxImages(ZipArchive $zip, array $actor, array &$mediaIds): array
+    {
+        $documentXml = $zip->getFromName('word/document.xml');
+        if ($documentXml === false) throw new RuntimeException('Konten DOCX tidak ditemukan.');
+        $documentXPath = new DOMXPath($this->xmlDocument($documentXml));
+        $blips = $documentXPath->query('//*[local-name()="blip"]');
+        if ($documentXPath->query('//*[local-name()="imagedata"]')->length > 0)
+            throw new RuntimeException('Format gambar lama/VML tidak didukung. Sisipkan gambar sebagai gambar Word biasa.');
+        if ($blips->length < 1) return [];
+        if ($blips->length > 20) throw new RuntimeException('Maksimal 20 gambar dalam satu dokumen.');
+
+        $usedRelationships = [];
+        foreach ($blips as $blip) {
+            $relationshipId = $blip->getAttributeNS(
+                'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+                'embed'
+            );
+            if ($relationshipId === '') throw new RuntimeException('Relasi gambar DOCX tidak lengkap.');
+            $usedRelationships[$relationshipId] = true;
+        }
+
+        $relationshipsXml = $zip->getFromName('word/_rels/document.xml.rels');
+        if ($relationshipsXml === false) throw new RuntimeException('Daftar relasi gambar DOCX tidak ditemukan.');
+        $relationshipsXPath = new DOMXPath($this->xmlDocument($relationshipsXml));
+        $relationshipMap = [];
+        foreach ($relationshipsXPath->query('//*[local-name()="Relationship"]') as $relationship) {
+            $id = $relationship->getAttribute('Id');
+            if (!isset($usedRelationships[$id])) continue;
+            $type = $relationship->getAttribute('Type');
+            $target = $relationship->getAttribute('Target');
+            $targetMode = strtolower($relationship->getAttribute('TargetMode'));
+            if ($targetMode === 'external' || !str_ends_with($type, '/image') || $target === '')
+                throw new RuntimeException('Relasi gambar eksternal atau tidak valid ditolak.');
+            $target = str_replace('\\', '/', $target);
+            $entryName = str_starts_with($target, '/') ? ltrim($target, '/') : 'word/' . ltrim($target, '/');
+            if (!preg_match('~^word/media/[A-Za-z0-9._-]+$~D', $entryName)
+                || str_contains($entryName, '..')) {
+                throw new RuntimeException('Lokasi gambar DOCX berada di luar folder media yang diizinkan.');
+            }
+            $relationshipMap[$id] = $entryName;
+        }
+        if (count($relationshipMap) !== count($usedRelationships))
+            throw new RuntimeException('Salah satu relasi gambar DOCX tidak ditemukan.');
+
+        $assetByTarget = [];
+        $imageMap = [];
+        $totalImageBytes = 0;
+        $mediaService = new QuestionMediaService();
+        foreach (array_keys($usedRelationships) as $relationshipId) {
+            $entryName = $relationshipMap[$relationshipId];
+            if (!isset($assetByTarget[$entryName])) {
+                $bytes = $zip->getFromName($entryName);
+                if (!is_string($bytes) || $bytes === '') throw new RuntimeException('Data gambar DOCX tidak dapat dibaca.');
+                $size = strlen($bytes);
+                if ($size > 5 * 1024 * 1024) throw new RuntimeException('Setiap gambar maksimal 5 MB.');
+                $totalImageBytes += $size;
+                if ($totalImageBytes > 10 * 1024 * 1024) throw new RuntimeException('Total ukuran gambar maksimal 10 MB.');
+                $assetId = $mediaService->importImage($bytes, (int) ($actor['user_id'] ?? 0));
+                $assetByTarget[$entryName] = $assetId;
+                $mediaIds[] = $assetId;
+            }
+            $imageMap[$relationshipId] = $assetByTarget[$entryName];
+        }
+        return $imageMap;
+    }
+
+    private function parseDocx(ZipArchive $zip, array $imageMap = []): array
     {
         $xml = $zip->getFromName('word/document.xml');
         if ($xml === false) throw new RuntimeException('Konten DOCX tidak ditemukan.');
@@ -603,22 +683,49 @@ class PsychologyImportService
         $tables = $xp->query('//*[local-name()="body"]/*[local-name()="tbl"]');
         if ($tables->length !== 1) throw new RuntimeException('DOCX harus memiliki tepat satu tabel data impor.');
         $table = $tables->item(0);
+        if ($xp->query('//*[local-name()="blip"]')->length !== $xp->query('.//*[local-name()="blip"]', $table)->length)
+            throw new RuntimeException('Gambar hanya boleh ditempatkan pada tabel butir, bukan header atau area lain dokumen.');
+
         $rows = [];
         foreach ($xp->query('./*[local-name()="tr"]', $table) as $tr) {
             $cells = [];
-            foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) {
+            foreach ($xp->query('./*[local-name()="tc"]', $tr) as $cellIndex => $tc) {
                 $paragraphs = [];
                 foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
                     $text = '';
                     foreach ($xp->query('.//*[local-name()="t"]', $paragraph) as $part) $text .= $part->textContent;
                     if (trim($text) !== '') $paragraphs[] = trim($text);
                 }
-                $cells[] = implode("\n", $paragraphs);
+                $images = $xp->query('.//*[local-name()="blip"]', $tc);
+                if ($images->length > 0 && $cellIndex !== 5)
+                    throw new RuntimeException('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan.');
+                foreach ($images as $image) {
+                    $relationshipId = $image->getAttributeNS(
+                        'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+                        'embed'
+                    );
+                    if (!isset($imageMap[$relationshipId]))
+                        throw new RuntimeException('Referensi gambar DOCX tidak dapat dipetakan.');
+                    $paragraphs[] = '[[media:' . (int) $imageMap[$relationshipId] . ']]';
+                }
+                $cells[] = implode("\\n", $paragraphs);
             }
             $rows[] = $cells;
             if (count($rows) > self::MAX_ROWS + 1) throw new RuntimeException('Maksimal 200 item per file.');
         }
         return $this->rowsToPayload($rows);
+    }
+
+    private function discardMediaIds(array $mediaIds): void
+    {
+        if (!$mediaIds) return;
+        $service = new QuestionMediaService();
+        foreach (array_unique(array_map('intval', $mediaIds)) as $mediaId) {
+            try { $service->discardImport($mediaId); }
+            catch (Throwable $e) {
+                log_message('warning', 'Pembersihan media staging Psikologi dilewati: {message}', ['message' => $e->getMessage()]);
+            }
+        }
     }
 
     private function parseXlsx(ZipArchive $zip): array
