@@ -361,7 +361,8 @@ class PsychologyInstrumentService
         if ($sectionId < 1 || !preg_match('/^[A-Za-z0-9._:-]{1,64}$/D', $stableKey)
             || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
             || trim($content) === '' || $sequence < 1 || $maxPoint < 0 || !is_bool($reverse)
-            || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)) {
+            || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)
+            || ($itemType === 'MOST_LEAST' && count($options) < 2)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Data item psikologi belum valid.');
         }
 
@@ -476,7 +477,8 @@ class PsychologyInstrumentService
         $dimensionMap = $payload['dimension_map'] ?? [];
         if ($itemId < 1 || $sectionId < 1 || $sequence < 1 || trim($content) === ''
             || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
-            || $maxPoint < 0 || !is_bool($reverse) || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)) {
+            || $maxPoint < 0 || !is_bool($reverse) || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)
+            || ($itemType === 'MOST_LEAST' && count($options) < 2)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Revisi item Psikologi belum valid.');
         }
 
@@ -688,6 +690,67 @@ class PsychologyInstrumentService
         }
     }
 
+    public function saveScoringConfig(int $versionId, array $payload, array $actor = []): array
+    {
+        $scoring = $payload['scoring'] ?? null;
+        if (!is_array($scoring)) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Konfigurasi scoring harus berupa objek scoring.');
+        }
+        $normalization = $scoring['normalization'] ?? [];
+        if (!is_array($normalization)) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Konfigurasi normalisasi tidak valid.');
+        }
+        $formula = strtoupper(trim($this->scalar($normalization['formula'] ?? '')));
+        if (!in_array($formula, ['', 'PERCENT_OF_MAX'], true)) {
+            return $this->error(422, 'UNSUPPORTED_NORMALIZATION', 'Formula normalisasi yang didukung saat ini hanya PERCENT_OF_MAX.');
+        }
+
+        $db = Database::connect();
+        $db->transBegin();
+        try {
+            $version = $this->versionForUpdate($db, $versionId);
+            if ($version === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
+            }
+            if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'VERSION_LOCKED', 'Konfigurasi scoring hanya dapat diubah pada versi DRAFT yang belum terkunci.');
+            }
+            $config = json_decode((string) ($version['config_json'] ?? ''), true);
+            $config = is_array($config) ? $config : [];
+            if ($formula === '') {
+                unset($config['scoring']['normalization']);
+                if (isset($config['scoring']) && $config['scoring'] === []) unset($config['scoring']);
+            } else {
+                $config['scoring'] = is_array($config['scoring'] ?? null) ? $config['scoring'] : [];
+                $config['scoring']['normalization'] = ['formula' => $formula, 'scale_min' => 0, 'scale_max' => 100];
+            }
+            $db->table('psych_instrument_version')->where('id', $versionId)->update([
+                'config_json' => $config ? json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
+                'fingerprint' => null,
+            ]);
+            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+                'UPDATE_PSYCHOLOGY_SCORING_CONFIG', 'MASTER_UJIAN',
+                'Mengubah konfigurasi scoring versi psikologi #' . $versionId,
+                (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+                'psych_instrument_version', $versionId,
+                ['config_json' => $version['config_json'] ?? null],
+                ['config_json' => $config]);
+            if ($db->transStatus() === false || $db->transCommit() === false) {
+                throw new RuntimeException('Commit scoring configuration failed.');
+            }
+            return ['ok' => true, 'status' => 200, 'data' => [
+                'version_id' => $versionId,
+                'normalization' => $formula === '' ? null : $config['scoring']['normalization'],
+            ]];
+        } catch (Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Save Psychology scoring config failed: {message}', ['message' => $e->getMessage()]);
+            return $this->error(409, 'SCORING_CONFIG_FAILED', 'Konfigurasi scoring tidak dapat disimpan.');
+        }
+    }
+
     public function preflight(int $versionId): array
     {
         $db = Database::connect();
@@ -731,6 +794,19 @@ class PsychologyInstrumentService
             if (trim((string) $item['content_html']) === '') $errors[] = 'Konten item #' . $item['psych_item_id'] . ' kosong.';
             if (isset($seen[(int) $item['sequence_no']])) $errors[] = 'Urutan item duplikat.';
             $seen[(int) $item['sequence_no']] = true;
+            $itemType = strtoupper((string) $item['item_type']);
+            if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE'], true)
+                && (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
+                $errors[] = 'Item ' . $itemType . ' #' . $item['psych_item_id'] . ' harus menggunakan SINGLE_CHOICE.';
+            }
+            if ($itemType === 'MOST_LEAST') {
+                if ($item['section_type'] !== 'OBJECTIVE' || (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
+                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' harus berada pada section OBJECTIVE dengan response mode SINGLE_CHOICE.';
+                }
+                if ((string) $version['scoring_model'] !== 'MATRIX') {
+                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' memerlukan model scoring MATRIX.';
+                }
+            }
         }
         $versionDimensionIds = array_map('intval', array_column(
             $db->table('psych_version_dimension')->select('psych_dimension_id')
@@ -768,6 +844,11 @@ class PsychologyInstrumentService
                 }
             }
         }
+        $versionConfig = json_decode((string) ($version['config_json'] ?? ''), true);
+        $normalizationFormula = strtoupper((string) ($versionConfig['scoring']['normalization']['formula'] ?? ''));
+        if ($normalizationFormula !== '' && $normalizationFormula !== 'PERCENT_OF_MAX') {
+            $errors[] = 'Formula normalisasi scoring tidak didukung.';
+        }
         $dimensionCount = count($versionDimensionIds);
         if ((string) $version['scoring_model'] === 'MATRIX') {
             if ($dimensionCount < 1) $errors[] = 'Model scoring MATRIX memerlukan minimal satu dimensi.';
@@ -784,36 +865,61 @@ class PsychologyInstrumentService
                     ->select('psych_option_id, psych_dimension_id, points, response_role')
                     ->where('psych_item_revision_id', (int) $item['psych_item_revision_id'])
                     ->get()->getResultArray();
-                if ((int) ($item['reverse_scoring'] ?? 0) === 1
-                    || array_filter($matrixRows, static fn(array $row): bool => (string) $row['response_role'] === 'REVERSE')) {
+                $hasReverseRole = (bool) array_filter($matrixRows,
+                    static fn(array $row): bool => (string) $row['response_role'] === 'REVERSE');
+                if ((int) ($item['reverse_scoring'] ?? 0) === 1 && $hasReverseRole) {
                     $errors[] = 'Item #' . $item['psych_item_id']
-                        . ' menggunakan reverse scoring yang rumusnya belum ditetapkan; versi tidak dapat dipublikasikan.';
+                        . ' tidak boleh mengaktifkan reverse_scoring item dan response_role REVERSE sekaligus.';
+                }
+                if (($hasReverseRole || (int) ($item['reverse_scoring'] ?? 0) === 1)
+                    && !in_array((string) $item['response_mode'], ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
+                    $errors[] = 'Reverse scoring hanya didukung pada item pilihan tunggal (#' . $item['psych_item_id'] . ').';
+                }
+                if (strtoupper((string) $item['item_type']) === 'MOST_LEAST'
+                    && ($hasReverseRole || (int) ($item['reverse_scoring'] ?? 0) === 1)) {
+                    $errors[] = 'MOST_LEAST tidak boleh menggunakan reverse scoring.';
                 }
                 $optionPoints = [];
                 $seenMatrixTuples = [];
                 $validOptionIds = array_fill_keys(array_map(
                     static fn(array $option): int => (int) $option['id'], $optionRows
                 ), true);
+                $dimensionScaleMaxima = [];
+                foreach ($matrixRows as $matrixRow) {
+                    if ((string) $matrixRow['response_role'] === 'SELECT') {
+                        $dimensionId = (int) $matrixRow['psych_dimension_id'];
+                        $dimensionScaleMaxima[$dimensionId] = max(
+                            (float) ($dimensionScaleMaxima[$dimensionId] ?? 0),
+                            (float) $matrixRow['points']
+                        );
+                    }
+                }
                 foreach ($matrixRows as $matrixRow) {
                     $optionId = (int) $matrixRow['psych_option_id'];
                     $dimensionId = (int) ($matrixRow['psych_dimension_id'] ?? 0);
-                    $role = (string) $matrixRow['response_role'];
+                    $role = strtoupper((string) $matrixRow['response_role']);
+                    $points = (float) $matrixRow['points'];
                     if (!isset($validOptionIds[$optionId])) {
                         $errors[] = 'Matriks item #' . $item['psych_item_id']
                             . ' menunjuk opsi yang bukan bagian dari revisi item.';
                     }
-                    if (!in_array($role, ['SELECT', 'IGNORE', 'MOST', 'LEAST', 'REVERSE'], true)) {
-                        $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki response role tidak dikenal.';
+                    if (!in_array($role, ['SELECT', 'IGNORE', 'MOST', 'LEAST', 'REVERSE'], true)
+                        || !is_finite($points) || $points < 0) {
+                        $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki response role/poin tidak valid.';
                     }
                     $tuple = $optionId . ':' . $dimensionId;
-                    if (isset($seenMatrixTuples[$tuple])) {
+                    $tupleKey = (string) $item['response_mode'] === 'MOST_LEAST' ? $tuple . ':' . $role : $tuple;
+                    if (isset($seenMatrixTuples[$tupleKey])) {
                         $errors[] = 'Matriks item #' . $item['psych_item_id']
-                            . ' memiliki aturan ganda untuk opsi dan dimensi yang sama.';
+                            . ' memiliki aturan ganda untuk opsi, dimensi, dan peran yang sama.';
                     }
-                    $seenMatrixTuples[$tuple] = true;
+                    $seenMatrixTuples[$tupleKey] = true;
                     if ($role !== 'IGNORE') {
-                        $optionPoints[$optionId][$role] = ($optionPoints[$optionId][$role] ?? 0.0)
-                            + (float) $matrixRow['points'];
+                        if ($role === 'REVERSE') {
+                            $points = max(0.0, (float) ($dimensionScaleMaxima[$dimensionId] ?? 0) - $points);
+                            $role = 'SELECT';
+                        }
+                        $optionPoints[$optionId][$role] = ($optionPoints[$optionId][$role] ?? 0.0) + $points;
                     }
                 }
                 $responseMode = (string) ($item['response_mode'] ?? '');
@@ -830,23 +936,27 @@ class PsychologyInstrumentService
                 }
                 if ($responseMode === 'MOST_LEAST') {
                     $maximumPossible = 0.0;
-                    foreach ($optionRows as $mostOption) {
-                        foreach ($optionRows as $leastOption) {
-                            if ((int) $mostOption['id'] === (int) $leastOption['id']) continue;
-                            $pairScore = (float) ($optionPoints[(int) $mostOption['id']]['MOST'] ?? 0)
-                                + (float) ($optionPoints[(int) $leastOption['id']]['LEAST'] ?? 0);
-                            $maximumPossible = max($maximumPossible, $pairScore);
-                        }
+                    foreach ($optionRows as $mostOption) foreach ($optionRows as $leastOption) {
+                        if ((int) $mostOption['id'] === (int) $leastOption['id']) continue;
+                        $pairScore = (float) ($optionPoints[(int) $mostOption['id']]['MOST'] ?? 0)
+                            + (float) ($optionPoints[(int) $leastOption['id']]['LEAST'] ?? 0);
+                        $maximumPossible = max($maximumPossible, $pairScore);
                     }
                 } else {
                     $possibleScores = array_map(static function (array $roles): float {
-                        return (float) ($roles['SELECT'] ?? $roles['REVERSE'] ?? 0.0);
+                        return (float) ($roles['SELECT'] ?? 0.0);
                     }, $optionPoints);
-                    $maximumPossible = in_array($responseMode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)
-                        ? max([0.0, ...$possibleScores])
-                        : array_sum(array_map(static fn(float $score): float => max(0.0, $score), $possibleScores));
+                    if ((int) ($item['reverse_scoring'] ?? 0) === 1) {
+                        $scaleMaximum = array_sum($dimensionScaleMaxima);
+                        $maximumPossible = $possibleScores
+                            ? max(0.0, $scaleMaximum - min($possibleScores)) : 0.0;
+                    } elseif (in_array($responseMode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
+                        $maximumPossible = max([0.0, ...$possibleScores]);
+                    } else {
+                        $maximumPossible = array_sum(array_map(static fn(float $score): float => max(0.0, $score), $possibleScores));
+                    }
                 }
-                if ($maximumPossible > (float) $item['max_point'] + 0.0001) {
+                if (abs($maximumPossible - (float) $item['max_point']) > 0.0001) {
                     $errors[] = 'Skor maksimum matriks item #' . $item['psych_item_id']
                         . ' melebihi Max Point yang ditetapkan (' . $item['max_point'] . ').';
                 }

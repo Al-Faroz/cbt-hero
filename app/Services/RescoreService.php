@@ -25,6 +25,14 @@ class RescoreService
                 $db->transRollback();
                 return $this->error(404, 'NOT_FOUND', 'Jadwal tidak ditemukan.');
             }
+            if ($jadwal['psych_instrument_id'] !== null
+                && !(new PermissionService())->hasPermission(
+                    (string) ($actor['role'] ?? ''),
+                    PermissionService::PSYCHOLOGY_SCORING
+                )) {
+                $db->transRollback();
+                return $this->error(403, 'FORBIDDEN', 'Anda tidak memiliki izin rescore hasil Psikologi.');
+            }
             if ($jadwal['jenis_jadwal'] !== 'MAIN' || $jadwal['parent_jadwal_id'] !== null) {
                 $db->transRollback();
                 return $this->error(422, 'ROOT_SCHEDULE_REQUIRED', 'Rescore dilakukan dari Jadwal utama, bukan Jadwal Susulan.');
