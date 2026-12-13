@@ -51,7 +51,7 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         $source = $this->source('Services/PsychologyInstrumentService.php');
         self::assertStringContainsString('mb_strlen($interpretation) > 2000', $source);
         self::assertStringContainsString('isValidNormGroup($group)', $source);
-        self::assertStringContainsString("'interpretation' => $interpretation", $source);
+        self::assertStringContainsString("'interpretation' => \\$interpretation", $source);
     }
 
     public function testVisualAuthoringAndMediaPreviewControlsArePresentAndWired(): void
