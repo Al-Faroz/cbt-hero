@@ -252,13 +252,13 @@
             <section class="manager-section-card mb-3" id="psychImportPanel" data-psych-step-panel="import">
                 <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
                     <div><h3 class="h6 mb-1">Impor Instrumen dari Word</h3>
-                        <p class="small text-secondary mb-2">Gunakan template Word. Isi satu baris untuk setiap butir; pilihan jawaban ditulis per baris (contoh A. Pernyataan), bukan JSON.</p>
+                        <p class="small text-secondary mb-2">Gunakan template Word sesuai versi. Isi satu baris untuk setiap butir dan tuliskan setiap pilihan respons pada baris tersendiri.</p>
                         <a href="#" id="psychDownloadTemplate" aria-disabled="true">Unduh Template Word sesuai Versi</a>
                         <details class="small mt-2"><summary>Panduan pedoman skor dan alokasi dimensi</summary>
-                            <p class="mb-1">Pedoman skor: satu aturan per baris dengan format <code>KODE_OPSI | KODE_DIMENSI | PERAN | POIN</code>. Untuk Forced Choice gunakan peran MOST, LEAST, atau IGNORE.</p>
-                            <p class="mb-0">Alokasi dimensi: satu baris per dimensi dengan format <code>KODE_DIMENSI | PERSENTASE</code>. Gunakan kode dimensi yang sudah dibuat pada versi ini.</p>
+                            <p class="mb-1">Pedoman skor: isi tabel pada setiap butir, satu baris untuk setiap kombinasi opsi dan dimensi. Untuk MOST_LEAST gunakan peran MOST, LEAST, atau IGNORE; poin LEAST boleh negatif.</p>
+                            <p class="mb-0">Alokasi dimensi: isi bobot pada tabel dimensi yang disediakan. Total bobot seluruh dimensi harus 100%.</p>
                         </details>
-                    </div><span class="badge text-bg-warning">Maks. 200 item / 5 MB</span>
+                    </div><span class="badge text-bg-warning">Maks. 200 butir / DOCX 5 MB · 20 gambar · 10 MB total</span>
                 </div>
                 <form id="psychImportForm" class="row g-2 align-items-end mt-2">
                     <div class="col-md-8"><label class="cbt-form-label" for="psychImportFile">Dokumen Word (.docx)</label>
