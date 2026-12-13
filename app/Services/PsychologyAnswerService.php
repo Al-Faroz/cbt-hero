@@ -180,6 +180,23 @@ class PsychologyAnswerService
      * Reject the response at ingestion instead of ACKing a score that cannot
      * later be reproduced safely in the result snapshot.
      */
+    private function scoreMostLeast($db, int $revisionId, string $most, string $least): float
+    {
+        $rows = $db->table('psych_scoring_matrix AS sm')
+            ->select('o.option_key, sm.points, sm.response_role')
+            ->join('psych_option AS o', 'o.id = sm.psych_option_id')
+            ->where('sm.psych_item_revision_id', $revisionId)
+            ->whereIn('o.option_key', [$most, $least])->get()->getResultArray();
+        $score = 0.0;
+        foreach ($rows as $row) {
+            if (($row['response_role'] === 'MOST' && $row['option_key'] === $most)
+                || ($row['response_role'] === 'LEAST' && $row['option_key'] === $least)) {
+                $score += (float) $row['points'];
+            }
+        }
+        return $score;
+    }
+
     private function matrixContractIsScorable($db, array $item): bool
     {
         $revisionId = (int) ($item['psych_item_revision_id'] ?? 0);
