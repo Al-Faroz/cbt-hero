@@ -98,7 +98,7 @@ final class PsychologyImportContractTest extends CIUnitTestCase
             $source,
             "\$db->table('psych_import_staging_items')->like('payload_json', \$token, 'both')->countAllResults()"
         ));
-        self::assertSame(2, substr_count($source, '|| \$psychStagingRefs > 0'));
+        self::assertSame(2, substr_count($source, '|| $psychStagingRefs > 0'));
     }
 
 }
