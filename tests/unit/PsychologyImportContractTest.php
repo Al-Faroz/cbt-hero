@@ -221,7 +221,6 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         } catch (RuntimeException $exception) {
             self::assertStringContainsString('Maksimal 20 gambar', $exception->getMessage());
         } finally {
-            if ($zip->status === ZipArchive::ER_OK) $zip->close();
             @unlink($path);
         }
     }
@@ -259,7 +258,6 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         } catch (RuntimeException $exception) {
             self::assertStringContainsString('Setiap gambar maksimal 5 MB', $exception->getMessage());
         } finally {
-            if ($zip->status === ZipArchive::ER_OK) $zip->close();
             @unlink($path);
         }
     }
