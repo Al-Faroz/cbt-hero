@@ -645,7 +645,8 @@ class PsychologyImportService
             $target = str_replace('\\', '/', $target);
             $entryName = str_starts_with($target, '/') ? ltrim($target, '/') : 'word/' . ltrim($target, '/');
             if (!preg_match('~^word/media/[A-Za-z0-9._-]+$~D', $entryName)
-                || str_contains($entryName, '..')) {
+                || str_contains($entryName, '..')
+                || !preg_match('/\\.(?:jpe?g|png|webp)$/iD', $entryName)) {
                 throw new RuntimeException('Lokasi gambar DOCX berada di luar folder media yang diizinkan.');
             }
             $relationshipMap[$id] = $entryName;
