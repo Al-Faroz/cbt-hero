@@ -13,8 +13,9 @@
         <a class="btn btn-outline-primary btn-sm" href="#psychIdentityPanel">1. Identitas</a>
         <a class="btn btn-outline-primary btn-sm" href="#psychStructurePanel">2. Struktur</a>
         <a class="btn btn-outline-primary btn-sm" href="#psychItemsPanel">3. Butir</a>
-        <a class="btn btn-outline-primary btn-sm" href="#psychImportPanel">4. Template Word & Impor</a>
+        <a class="btn btn-outline-primary btn-sm" href="#psychImportPanel">4. Template Word, Impor & Publikasi</a>
     </nav>
+    <p class="small text-secondary mb-3">Ikuti urutan kerja: identitas instrumen → Bagian dan dimensi → butir melalui Editor Manual atau Template Word → validasi dan publikasi versi.</p>
     <div class="row g-3">
         <div class="col-xl-4">
             <section class="manager-section-card h-100" id="psychIdentityPanel">
