@@ -94,4 +94,18 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString("'/identity', 'PUT'", $script);
     }
 
+    public function testSectionPlannedItemCountIsPersistedAndCappedAcrossVersion(): void
+    {
+        $service = $this->source('Services/PsychologyInstrumentService.php');
+        $view = file_get_contents(ROOTPATH . 'app/Views/manager/psychology/instruments.php');
+        $script = file_get_contents(ROOTPATH . 'assets/js/manager-psychology-instruments.js');
+        self::assertIsString($view);
+        self::assertIsString($script);
+        self::assertStringContainsString("'planned_item_count' => \$plannedItemCount", $service);
+        self::assertStringContainsString('Total rencana butir seluruh bagian tidak boleh melebihi 200.', $service);
+        self::assertStringContainsString('psychSectionPlannedCount', $view);
+        self::assertStringContainsString('planned_item_count:', $script);
+        self::assertStringContainsString('planned_item_count', $service);
+    }
+
 }
