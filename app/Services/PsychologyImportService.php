@@ -769,12 +769,13 @@ class PsychologyImportService
         $rows = [];
         $nestedRowsTotal = 0;
         foreach ($xp->query('./*[local-name()="tr"]', $table) as $tr) {
+            $isHeaderRow = $rows === [];
             $cells = [];
             $cellIndex = 0;
             foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) {
                 $paragraphs = [];
                 foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
-                    if ($cellIndex === 5) {
+                    if ($cellIndex === 5 && !$isHeaderRow) {
                         $html = $this->docxParagraphHtml($paragraph, $xp);
                         if ($html !== '') $paragraphs[] = $html;
                     } else {
@@ -784,8 +785,8 @@ class PsychologyImportService
                     }
                 }
                 $images = $xp->query('.//*[local-name()="blip"]', $tc);
-                if ($images->length > 0 && $cellIndex !== 5)
-                    throw new RuntimeException('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan.');
+                if ($images->length > 0 && ($cellIndex !== 5 || $isHeaderRow))
+                    throw new RuntimeException('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan pada baris butir.');
                 foreach ($images as $image) {
                     $relationshipId = $image->getAttributeNS(
                         'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
