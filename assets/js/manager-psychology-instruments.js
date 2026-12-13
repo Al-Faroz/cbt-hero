@@ -321,7 +321,7 @@
         const plannedCount = section => {
             let metadata = {};
             try { metadata = JSON.parse(section.metadata_json || '{}'); } catch (_) {}
-            return Math.max(1, Math.min(200, Number(metadata.planned_item_count || 5), Math.max(1, (section.items || []).length)));
+            return Math.max(1, Math.min(200, Math.max(Number(metadata.planned_item_count || 5), (section.items || []).length)));
         };
         const plannedTotal = sections.reduce((sum, section) => sum + plannedCount(section), 0);
         const enteredTotal = sections.reduce((sum, section) => sum + (section.items || []).length, 0);
