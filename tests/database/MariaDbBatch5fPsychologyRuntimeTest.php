@@ -507,12 +507,53 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $parsed = $parse->invoke($service, $zip, $imageMap);
             self::assertStringContainsString('[[media:' . $assetId . ']]', $parsed[0]['payload']['content_html']);
 
+            $db = Database::connect();
+            $suffix = strtoupper(substr(bin2hex(random_bytes(6)), 0, 8));
+            $db->table('kegiatan')->insert([
+                'nama' => 'Media Staging ' . $suffix, 'jenis' => 'PSIKOLOGIS',
+                'tahun_pelajaran' => '2026/2027', 'semester' => 'GENAP', 'status' => 'DRAFT',
+            ]);
+            $kegiatanId = (int) $db->insertID();
+            $db->table('psych_instrument')->insert([
+                'kegiatan_id' => $kegiatanId, 'nama' => 'Media Staging ' . $suffix,
+                'category' => 'PERSONALITY', 'status' => 'DRAFT', 'scoring_model' => 'MATRIX',
+            ]);
+            $instrumentId = (int) $db->insertID();
+            $db->table('psych_instrument_version')->insert([
+                'psych_instrument_id' => $instrumentId, 'version_no' => 1,
+                'version_label' => 'v1', 'status' => 'DRAFT', 'scoring_model' => 'MATRIX',
+            ]);
+            $versionId = (int) $db->insertID();
+            $db->table('psych_import_jobs')->insert([
+                'psych_instrument_version_id' => $versionId, 'original_filename' => 'image.docx',
+                'file_format' => 'docx', 'status' => 'STAGED', 'total_rows' => 1,
+            ]);
+            $jobId = (int) $db->insertID();
+            $db->table('psych_import_staging_items')->insert([
+                'psych_import_job_id' => $jobId, 'row_no' => 2,
+                'payload_json' => json_encode(['content_html' => '<p>[[media:' . $assetId . ']]</p>']),
+                'validation_status' => 'PENDING',
+            ]);
+
+            (new \App\Services\QuestionMediaService())->discardImport($assetId);
+            self::assertFileExists($storedPath);
+            self::assertNotNull($db->table('media_assets')->where('id', $assetId)->get()->getRowArray());
+
+            $db->table('psych_import_staging_items')->where('psych_import_job_id', $jobId)->delete();
+            $db->table('psych_import_jobs')->where('id', $jobId)->delete();
             (new \App\Services\QuestionMediaService())->discardImport($assetId);
             self::assertFileDoesNotExist($storedPath);
-            self::assertNull(Database::connect()->table('media_assets')->where('id', $assetId)->get()->getRowArray());
+            self::assertNull($db->table('media_assets')->where('id', $assetId)->get()->getRowArray());
             $mediaIds = [];
         } finally {
             if ($zip->status === ZipArchive::ER_OK) $zip->close();
+            if (isset($jobId)) {
+                Database::connect()->table('psych_import_staging_items')->where('psych_import_job_id', $jobId)->delete();
+                Database::connect()->table('psych_import_jobs')->where('id', $jobId)->delete();
+            }
+            if (isset($versionId)) Database::connect()->table('psych_instrument_version')->where('id', $versionId)->delete();
+            if (isset($instrumentId)) Database::connect()->table('psych_instrument')->where('id', $instrumentId)->delete();
+            if (isset($kegiatanId)) Database::connect()->table('kegiatan')->where('id', $kegiatanId)->delete();
             foreach ($mediaIds as $mediaId) {
                 try { (new \App\Services\QuestionMediaService())->discardImport((int) $mediaId); } catch (Throwable $e) {}
             }
