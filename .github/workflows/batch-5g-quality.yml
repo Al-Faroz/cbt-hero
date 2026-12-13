@@ -59,7 +59,7 @@ jobs:
             node --check "$file"
           done < /tmp/js-files.txt
       - name: PHPUnit — Batch 5G integration contracts
-        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter 'Batch5gIntegrationContractTest|Psychology(NormGroupValidation|RouteAuthorization)Test'
+        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter 'Batch5gIntegrationContractTest|Batch5hAuthoringContractTest|Psychology(NormGroupValidation|RouteAuthorization)Test'
 
   mariadb-integration:
     name: MariaDB 10.4 — ordered migrations and Psychology runtime
