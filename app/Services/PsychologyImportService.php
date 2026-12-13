@@ -485,7 +485,7 @@ class PsychologyImportService
                     foreach ($xp->query('.//*[local-name()="t"]', $paragraph) as $part) $text .= $part->textContent;
                     if (trim($text) !== '') $paragraphs[] = trim($text);
                 }
-                $cells[] = implode("\\n", $paragraphs);
+                $cells[] = implode("\n", $paragraphs);
             }
             $rows[] = $cells;
             if (count($rows) > self::MAX_ROWS + 1) throw new RuntimeException('Maksimal 200 item per file.');
@@ -558,14 +558,14 @@ class PsychologyImportService
             if (!array_filter($values, static fn($value) => trim((string) $value) !== '')) continue;
             $data = array_combine(self::HEADERS, $values);
             $options = [];
-            foreach (preg_split('/\\R/u', trim((string) $data['Pilihan Jawaban'])) as $line) {
+            foreach (preg_split('/\R/u', trim((string) $data['Pilihan Jawaban'])) as $line) {
                 if (trim($line) === '') continue;
-                if (!preg_match('/^([A-Za-z0-9_-]{1,32})[.)|:]\\s*(.+)$/u', trim($line), $match))
+                if (!preg_match('/^([A-Za-z0-9_-]{1,32})[.)|:]\s*(.+)$/u', trim($line), $match))
                     throw new RuntimeException('Pilihan jawaban baris ' . ($index + 2) . ' harus ditulis per baris, contoh: A. Teks pilihan.');
                 $options[] = ['option_key' => strtoupper($match[1]), 'content_html' => $this->safeTextHtml($match[2])];
             }
             $scoreMap = [];
-            foreach (preg_split('/\\R/u', trim((string) $data['Pedoman Skor'])) as $line) {
+            foreach (preg_split('/\R/u', trim((string) $data['Pedoman Skor'])) as $line) {
                 if (trim($line) === '') continue;
                 $parts = array_map('trim', explode('|', $line));
                 if (count($parts) !== 4 || !is_numeric($parts[3]))
@@ -574,7 +574,7 @@ class PsychologyImportService
                     'response_role' => strtoupper($parts[2]), 'points' => (float) $parts[3]];
             }
             $dimensionMap = [];
-            foreach (preg_split('/\\R/u', trim((string) $data['Alokasi Dimensi'])) as $line) {
+            foreach (preg_split('/\R/u', trim((string) $data['Alokasi Dimensi'])) as $line) {
                 if (trim($line) === '') continue;
                 $parts = array_map('trim', explode('|', $line));
                 if (count($parts) !== 2 || !is_numeric($parts[1]))
