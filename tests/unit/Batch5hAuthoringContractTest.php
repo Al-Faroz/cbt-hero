@@ -127,6 +127,11 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('templateForVersion((int) $versionId)', $controller);
         self::assertStringContainsString('psychology/versions/(:num)/template/docx', $routes);
         self::assertStringContainsString('psychDownloadTemplate', $view);
+        self::assertStringContainsString('psychIdentityPanel', $view);
+        self::assertStringContainsString('psychStructurePanel', $view);
+        self::assertStringContainsString('psychItemsPanel', $view);
+        self::assertStringContainsString('psychImportPanel', $view);
+        self::assertStringContainsString('Ikuti urutan kerja:', $view);
         self::assertStringContainsString('/template/docx', $script);
     }
 
