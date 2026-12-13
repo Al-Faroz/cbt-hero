@@ -90,4 +90,15 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         self::assertStringContainsString('bool $refreshFingerprint = true', $instrument);
         self::assertStringContainsString('if ($refreshFingerprint) $this->refreshDraftFingerprint', $instrument);
     }
+    public function testDiscardImportPreservesMediaReferencedByPsychologyStagingRows(): void
+    {
+        $source = file_get_contents(APPPATH . 'Services/QuestionMediaService.php');
+        self::assertIsString($source);
+        self::assertSame(2, substr_count(
+            $source,
+            "\$db->table('psych_import_staging_items')->like('payload_json', \$token, 'both')->countAllResults()"
+        ));
+        self::assertSame(2, substr_count($source, '|| \$psychStagingRefs > 0'));
+    }
+
 }
