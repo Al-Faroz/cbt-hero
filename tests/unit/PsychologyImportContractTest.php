@@ -113,4 +113,63 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         self::assertStringContainsString('importImage($bytes', $source);
     }
 
+    private function parseDocxFixtureWithImageInCell(int $imageCell): array
+    {
+        $headers = ['Bagian','Kode Item','Tipe Respons','Urutan','Skor Maksimum','Pernyataan','Pilihan Jawaban','Pedoman Skor','Alokasi Dimensi'];
+        $values = ['A','ITEM_IMG','SELECT_ONE','1','1','Pernyataan uji','A. Opsi A' . "\n" . 'B. Opsi B','',''];
+        $xmlRows = '';
+        foreach ([$headers, $values] as $row) {
+            $cells = '';
+            foreach ($row as $index => $cell) {
+                $text = '<w:p><w:r><w:t>' . htmlspecialchars($cell, ENT_XML1) . '</w:t></w:r></w:p>';
+                if ($row === $values && $index === $imageCell) {
+                    $text .= '<w:p><w:r><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic>'
+                        . '<pic:blipFill><a:blip r:embed="rId1"/></pic:blipFill>'
+                        . '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+                }
+                $cells .= '<w:tc>' . $text . '</w:tc>';
+            }
+            $xmlRows .= '<w:tr>' . $cells . '</w:tr>';
+        }
+        $document = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+            . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+            . ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+            . ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
+            . ' xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            . '<w:body><w:tbl>' . $xmlRows . '</w:tbl></w:body></w:document>';
+        $path = tempnam(sys_get_temp_dir(), 'psych-docx-image-');
+        self::assertNotFalse($path);
+        try {
+            $zip = new ZipArchive();
+            self::assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+            $zip->addFromString('word/document.xml', $document);
+            $zip->close();
+            self::assertTrue($zip->open($path) === true);
+            try {
+                $method = new ReflectionMethod(PsychologyImportService::class, 'parseDocx');
+                $method->setAccessible(true);
+                return $method->invoke(new PsychologyImportService(), $zip, ['rId1' => 123]);
+            } finally {
+                $zip->close();
+            }
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function testDocxImageInQuestionStatementBecomesMediaReferenceToken(): void
+    {
+        $parsed = $this->parseDocxFixtureWithImageInCell(5);
+        self::assertCount(1, $parsed);
+        self::assertStringContainsString('[[media:123]]', $parsed[0]['payload']['content_html']);
+    }
+
+    public function testDocxImageInOptionCellIsRejected(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan.');
+        $this->parseDocxFixtureWithImageInCell(6);
+    }
+
 }
