@@ -756,6 +756,9 @@ class PsychologyImportService
         $xml = $zip->getFromName('word/document.xml');
         if ($xml === false) throw new RuntimeException('Konten DOCX tidak ditemukan.');
         $xp = new DOMXPath($this->xmlDocument($xml));
+        if ($xp->query('//*[local-name()="object" or local-name()="OLEObject" or local-name()="altChunk" or local-name()="oMath" or local-name()="oMathPara"]')->length > 0) {
+            throw new RuntimeException('Objek tertanam dan Equation Word/OMML belum didukung pada template Psikologi V1.');
+        }
         $tables = $xp->query('//*[local-name()="body"]/*[local-name()="tbl"]');
         if ($tables->length !== 1) throw new RuntimeException('DOCX harus memiliki tepat satu tabel data impor.');
         $table = $tables->item(0);
