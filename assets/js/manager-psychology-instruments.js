@@ -133,7 +133,7 @@
         const table = document.createElement('div'); table.className = 'table-responsive';
         const rows = document.createElement('table'); rows.className = 'table table-sm table-bordered align-middle';
         const thead = document.createElement('thead'); const header = document.createElement('tr');
-        ['Baris','Bagian','Kode Item','Tipe','Status','Temuan','Aksi'].forEach(label => { const th=document.createElement('th'); th.textContent=label; header.append(th); });
+        ['Baris','Bagian','Kode Butir','Tipe','Status','Temuan','Aksi'].forEach(label => { const th=document.createElement('th'); th.textContent=label; header.append(th); });
         thead.append(header); rows.append(thead); const tbody=document.createElement('tbody');
         for (const item of data.items || []) {
             const payload=item.payload||{}; const tr=document.createElement('tr');
@@ -144,8 +144,8 @@
             tr.append(action);tbody.append(tr);
         }
         rows.append(tbody);table.append(rows);host.append(table);
-        if(job.status!=='COMMITTED'&&Number(job.valid_rows)>0&&Number(job.invalid_rows)===0){const commit=document.createElement('button');commit.type='button';commit.className='btn btn-cbt-primary btn-sm';commit.textContent='Commit '+job.valid_rows+' Item Valid';
-            commit.addEventListener('click',async()=>{if(!window.confirm('Commit seluruh item valid ke versi ini?'))return;commit.disabled=true;try{const result=await api(base+'/versions/'+requireVersion()+'/imports/'+job.id+'/commit','POST',{});$('psychImportFeedback').textContent='Import berhasil: '+result.committed_items+' item.';const refreshed=await api(base+'/versions/'+requireVersion()+'/imports/'+job.id);renderImportJob(refreshed);await selectVersion(requireVersion());}catch(error){$('psychImportFeedback').textContent=error.message;commit.disabled=false;}});host.append(commit);}
+        if(job.status!=='COMMITTED'&&Number(job.valid_rows)>0&&Number(job.invalid_rows)===0){const commit=document.createElement('button');commit.type='button';commit.className='btn btn-cbt-primary btn-sm';commit.textContent='Simpan '+job.valid_rows+' Butir Valid';
+            commit.addEventListener('click',async()=>{if(!window.confirm('Simpan seluruh butir valid ke versi ini?'))return;commit.disabled=true;try{const result=await api(base+'/versions/'+requireVersion()+'/imports/'+job.id+'/commit','POST',{});$('psychImportFeedback').textContent='Impor berhasil: '+result.committed_items+' butir.';const refreshed=await api(base+'/versions/'+requireVersion()+'/imports/'+job.id);renderImportJob(refreshed);await selectVersion(requireVersion());}catch(error){$('psychImportFeedback').textContent=error.message;commit.disabled=false;}});host.append(commit);}
         else if(job.status==='COMMITTED'){const done=document.createElement('span');done.className='text-success small fw-semibold';done.textContent='Import sudah di-commit.';host.append(done);}
     };
     const loadImportJobs = async versionId => {
@@ -394,13 +394,13 @@
                     $('psychItemDimensionMap').value = JSON.stringify((item.dimension_map || []).map(row => ({dimension_id:Number(row.psych_dimension_id),weight_percent:Number(row.weight_percent)})));
                     syncOptionEditor(); syncDimensionMapEditor();
                     $('psychItemForm').scrollIntoView({behavior:'smooth',block:'start'});
-                    feedback('Konten item dimuat. Gunakan stable key yang sama untuk membuat revisi pada item ini.');
+                    feedback('Konten butir dimuat. Gunakan kode butir yang sama untuk membuat revisi.');
                 });
                 li.append(edit); list.append(li);
             }
             card.append(title, sub, list); wrapper.append(card);
         }
-        if (!sections.length) wrapper.textContent = 'Belum ada section.';
+        if (!sections.length) wrapper.textContent = 'Belum ada Bagian.';
         const dimensionLine = document.createElement('div');
         dimensionLine.className = 'small text-secondary mt-3';
         dimensionLine.textContent = 'Dimensi (gunakan ID ini pada matriks/alokasi): ' + dims.map(item => '#' + item.id + ' ' + item.code + ' — ' + item.name).join(', ');
@@ -684,7 +684,7 @@
         try {
             const versionId = requireVersion();
             if (state.version?.status !== 'DRAFT' || state.detail?.locked_at) {
-                throw new Error('Kebijakan scoring hanya dapat diubah pada versi DRAFT yang belum terkunci.');
+                throw new Error('Kebijakan penskoran hanya dapat diubah pada versi DRAFT yang belum terkunci.');
             }
             const formula = $('psychNormalizationFormula').value;
             await api(base + '/versions/' + versionId + '/scoring-config', 'PUT', {
