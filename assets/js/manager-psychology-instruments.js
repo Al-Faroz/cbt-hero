@@ -16,6 +16,10 @@
             $('psychName').value = state.instrument.nama || '';
             $('psychCategory').value = state.instrument.category || 'PERSONALITY';
             $('psychNotes').value = state.instrument.notes || '';
+        } else {
+            $('psychName').value = '';
+            $('psychCategory').value = 'PERSONALITY';
+            $('psychNotes').value = '';
         }
         $('psychScoringModel').disabled = selected;
         const submit = $('psychIdentitySubmit');
