@@ -108,4 +108,24 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('planned_item_count', $service);
     }
 
+    public function testWordTemplateIsGeneratedFromSelectedDraftVersionStructure(): void
+    {
+        $service = $this->source('Services/PsychologyImportService.php');
+        $controller = $this->source('Controllers/Api/Manager/Psychology/PsychologyImportController.php');
+        $routes = file_get_contents(ROOTPATH . 'app/Config/Routes.php');
+        $view = file_get_contents(ROOTPATH . 'app/Views/manager/psychology/instruments.php');
+        $script = file_get_contents(ROOTPATH . 'assets/js/manager-psychology-instruments.js');
+        self::assertIsString($routes);
+        self::assertIsString($view);
+        self::assertIsString($script);
+        self::assertStringContainsString('public function templateForVersion(int $versionId)', $service);
+        self::assertStringContainsString("where('v.id', \$versionId)", $service);
+        self::assertStringContainsString('planned_item_count', $service);
+        self::assertStringContainsString('AUTHORING_INCOMPLETE', $service);
+        self::assertStringContainsString('templateForVersion((int) $versionId)', $controller);
+        self::assertStringContainsString('psychology/versions/(:num)/template/docx', $routes);
+        self::assertStringContainsString('psychDownloadTemplate', $view);
+        self::assertStringContainsString('/template/docx', $script);
+    }
+
 }
