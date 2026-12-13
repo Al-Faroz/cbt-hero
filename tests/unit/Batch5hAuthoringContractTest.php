@@ -86,6 +86,12 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('UPDATE_PSYCH_INSTRUMENT_IDENTITY', $service);
         self::assertStringContainsString('updateIdentity(', $controller);
         self::assertStringContainsString("psychology/versions/(:num)/identity", $routes);
+        $view = file_get_contents(ROOTPATH . 'app/Views/manager/psychology/instruments.php');
+        $script = file_get_contents(ROOTPATH . 'assets/js/manager-psychology-instruments.js');
+        self::assertIsString($view);
+        self::assertIsString($script);
+        self::assertStringContainsString('psychIdentitySubmit', $view);
+        self::assertStringContainsString("'/identity', 'PUT'", $script);
     }
 
 }
