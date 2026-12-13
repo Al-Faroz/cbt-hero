@@ -1,0 +1,77 @@
+<?php
+
+use App\Services\PsychologyPreparationService;
+use App\Services\PsychologyInstrumentService;
+use CodeIgniter\Test\CIUnitTestCase;
+
+/**
+ * Source-level acceptance guards for the Batch 5H authoring and population contract.
+ * MariaDB migration/runtime behavior is covered by the disposable DB workflows.
+ */
+final class Batch5hAuthoringContractTest extends CIUnitTestCase
+{
+    private function source(string $path): string
+    {
+        $source = file_get_contents(APPPATH . $path);
+        self::assertIsString($source);
+        return $source;
+    }
+
+    public function testPreparationNormalizesAndFreezesTheClassCohortPopulationKey(): void
+    {
+        $service = new PsychologyPreparationService();
+        $method = new ReflectionMethod($service, 'populationKey');
+        self::assertSame('KELAS_7.A', $method->invoke($service, '  Kelas 7.A  '));
+        self::assertSame('ROMBEL_XI_2', $method->invoke($service, 'Rombel XI/2'));
+        self::assertNull($method->invoke($service, '---'));
+        self::assertNull($method->invoke($service, str_repeat('A', 65)));
+    }
+
+    public function testInstrumentDetailReturnsRevisionHistoryAndRevisionAuditIsRecorded(): void
+    {
+        $source = $this->source('Services/PsychologyInstrumentService.php');
+        self::assertStringContainsString("'revision_history'", $source);
+        self::assertStringContainsString("'current_revision_no'", $source);
+        self::assertStringContainsString('REVISE_PSYCHOLOGY_ITEM', $source);
+        self::assertStringContainsString('previous_revision_id', $source);
+        self::assertStringContainsString('refreshDraftFingerprint', $source);
+    }
+
+    public function testPreflightRejectsUnsupportedReverseScoringAndDuplicateMatrixTuples(): void
+    {
+        $source = $this->source('Services/PsychologyInstrumentService.php');
+        self::assertStringContainsString('reverse_scoring', $source);
+        self::assertStringContainsString('seenMatrixTuples', $source);
+        self::assertStringContainsString('Matriks item', $source);
+        self::assertStringContainsString("'MOST', 'LEAST'", $source);
+    }
+
+    public function testPopulationNormAuthoringValidatesInterpretationAndStableGroupKey(): void
+    {
+        $source = $this->source('Services/PsychologyInstrumentService.php');
+        self::assertStringContainsString('mb_strlen($interpretation) > 2000', $source);
+        self::assertStringContainsString('isValidNormGroup($group)', $source);
+        self::assertStringContainsString("'interpretation' => $interpretation", $source);
+    }
+
+    public function testVisualAuthoringAndMediaPreviewControlsArePresentAndWired(): void
+    {
+        $view = file_get_contents(ROOTPATH . 'app/Views/manager/psychology/instruments.php');
+        $script = file_get_contents(ROOTPATH . 'assets/js/manager-psychology-instruments.js');
+        self::assertIsString($view);
+        self::assertIsString($script);
+        foreach (['psychOptionEditor', 'psychScoreEditor', 'psychDimensionMapEditor',
+            'psychQuestionMediaPreview', 'psychRevisionNote'] as $id) {
+            self::assertStringContainsString($id, $view);
+            self::assertStringContainsString($id, $script);
+        }
+    }
+
+    public function testPopulationSnapshotMigrationAddsColumnAndLookupIndex(): void
+    {
+        $sql = file_get_contents(ROOTPATH . 'docs/CBT-HERO_PHASE_5H_PSYCHOLOGY_POPULATION_NORM_UPGRADE.sql');
+        self::assertIsString($sql);
+        self::assertStringContainsString('psych_population_key_snapshot VARCHAR(64) NULL', $sql);
+        self::assertStringContainsString('idx_assignment_psych_population', $sql);
+    }
+}
