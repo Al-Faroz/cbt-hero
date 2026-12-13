@@ -19,6 +19,9 @@ class FinishController extends BaseController
         if ($attempt === null) throw PageNotFoundException::forPageNotFound('Attempt tidak ditemukan.');
         if ($attempt['status'] === 'ACTIVE')
             return redirect()->to(base_url('attempt/' . (int) $attemptId));
+        // A replaced Attempt is history, not the participant's current result.
+        if ($attempt['status'] === 'SUPERSEDED')
+            return redirect()->to(base_url('ujian'));
 
         $participant = (new ParticipantExamDiscoveryService())->participantIdentity($participantId);
         if ($participant === null) return redirect()->to(base_url('/'));
