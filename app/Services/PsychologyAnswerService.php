@@ -14,50 +14,6 @@ class PsychologyAnswerService
         $mode = (string) ($meta['response_mode'] ?? '');
         $scoringModel = (string) ($meta['scoring_model'] ?? 'MATRIX');
         $itemType = strtoupper((string) ($meta['item_type'] ?? $item['item_type'] ?? ''));
-        if ($itemType === 'MOST_LEAST') {
-            if (($meta['section_type'] ?? '') !== 'OBJECTIVE' || $mode !== 'SINGLE_CHOICE' || $scoringModel !== 'MATRIX') {
-                return $this->error('MOST_LEAST memerlukan SINGLE_CHOICE dan model scoring MATRIX.');
-            }
-            if (!$this->matrixContractIsScorable($db, $item)) {
-                return $this->error('Konfigurasi matriks MOST_LEAST belum lengkap atau tidak valid.');
-            }
-            if ($payload === null) {
-                return ['ok' => true, 'payload' => null, 'auto_score' => 0.0, 'scoring_state' => 'AUTO_ZERO'];
-            }
-            if (!is_array($payload) || array_diff(array_keys($payload), ['most', 'least']) !== []) {
-                return $this->error('Format respons MOST_LEAST harus memuat Most dan Least.');
-            }
-            $most = $payload['most'] ?? null;
-            $least = $payload['least'] ?? null;
-            $most = ($most === '' ? null : $most);
-            $least = ($least === '' ? null : $least);
-            if (($most !== null && !is_string($most)) || ($least !== null && !is_string($least))) {
-                return $this->error('Key opsi Most/Least tidak valid.');
-            }
-            if ($most === null && $least === null) {
-                return ['ok' => true, 'payload' => null,
-                    'auto_score' => 0.0, 'scoring_state' => 'AUTO_ZERO'];
-            }
-            if ($most !== null && $least !== null && $most === $least) {
-                return $this->error('Pilihan Most dan Least harus berbeda.');
-            }
-            $options = $this->options($db, (int) $item['psych_item_revision_id']);
-            foreach ([$most, $least] as $key) {
-                if ($key !== null && !isset($options[$key])) {
-                    return $this->error('Opsi Most atau Least tidak tersedia pada versi instrumen.');
-                }
-            }
-            if ($most === null || $least === null) {
-                return ['ok' => true, 'payload' => ['most' => $most, 'least' => $least],
-                    'auto_score' => 0.0, 'scoring_state' => 'AUTO'];
-            }
-            return ['ok' => true, 'payload' => ['most' => $most, 'least' => $least],
-                'auto_score' => $this->scoreMostLeast($db, (int) $item['psych_item_revision_id'], $most, $least),
-                'scoring_state' => 'AUTO'];
-        }
-        if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE'], true) && $mode !== 'SINGLE_CHOICE') {
-            return $this->error('Item ' . $itemType . ' harus menggunakan response mode SINGLE_CHOICE.');
-        }
         if ($scoringModel === 'MATRIX'
             && in_array($mode, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)
             && !$this->matrixContractIsScorable($db, $item)) {
@@ -218,24 +174,7 @@ class PsychologyAnswerService
         return array_sum($dimensionScores);
     }
 
-    private function scoreMostLeast($db, int $revisionId, string $most, string $least): float
-    {
-        $rows = $db->table('psych_scoring_matrix AS sm')
-            ->select('o.option_key, sm.points, sm.response_role')
-            ->join('psych_option AS o', 'o.id = sm.psych_option_id')
-            ->where('sm.psych_item_revision_id', $revisionId)
-            ->whereIn('o.option_key', [$most, $least])->get()->getResultArray();
-        $score = 0.0;
-        foreach ($rows as $row) {
-            if (($row['response_role'] === 'MOST' && $row['option_key'] === $most)
-                || ($row['response_role'] === 'LEAST' && $row['option_key'] === $least)) {
-                $score += (float) $row['points'];
-            }
-        }
-        return $score;
-    }
-
-    /**
+        /**
      * Keep Answer Sync aligned with PsychologyScoringService: reverse scoring
      * and duplicate option/dimension rows are not valid scoring contracts yet.
      * Reject the response at ingestion instead of ACKing a score that cannot
@@ -249,33 +188,37 @@ class PsychologyAnswerService
             ->select('psych_option_id, psych_dimension_id, points, response_role')
             ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
         if (!$rows) return false;
-        $optionRows = $db->table('psych_option')->select('id')
+        $options = $db->table('psych_option')->select('id')
             ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
-        if (!$optionRows) return false;
-        $mappedOptionIds = [];
-        foreach ($rows as $row) $mappedOptionIds[(int) $row['psych_option_id']] = true;
-        foreach ($optionRows as $option) {
-            if (!isset($mappedOptionIds[(int) $option['id']])) return false;
-        }
-        $seen = [];
-        $hasReverse = false;
-        foreach ($rows as $row) {
-            $role = (string) $row['response_role'];
-            if (!in_array($role, ['SELECT', 'IGNORE', 'REVERSE'], true)
-                || !is_numeric($row['points']) || (float) $row['points'] < 0) return false;
-            if ($role === 'REVERSE') $hasReverse = true;
-            $key = (int) $row['psych_option_id'] . ':' . (int) $row['psych_dimension_id'];
-            if (isset($seen[$key])) return false;
-            $seen[$key] = true;
-        }
+        if (!$options) return false;
         $meta = json_decode((string) ($item['metadata_json'] ?? ''), true);
-        $responseMode = is_array($meta) ? (string) ($meta['response_mode'] ?? '') : '';
-        $itemMeta = is_array($meta) ? $meta : [];
-        if (strtoupper((string) ($itemMeta['item_type'] ?? $item['item_type'] ?? '')) === 'MOST_LEAST'
-            && ($responseMode !== 'SINGLE_CHOICE' || $hasReverse || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
-        if ((int) ($item['reverse_scoring'] ?? 0) === 1 && $responseMode !== 'SINGLE_CHOICE') return false;
-        if ($hasReverse && ($responseMode !== 'SINGLE_CHOICE'
-            || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
+        $meta = is_array($meta) ? $meta : [];
+        $mode = strtoupper((string) ($meta['response_mode'] ?? ''));
+        $isMostLeast = $mode === 'MOST_LEAST'
+            || strtoupper((string) ($meta['item_type'] ?? $item['item_type'] ?? '')) === 'MOST_LEAST';
+        $allowed = $isMostLeast ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
+        $seen = []; $mapped = []; $rolesByOption = []; $hasReverse = false;
+        foreach ($rows as $row) {
+            $role = strtoupper((string) $row['response_role']);
+            $points = (float) $row['points'];
+            if (!in_array($role, $allowed, true) || !is_finite($points) || $points < 0) return false;
+            if ($role === 'REVERSE') $hasReverse = true;
+            $optionId = (int) $row['psych_option_id'];
+            $dimensionId = (int) $row['psych_dimension_id'];
+            $tuple = $optionId . ':' . $dimensionId;
+            if (isset($seen[$tuple])) return false;
+            $seen[$tuple] = true;
+            $mapped[$optionId] = true;
+            if ($role !== 'IGNORE') $rolesByOption[$optionId][$role] = true;
+        }
+        foreach ($options as $option) {
+            $id = (int) $option['id'];
+            if (!isset($mapped[$id])) return false;
+            if ($isMostLeast && (!isset($rolesByOption[$id]['MOST']) || !isset($rolesByOption[$id]['LEAST']))) return false;
+        }
+        if ($isMostLeast && ((int) ($item['reverse_scoring'] ?? 0) === 1 || $hasReverse)) return false;
+        if ((int) ($item['reverse_scoring'] ?? 0) === 1 && $mode !== 'SINGLE_CHOICE') return false;
+        if ($hasReverse && ($mode !== 'SINGLE_CHOICE' || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
         return true;
     }
 

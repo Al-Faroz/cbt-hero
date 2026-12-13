@@ -36,7 +36,6 @@ class PsychologyRuntimeItemService
                     'section_type' => (string) ($meta['section_type'] ?? ''),
                     'section_name' => (string) ($meta['section_name'] ?? ''),
                     'item_type' => (string) $row['item_type'],
-                    'reverse_scoring' => (bool) $row['reverse_scoring'],
                 ],
             ];
             if (in_array($type, ['PG', 'PG_KOMPLEKS', 'MOST_LEAST'], true)) {

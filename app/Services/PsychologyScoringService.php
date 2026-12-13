@@ -107,6 +107,9 @@ class PsychologyScoringService
                 }
             } elseif ((string) $version['scoring_model'] === 'MANUAL') {
                 $selected = $this->selectedKeys($answer);
+                if ($mode === 'MOST_LEAST' && is_array($answer)
+                    && !empty($answer['most']) && !empty($answer['least'])
+                    && $answer['most'] !== $answer['least']) $selected = ['MOST_LEAST'];
                 if (!$selected) {
                     $state = 'AUTO_ZERO';
                 } elseif ($row['effective_score'] === null) {
