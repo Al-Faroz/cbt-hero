@@ -786,7 +786,7 @@ class PsychologyImportService
                 }
                 $images = $xp->query('.//*[local-name()="blip"]', $tc);
                 if ($images->length > 0 && ($cellIndex !== 5 || $isHeaderRow))
-                    throw new RuntimeException('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan pada baris butir.');
+                    throw new RuntimeException('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan.');
                 foreach ($images as $image) {
                     $relationshipId = $image->getAttributeNS(
                         'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
