@@ -935,21 +935,25 @@ class PsychologyInstrumentService
                 }
                 if ($responseMode === 'MOST_LEAST') {
                     $maximumPossible = 0.0;
-                    foreach ($optionRows as $mostOption) {
-                        foreach ($optionRows as $leastOption) {
-                            if ((int) $mostOption['id'] === (int) $leastOption['id']) continue;
-                            $pairScore = (float) ($optionPoints[(int) $mostOption['id']]['MOST'] ?? 0)
-                                + (float) ($optionPoints[(int) $leastOption['id']]['LEAST'] ?? 0);
-                            $maximumPossible = max($maximumPossible, $pairScore);
-                        }
+                    foreach ($optionRows as $mostOption) foreach ($optionRows as $leastOption) {
+                        if ((int) $mostOption['id'] === (int) $leastOption['id']) continue;
+                        $pairScore = (float) ($optionPoints[(int) $mostOption['id']]['MOST'] ?? 0)
+                            + (float) ($optionPoints[(int) $leastOption['id']]['LEAST'] ?? 0);
+                        $maximumPossible = max($maximumPossible, $pairScore);
                     }
                 } else {
                     $possibleScores = array_map(static function (array $roles): float {
-                        return (float) ($roles['SELECT'] ?? $roles['REVERSE'] ?? 0.0);
+                        return (float) ($roles['SELECT'] ?? 0.0);
                     }, $optionPoints);
-                    $maximumPossible = in_array($responseMode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)
-                        ? max([0.0, ...$possibleScores])
-                        : array_sum(array_map(static fn(float $score): float => max(0.0, $score), $possibleScores));
+                    if ((int) ($item['reverse_scoring'] ?? 0) === 1) {
+                        $scaleMaximum = array_sum($dimensionScaleMaxima);
+                        $maximumPossible = $possibleScores
+                            ? max(0.0, $scaleMaximum - min($possibleScores)) : 0.0;
+                    } elseif (in_array($responseMode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
+                        $maximumPossible = max([0.0, ...$possibleScores]);
+                    } else {
+                        $maximumPossible = array_sum(array_map(static fn(float $score): float => max(0.0, $score), $possibleScores));
+                    }
                 }
                 if (abs($maximumPossible - (float) $item['max_point']) > 0.0001) {
                     $errors[] = 'Skor maksimum matriks item #' . $item['psych_item_id']

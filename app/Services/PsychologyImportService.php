@@ -237,6 +237,10 @@ class PsychologyImportService
                                         if ($mostKey === $leastKey) continue;
                                         $maximum = max($maximum, (float) ($roles['MOST'] ?? 0) + (float) ($leastRoles['LEAST'] ?? 0));
                                     }
+                                } elseif ((int) ($payload['reverse_scoring'] ?? 0) === 1) {
+                                    $scaleMaximum = array_sum($dimensionScaleMaxima);
+                                    $scores = array_values($optionTotals);
+                                    $maximum = $scores ? max(0.0, $scaleMaximum - min($scores)) : 0.0;
                                 } elseif (in_array($responseMode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
                                     $maximum = max([0.0, ...array_values($optionTotals)]);
                                 } else {
