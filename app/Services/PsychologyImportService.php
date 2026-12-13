@@ -462,7 +462,7 @@ class PsychologyImportService
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null)
                 return $this->error(423, 'VERSION_LOCKED', 'Template hanya dapat dibuat dari versi DRAFT yang belum terkunci.');
 
-            $sections = $db->table('psych_section')->select('section_key, name, section_type, response_mode, sort_order, metadata_json')
+            $sections = $db->table('psych_section')->select('id, section_key, name, section_type, response_mode, sort_order, metadata_json')
                 ->where('psych_instrument_version_id', $versionId)->orderBy('sort_order', 'ASC')->orderBy('id', 'ASC')
                 ->get()->getResultArray();
             $dimensions = $db->table('psych_version_dimension AS v')
@@ -492,6 +492,8 @@ class PsychologyImportService
             foreach ($sections as $section) {
                 $metadata = json_decode((string) ($section['metadata_json'] ?? ''), true);
                 $planned = max(1, min(200, (int) (is_array($metadata) ? ($metadata['planned_item_count'] ?? 5) : 5)));
+                $actualCount = (int) $db->table('psych_version_item')->where('psych_section_id', (int) $section['id'])->countAllResults();
+                $planned = max($planned, $actualCount);
                 $plannedTotal += $planned;
                 if ($plannedTotal > self::MAX_ROWS)
                     return $this->error(422, 'AUTHORING_INCOMPLETE', 'Total jumlah butir yang direncanakan melebihi 200.');
