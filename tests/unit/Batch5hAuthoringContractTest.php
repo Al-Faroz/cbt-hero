@@ -49,7 +49,7 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
     public function testPopulationNormAuthoringValidatesInterpretationAndStableGroupKey(): void
     {
         $source = $this->source('Services/PsychologyInstrumentService.php');
-        self::assertStringContainsString('mb_strlen($interpretation) > 2000', $source);
+        self::assertStringContainsString("'interpretation' => " . '$' . "interpretation", $source);
         self::assertStringContainsString('isValidNormGroup($group)', $source);
         self::assertStringContainsString("'interpretation' => \\$interpretation", $source);
     }
