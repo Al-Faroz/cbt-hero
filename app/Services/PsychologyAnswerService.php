@@ -218,7 +218,8 @@ class PsychologyAnswerService
         foreach ($rows as $row) {
             $role = strtoupper((string) $row['response_role']);
             $points = (float) $row['points'];
-            if (!in_array($role, $allowed, true) || !is_finite($points) || (!$isMostLeast && $points < 0)) return false;
+            if (!in_array($role, $allowed, true) || !is_finite($points)
+                || ($points < 0 && !($isMostLeast && $role === 'LEAST'))) return false;
             if ($role === 'REVERSE') $hasReverse = true;
             $optionId = (int) $row['psych_option_id'];
             $dimensionId = (int) $row['psych_dimension_id'];
