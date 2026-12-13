@@ -441,4 +441,83 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
         }
     }
 
+    public function testDocxEmbeddedImageIsImportedAsQuestionMediaAndCanBeCleaned(): void
+    {
+        if (getenv('CBT_HERO_TEST_DB_DRIVER') !== 'MySQLi') {
+            $this->markTestSkipped('Requires the disposable MariaDB integration job.');
+        }
+
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', true);
+        self::assertIsString($png);
+        $headers = ['Bagian','Kode Item','Tipe Respons','Urutan','Skor Maksimum','Pernyataan','Pilihan Jawaban','Pedoman Skor','Alokasi Dimensi'];
+        $values = ['A','ITEM_MEDIA','TEXT','1','1','Pernyataan bergambar','','','DIM_TEST|100'];
+        $xmlRows = '';
+        foreach ([$headers, $values] as $rowIndex => $row) {
+            $cells = '';
+            foreach ($row as $cellIndex => $cell) {
+                $content = '<w:p><w:r><w:t>' . htmlspecialchars($cell, ENT_XML1) . '</w:t></w:r></w:p>';
+                if ($rowIndex === 1 && $cellIndex === 5) {
+                    $content .= '<w:p><w:r><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic>'
+                        . '<pic:blipFill><a:blip r:embed="rId1"/></pic:blipFill>'
+                        . '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+                }
+                $cells .= '<w:tc>' . $content . '</w:tc>';
+            }
+            $xmlRows .= '<w:tr>' . $cells . '</w:tr>';
+        }
+        $document = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+            . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+            . ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
+            . ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"'
+            . ' xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            . '<w:body><w:tbl>' . $xmlRows . '</w:tbl></w:body></w:document>';
+        $relationships = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>'
+            . '</Relationships>';
+        $path = tempnam(sys_get_temp_dir(), 'psych-docx-media-');
+        self::assertNotFalse($path);
+        $mediaIds = [];
+        $zip = new ZipArchive();
+        try {
+            self::assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+            $zip->addFromString('word/document.xml', $document);
+            $zip->addFromString('word/_rels/document.xml.rels', $relationships);
+            $zip->addFromString('word/media/image1.png', $png);
+            $zip->close();
+            self::assertTrue($zip->open($path) === true);
+
+            $service = new \\App\\Services\\PsychologyImportService();
+            $extract = new ReflectionMethod(\\App\\Services\\PsychologyImportService::class, 'extractDocxImages');
+            $extract->setAccessible(true);
+            $imageMap = $extract->invokeArgs($service, [$zip, ['user_id' => 0], &$mediaIds]);
+            self::assertArrayHasKey('rId1', $imageMap);
+            $assetId = (int) $imageMap['rId1'];
+            self::assertGreaterThan(0, $assetId);
+
+            $asset = Database::connect()->table('media_assets')->where('id', $assetId)->get()->getRowArray();
+            self::assertIsArray($asset);
+            self::assertSame('image/png', $asset['mime_type']);
+            $storedPath = WRITEPATH . 'uploads/' . $asset['file_path'];
+            self::assertFileExists($storedPath);
+
+            $parse = new ReflectionMethod(\\App\\Services\\PsychologyImportService::class, 'parseDocx');
+            $parse->setAccessible(true);
+            $parsed = $parse->invoke($service, $zip, $imageMap);
+            self::assertStringContainsString('[[media:' . $assetId . ']]', $parsed[0]['payload']['content_html']);
+
+            (new \\App\\Services\\QuestionMediaService())->discardImport($assetId);
+            self::assertFileDoesNotExist($storedPath);
+            self::assertNull(Database::connect()->table('media_assets')->where('id', $assetId)->get()->getRowArray());
+            $mediaIds = [];
+        } finally {
+            if ($zip->status === ZipArchive::ER_OK) $zip->close();
+            foreach ($mediaIds as $mediaId) {
+                try { (new \\App\\Services\\QuestionMediaService())->discardImport((int) $mediaId); } catch (Throwable $e) {}
+            }
+            if (is_string($path) && is_file($path)) @unlink($path);
+        }
+    }
+
 }
