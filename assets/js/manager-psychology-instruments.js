@@ -112,6 +112,10 @@
             $(id).disabled = !state.instrument || (id !== 'psychNewVersion' && !state.version);
         $('psychVersion').disabled = !state.instrument;
         $('psychImportUpload').disabled = !state.version || state.version.status !== 'DRAFT';
+        const canDownloadTemplate = Boolean(state.version && state.version.status === 'DRAFT'
+            && (state.detail?.sections || []).length > 0 && (state.detail?.dimensions || []).length > 0);
+        $('psychDownloadTemplate').setAttribute('aria-disabled', canDownloadTemplate ? 'false' : 'true');
+        $('psychDownloadTemplate').classList.toggle('disabled', !canDownloadTemplate);
     };
 
     const renderImportJob = data => {
@@ -458,6 +462,18 @@
     });
     $('psychItemContent').addEventListener('input', () => renderMediaPreview($('psychQuestionMediaPreview'), $('psychItemContent').value));
     $('psychItemSection').addEventListener('change', syncItemSectionMode);
+    $('psychDownloadTemplate').addEventListener('click', event => {
+        event.preventDefault();
+        try {
+            const versionId = requireVersion();
+            if (!(state.detail?.sections || []).length || !(state.detail?.dimensions || []).length)
+                throw new Error('Lengkapi minimal satu Bagian dan satu Dimensi sebelum mengunduh template.');
+            window.location.assign(base + '/versions/' + versionId + '/template/docx');
+        } catch (error) {
+            feedback(error.message, true);
+        }
+    });
+
     $('psychImportForm').addEventListener('submit', async event => {
         event.preventDefault();
         try {
