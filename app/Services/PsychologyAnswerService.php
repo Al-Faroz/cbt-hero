@@ -52,7 +52,7 @@ class PsychologyAnswerService
                     'auto_score' => 0.0, 'scoring_state' => 'AUTO'];
             }
             return ['ok' => true, 'payload' => ['most' => $most, 'least' => $least],
-                'auto_score' => $this->scoreMostLeast($db, $item, $most, $least),
+                'auto_score' => $this->scoreMostLeast($db, (int) $item['psych_item_revision_id'], $most, $least),
                 'scoring_state' => 'AUTO'];
         }
         if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE'], true) && $mode !== 'SINGLE_CHOICE') {
@@ -152,44 +152,7 @@ class PsychologyAnswerService
         return $this->error('Response mode instrumen belum didukung.');
     }
 
-    private function scoreMostLeast($db, array $item, string $most, string $least): float
-    {
-        $revisionId = (int) $item['psych_item_revision_id'];
-        $rows = $db->table('psych_scoring_matrix AS sm')
-            ->select('o.option_key, sm.psych_dimension_id, sm.points, sm.response_role')
-            ->join('psych_option AS o', 'o.id = sm.psych_option_id')
-            ->where('sm.psych_item_revision_id', $revisionId)->get()->getResultArray();
-        $byOption = []; $maxima = [];
-        foreach ($rows as $row) {
-            $key = (string) $row['option_key'];
-            $dimensionId = (int) $row['psych_dimension_id'];
-            $role = strtoupper((string) $row['response_role']);
-            $points = (float) $row['points'];
-            if (!in_array($role, ['SELECT', 'IGNORE'], true) || !is_finite($points) || $points < 0) {
-                throw new \RuntimeException('MOST_LEAST requires SELECT/IGNORE matrix rows with non-negative points.');
-            }
-            $byOption[$key][$dimensionId] = ['points' => $points, 'role' => $role];
-            if ($role === 'SELECT') $maxima[$dimensionId] = max((float) ($maxima[$dimensionId] ?? 0), $points);
-        }
-        if (!isset($byOption[$most], $byOption[$least])) {
-            throw new \RuntimeException('MOST_LEAST option matrix is incomplete.');
-        }
-        $score = 0.0;
-        foreach ($maxima as $dimensionId => $maximum) {
-            $mostRule = $byOption[$most][$dimensionId] ?? null;
-            $leastRule = $byOption[$least][$dimensionId] ?? null;
-            if ($mostRule === null || $leastRule === null) {
-                throw new \RuntimeException('MOST_LEAST dimension coverage is incomplete.');
-            }
-            if ($mostRule['role'] === 'SELECT') $score += (float) $mostRule['points'];
-            if ($leastRule['role'] === 'SELECT') {
-                $score += max(0.0, $maximum - (float) $leastRule['points']);
-            }
-        }
-        return $score;
-    }
-
-    private function options($db, int $revisionId): array
+        private function options($db, int $revisionId): array
     {
         if (!isset($this->optionCache[$revisionId])) {
             $rows = $db->table('psych_option')->select('id, option_key')
@@ -199,24 +162,60 @@ class PsychologyAnswerService
         return $this->optionCache[$revisionId];
     }
 
-    private function score($db, int $revisionId, array $selected): float
+    private function score($db, array $item, array $selected, string $mode): float
     {
         if (!$selected) return 0.0;
+        $revisionId = (int) ($item['psych_item_revision_id'] ?? 0);
+        if ($revisionId < 1) throw new \RuntimeException('Psychology revision missing for answer scoring.');
         if (!isset($this->matrixCache[$revisionId])) {
             $rows = $db->table('psych_scoring_matrix AS sm')
-                ->select('o.option_key, sm.points, sm.response_role')
+                ->select('o.option_key, sm.psych_dimension_id, sm.points, sm.response_role')
                 ->join('psych_option AS o', 'o.id = sm.psych_option_id')
                 ->where('sm.psych_item_revision_id', $revisionId)->get()->getResultArray();
             $this->matrixCache[$revisionId] = $rows;
         }
-        $score = 0.0;
+        $byOption = [];
         foreach ($this->matrixCache[$revisionId] as $row) {
-            if (in_array((string) $row['option_key'], $selected, true)
-                && $row['response_role'] !== 'IGNORE') {
-                $score += (float) $row['points'];
+            $key = (string) $row['option_key'];
+            $dimensionId = (int) $row['psych_dimension_id'];
+            $role = strtoupper((string) $row['response_role']);
+            $points = (float) $row['points'];
+            if (!in_array($role, ['SELECT', 'REVERSE', 'IGNORE'], true) || !is_finite($points) || $points < 0) {
+                throw new \RuntimeException('Invalid Psychology scoring matrix.');
+            }
+            $byOption[$key][] = ['dimension_id' => $dimensionId, 'points' => $points, 'role' => $role];
+        }
+        $dimensionMaxima = [];
+        foreach ($byOption as $entries) {
+            foreach ($entries as $entry) {
+                if ($entry['role'] !== 'SELECT') continue;
+                $id = (int) $entry['dimension_id'];
+                if ($mode === 'SINGLE_CHOICE') {
+                    $dimensionMaxima[$id] = max((float) ($dimensionMaxima[$id] ?? 0), (float) $entry['points']);
+                } else {
+                    $dimensionMaxima[$id] = (float) ($dimensionMaxima[$id] ?? 0) + (float) $entry['points'];
+                }
             }
         }
-        return $score;
+        $dimensionScores = [];
+        foreach ($selected as $key) {
+            if (!isset($byOption[$key])) throw new \RuntimeException('Unknown Psychology option in scoring matrix.');
+            foreach ($byOption[$key] as $entry) {
+                if ($entry['role'] === 'IGNORE') continue;
+                if ($entry['role'] === 'REVERSE') {
+                    if ($mode !== 'SINGLE_CHOICE') throw new \RuntimeException('REVERSE option role requires SINGLE_CHOICE.');
+                    $entry['points'] = max(0.0, (float) ($dimensionMaxima[$entry['dimension_id']] ?? 0) - $entry['points']);
+                }
+                $id = (int) $entry['dimension_id'];
+                $dimensionScores[$id] = (float) ($dimensionScores[$id] ?? 0) + (float) $entry['points'];
+            }
+        }
+        if ((int) ($item['reverse_scoring'] ?? 0) === 1) {
+            foreach ($dimensionMaxima as $id => $maximum) {
+                $dimensionScores[$id] = max(0.0, $maximum - (float) ($dimensionScores[$id] ?? 0));
+            }
+        }
+        return array_sum($dimensionScores);
     }
 
     private function scoreMostLeast($db, int $revisionId, string $most, string $least): float
@@ -244,26 +243,40 @@ class PsychologyAnswerService
      */
     private function matrixContractIsScorable($db, array $item): bool
     {
-        if ((int) ($item['reverse_scoring'] ?? 0) === 1) return false;
-
         $revisionId = (int) ($item['psych_item_revision_id'] ?? 0);
         if ($revisionId < 1) return false;
-
         $rows = $db->table('psych_scoring_matrix')
-            ->select('psych_option_id, psych_dimension_id, response_role')
-            ->where('psych_item_revision_id', $revisionId)
-            ->get()->getResultArray();
-
+            ->select('psych_option_id, psych_dimension_id, points, response_role')
+            ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
+        if (!$rows) return false;
+        $optionRows = $db->table('psych_option')->select('id')
+            ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
+        if (!$optionRows) return false;
+        $mappedOptionIds = [];
+        foreach ($rows as $row) $mappedOptionIds[(int) $row['psych_option_id']] = true;
+        foreach ($optionRows as $option) {
+            if (!isset($mappedOptionIds[(int) $option['id']])) return false;
+        }
         $seen = [];
+        $hasReverse = false;
         foreach ($rows as $row) {
-            if ((string) $row['response_role'] === 'REVERSE') return false;
-            if (!in_array((string) $row['response_role'], ['SELECT', 'IGNORE'], true)) return false;
+            $role = (string) $row['response_role'];
+            if (!in_array($role, ['SELECT', 'IGNORE', 'REVERSE'], true)
+                || !is_numeric($row['points']) || (float) $row['points'] < 0) return false;
+            if ($role === 'REVERSE') $hasReverse = true;
             $key = (int) $row['psych_option_id'] . ':' . (int) $row['psych_dimension_id'];
             if (isset($seen[$key])) return false;
             $seen[$key] = true;
         }
-
-        return $rows !== [];
+        $meta = json_decode((string) ($item['metadata_json'] ?? ''), true);
+        $responseMode = is_array($meta) ? (string) ($meta['response_mode'] ?? '') : '';
+        $itemMeta = is_array($meta) ? $meta : [];
+        if (strtoupper((string) ($itemMeta['item_type'] ?? $item['item_type'] ?? '')) === 'MOST_LEAST'
+            && ($responseMode !== 'SINGLE_CHOICE' || $hasReverse || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
+        if ((int) ($item['reverse_scoring'] ?? 0) === 1 && $responseMode !== 'SINGLE_CHOICE') return false;
+        if ($hasReverse && ($responseMode !== 'SINGLE_CHOICE'
+            || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
+        return true;
     }
 
     private function error(string $message): array
