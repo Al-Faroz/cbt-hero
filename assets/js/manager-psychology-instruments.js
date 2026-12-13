@@ -10,6 +10,17 @@
         $('psychFeedback').textContent = message || '';
         $('psychFeedback').className = 'cbt-inline-feedback mt-2' + (message ? (error ? ' is-error' : ' is-info') : '');
     };
+    const syncIdentityForm = () => {
+        const selected = Boolean(state.instrument);
+        if (selected) {
+            $('psychName').value = state.instrument.nama || '';
+            $('psychCategory').value = state.instrument.category || 'PERSONALITY';
+            $('psychNotes').value = state.instrument.notes || '';
+        }
+        const submit = $('psychIdentitySubmit');
+        submit.textContent = selected ? 'Simpan Identitas' : 'Buat Instrumen';
+        submit.disabled = selected && (!state.version || state.version.status !== 'DRAFT');
+    };
     const api = async (url, method = 'GET', payload = null) => {
         const headers = {Accept: 'application/json'};
         if (method !== 'GET') headers['X-CSRF-TOKEN'] = document.querySelector('meta[name="csrf-token"]').content;
@@ -141,6 +152,7 @@
 
     const loadInstruments = async () => {
         state.instrument = null; state.version = null; state.detail = null;
+        syncIdentityForm();
         $('psychInstrumentList').replaceChildren();
         $('psychVersion').replaceChildren(new Option('Versi', ''));
         $('psychVersionDetail').textContent = 'Pilih instrumen.';
@@ -170,6 +182,7 @@
     const selectInstrument = async id => {
         state.instrument = state.instruments.find(item => Number(item.id) === Number(id)) || null;
         state.version = null; state.detail = null;
+        syncIdentityForm();
         $('psychSelectedTitle').textContent = state.instrument?.nama || 'Instrumen';
         const versions = state.instrument?.versions || [];
         $('psychVersion').replaceChildren(new Option('Pilih Versi', ''),
@@ -189,6 +202,7 @@
         const detail = await api(base + '/versions/' + id);
         state.detail = detail;
         state.version = {id: detail.id, status: detail.status, version_label: detail.version_label};
+        syncIdentityForm();
         $('psychVersionStatus').textContent = 'Status ' + detail.status + ' · ' + detail.version_label
             + (detail.locked_at ? ' · Terkunci sejak ' + detail.locked_at : '');
         renderDetail();
@@ -454,16 +468,28 @@
         event.preventDefault();
         try {
             if (!currentKegiatanId()) throw new Error('Pilih Kegiatan Psikologis.');
-            const data = await api(base + '/kegiatan/' + currentKegiatanId() + '/instruments', 'POST', {
+            const payload = {
                 nama: $('psychName').value.trim(),
                 category: $('psychCategory').value,
-                scoring_model: $('psychScoringModel').value,
                 notes: $('psychNotes').value,
+            };
+            if (state.instrument) {
+                const versionId = requireVersion();
+                const instrumentId = Number(state.instrument.id);
+                await api(base + '/versions/' + versionId + '/identity', 'PUT', payload);
+                await loadInstruments();
+                await selectInstrument(instrumentId);
+                feedback('Identitas instrumen berhasil diperbarui.');
+                return;
+            }
+            const data = await api(base + '/kegiatan/' + currentKegiatanId() + '/instruments', 'POST', {
+                ...payload,
+                scoring_model: $('psychScoringModel').value,
             });
             $('psychName').value = ''; $('psychNotes').value = '';
             await loadInstruments();
             await selectInstrument(data.instrument_id);
-            feedback('Instrumen berhasil dibuat. Lengkapi section, dimensi, dan item sebelum publikasi.');
+            feedback('Instrumen berhasil dibuat. Lengkapi bagian, dimensi, dan butir sebelum publikasi.');
         } catch (error) { feedback(error.message, true); }
     });
 
