@@ -539,62 +539,84 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             . '</Relationships>';
         $path = tempnam(sys_get_temp_dir(), 'psych-docx-media-');
         self::assertNotFalse($path);
-        $mediaIds = [];
-        $zip = new ZipArchive();
+        $db = Database::connect();
+        $jobId = 0;
+        $assetId = 0;
+        $storedPath = null;
+        $versionId = 0;
+        $instrumentId = 0;
+        $kegiatanId = 0;
         try {
+            $zip = new ZipArchive();
             self::assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
             $zip->addFromString('word/document.xml', $document);
             $zip->addFromString('word/_rels/document.xml.rels', $relationships);
             $zip->addFromString('word/media/image1.png', $png);
             $zip->close();
-            self::assertTrue($zip->open($path) === true);
 
-            $service = new \App\Services\PsychologyImportService();
-            $extract = new ReflectionMethod(\App\Services\PsychologyImportService::class, 'extractDocxImages');
-            $extract->setAccessible(true);
-            $imageMap = $extract->invokeArgs($service, [$zip, ['user_id' => 0], &$mediaIds]);
-            self::assertArrayHasKey('rId1', $imageMap);
-            $assetId = (int) $imageMap['rId1'];
-            self::assertGreaterThan(0, $assetId);
-
-            $asset = Database::connect()->table('media_assets')->where('id', $assetId)->get()->getRowArray();
-            self::assertIsArray($asset);
-            self::assertSame('image/png', $asset['mime_type']);
-            $storedPath = WRITEPATH . 'uploads/' . $asset['file_path'];
-            self::assertFileExists($storedPath);
-
-            $parse = new ReflectionMethod(\App\Services\PsychologyImportService::class, 'parseDocx');
-            $parse->setAccessible(true);
-            $parsed = $parse->invoke($service, $zip, $imageMap);
-            self::assertStringContainsString('[[media:' . $assetId . ']]', $parsed[0]['payload']['content_html']);
-
-            $db = Database::connect();
             $suffix = strtoupper(substr(bin2hex(random_bytes(6)), 0, 8));
             $db->table('kegiatan')->insert([
-                'nama' => 'Media Staging ' . $suffix, 'jenis' => 'PSIKOLOGIS',
+                'nama' => 'Media Upload ' . $suffix, 'jenis' => 'PSIKOLOGIS',
                 'tahun_pelajaran' => '2026/2027', 'semester' => 'GENAP', 'status' => 'DRAFT',
             ]);
             $kegiatanId = (int) $db->insertID();
             $db->table('psych_instrument')->insert([
-                'kegiatan_id' => $kegiatanId, 'nama' => 'Media Staging ' . $suffix,
-                'category' => 'PERSONALITY', 'status' => 'DRAFT', 'scoring_model' => 'MATRIX',
+                'kegiatan_id' => $kegiatanId, 'nama' => 'Media Upload ' . $suffix,
+                'category' => 'PERSONALITY', 'status' => 'DRAFT', 'scoring_model' => 'MANUAL',
             ]);
             $instrumentId = (int) $db->insertID();
             $db->table('psych_instrument_version')->insert([
                 'psych_instrument_id' => $instrumentId, 'version_no' => 1,
-                'version_label' => 'v1', 'status' => 'DRAFT', 'scoring_model' => 'MATRIX',
+                'version_label' => 'v1', 'status' => 'DRAFT', 'scoring_model' => 'MANUAL',
             ]);
             $versionId = (int) $db->insertID();
-            $db->table('psych_import_jobs')->insert([
-                'psych_instrument_version_id' => $versionId, 'original_filename' => 'image.docx',
-                'file_format' => 'docx', 'status' => 'STAGED', 'total_rows' => 1,
+            $db->table('psych_dimension')->insert([
+                'psych_instrument_id' => $instrumentId, 'code' => 'DIM_TEST',
+                'name' => 'Dimensi Media Test',
             ]);
-            $jobId = (int) $db->insertID();
-            $db->table('psych_import_staging_items')->insert([
-                'psych_import_job_id' => $jobId, 'row_no' => 2,
-                'payload_json' => json_encode(['content_html' => '<p>[[media:' . $assetId . ']]</p>']),
-                'validation_status' => 'PENDING',
+            $dimensionId = (int) $db->insertID();
+            $db->table('psych_version_dimension')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'psych_dimension_id' => $dimensionId, 'sort_order' => 1,
             ]);
+            $db->table('psych_section')->insert([
+                'psych_instrument_version_id' => $versionId, 'section_key' => 'A',
+                'name' => 'Bagian Teks', 'section_type' => 'WRITTEN',
+                'response_mode' => 'TEXT', 'sort_order' => 1,
+                'metadata_json' => json_encode(['planned_item_count' => 1]),
+            ]);
+
+            $uploaded = new \CodeIgniter\HTTP\Files\UploadedFile(
+                $path,
+                'fixture.docx',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                filesize($path),
+                UPLOAD_ERR_OK,
+                true
+            );
+            $result = (new \App\Services\PsychologyImportService())->upload(
+                $versionId,
+                $uploaded,
+                ['user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'phpunit']
+            );
+            self::assertTrue($result['ok'], json_encode($result, JSON_UNESCAPED_UNICODE));
+            $jobId = (int) ($result['data']['job']['id'] ?? 0);
+            self::assertGreaterThan(0, $jobId);
+            $staged = $db->table('psych_import_staging_items')
+                ->where('psych_import_job_id', $jobId)->get()->getRowArray();
+            self::assertIsArray($staged);
+            $payload = json_decode((string) $staged['payload_json'], true);
+            self::assertIsArray($payload);
+            self::assertMatchesRegularExpression('/\[\[media:(\d+)\]\]/', (string) $payload['content_html']);
+            preg_match('/\[\[media:(\d+)\]\]/', (string) $payload['content_html'], $match);
+            $assetId = (int) ($match[1] ?? 0);
+            self::assertGreaterThan(0, $assetId);
+
+            $asset = $db->table('media_assets')->where('id', $assetId)->get()->getRowArray();
+            self::assertIsArray($asset);
+            self::assertSame('image/png', $asset['mime_type']);
+            $storedPath = WRITEPATH . 'uploads/' . $asset['file_path'];
+            self::assertFileExists($storedPath);
 
             (new \App\Services\QuestionMediaService())->discardImport($assetId);
             self::assertFileExists($storedPath);
@@ -602,21 +624,29 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
 
             $db->table('psych_import_staging_items')->where('psych_import_job_id', $jobId)->delete();
             $db->table('psych_import_jobs')->where('id', $jobId)->delete();
+            $jobId = 0;
             (new \App\Services\QuestionMediaService())->discardImport($assetId);
             self::assertFileDoesNotExist($storedPath);
             self::assertNull($db->table('media_assets')->where('id', $assetId)->get()->getRowArray());
-            $mediaIds = [];
+            $assetId = 0;
         } finally {
-            if ($zip->status === ZipArchive::ER_OK) $zip->close();
-            if (isset($jobId)) {
-                Database::connect()->table('psych_import_staging_items')->where('psych_import_job_id', $jobId)->delete();
-                Database::connect()->table('psych_import_jobs')->where('id', $jobId)->delete();
+            if ($jobId > 0) {
+                $db->table('psych_import_staging_items')->where('psych_import_job_id', $jobId)->delete();
+                $db->table('psych_import_jobs')->where('id', $jobId)->delete();
             }
-            if (isset($versionId)) Database::connect()->table('psych_instrument_version')->where('id', $versionId)->delete();
-            if (isset($instrumentId)) Database::connect()->table('psych_instrument')->where('id', $instrumentId)->delete();
-            if (isset($kegiatanId)) Database::connect()->table('kegiatan')->where('id', $kegiatanId)->delete();
-            foreach ($mediaIds as $mediaId) {
-                try { (new \App\Services\QuestionMediaService())->discardImport((int) $mediaId); } catch (Throwable $e) {}
+            if ($versionId > 0) {
+                $db->table('psych_section')->where('psych_instrument_version_id', $versionId)->delete();
+                $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)->delete();
+                $db->table('psych_import_jobs')->where('psych_instrument_version_id', $versionId)->delete();
+                $db->table('psych_instrument_version')->where('id', $versionId)->delete();
+            }
+            if ($instrumentId > 0) {
+                $db->table('psych_dimension')->where('psych_instrument_id', $instrumentId)->delete();
+                $db->table('psych_instrument')->where('id', $instrumentId)->delete();
+            }
+            if ($kegiatanId > 0) $db->table('kegiatan')->where('id', $kegiatanId)->delete();
+            if ($assetId > 0) {
+                try { (new \App\Services\QuestionMediaService())->discardImport($assetId); } catch (Throwable $e) {}
             }
             if (is_string($path) && is_file($path)) @unlink($path);
         }
