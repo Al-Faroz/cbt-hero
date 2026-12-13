@@ -65,7 +65,8 @@ class PsychologyImportService
             }
             if ($db->transStatus() === false || $db->transCommit() === false)
                 throw new RuntimeException('Penyimpanan staging impor gagal.');
-            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+            $actorId = (int) ($actor['user_id'] ?? 0);
+            (new AuditService())->log('MANAGER', $actorId > 0 ? $actorId : null,
                 'UPLOAD_PSYCHOLOGY_IMPORT', 'MASTER_UJIAN', 'Mengunggah impor instrumen Psikologi #' . $jobId,
                 (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
                 'psych_import_jobs', $jobId, null, ['version_id' => $versionId, 'rows' => count($rows), 'format' => $extension]);
