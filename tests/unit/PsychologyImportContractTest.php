@@ -116,7 +116,7 @@ final class PsychologyImportContractTest extends CIUnitTestCase
     private function parseDocxFixtureWithImageInCell(int $imageCell): array
     {
         $headers = ['Bagian','Kode Item','Tipe Respons','Urutan','Skor Maksimum','Pernyataan','Pilihan Jawaban','Pedoman Skor','Alokasi Dimensi'];
-        $values = ['A','ITEM_IMG','SELECT_ONE','1','1','Pernyataan uji','A. Opsi A' . "\n" . 'B. Opsi B','',''];
+        $values = ['A','ITEM_IMG','MOST_LEAST','1','1','Pernyataan uji','A. Opsi A' . "\n" . 'B. Opsi B','',''];
         $xmlRows = '';
         foreach ([$headers, $values] as $row) {
             $cells = '';
@@ -126,6 +126,22 @@ final class PsychologyImportContractTest extends CIUnitTestCase
                     $text = '<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:b/><w:i/><w:u w:val="single"/></w:rPr>'
                         . '<w:t>' . htmlspecialchars($cell, ENT_XML1) . '</w:t></w:r></w:p>';
                     $text .= '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Data tabel</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+                }
+                if ($row === $values && $index === 7) {
+                    $text = '<w:p/><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Kode Opsi</w:t></w:r></w:p></w:tc>'
+                        . '<w:tc><w:p><w:r><w:t>Kode Dimensi</w:t></w:r></w:p></w:tc>'
+                        . '<w:tc><w:p><w:r><w:t>Peran</w:t></w:r></w:p></w:tc>'
+                        . '<w:tc><w:p><w:r><w:t>Poin</w:t></w:r></w:p></w:tc></w:tr>'
+                        . '<w:tr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc>'
+                        . '<w:tc><w:p><w:r><w:t>DIM_TEST</w:t></w:r></w:p></w:tc>'
+                        . '<w:tc><w:p><w:r><w:t>LEAST</w:t></w:r></w:p></w:tc>'
+                        . '<w:tc><w:p><w:r><w:t>-1</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+                }
+                if ($row === $values && $index === 8) {
+                    $text = '<w:p/><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Kode Dimensi</w:t></w:r></w:p></w:tc>'
+                        . '<w:tc><w:p><w:r><w:t>Bobot (%)</w:t></w:r></w:p></w:tc></w:tr>'
+                        . '<w:tr><w:tc><w:p><w:r><w:t>DIM_TEST</w:t></w:r></w:p></w:tc>'
+                        . '<w:tc><w:p><w:r><w:t>100</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
                 }
                 if ($row === $values && $index === $imageCell) {
                     $text .= '<w:p><w:r><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic>'
@@ -172,6 +188,11 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         self::assertStringContainsString('dir="rtl"', $parsed[0]['payload']['content_html']);
         self::assertStringContainsString('<table><tbody>', $parsed[0]['payload']['content_html']);
         self::assertStringContainsString('Data tabel', $parsed[0]['payload']['content_html']);
+        self::assertSame('MOST_LEAST', $parsed[0]['payload']['item_type']);
+        self::assertSame('LEAST', $parsed[0]['payload']['score_map'][0]['response_role']);
+        self::assertSame(-1.0, $parsed[0]['payload']['score_map'][0]['points']);
+        self::assertSame('DIM_TEST', $parsed[0]['payload']['dimension_map'][0]['dimension_code']);
+        self::assertSame(100.0, $parsed[0]['payload']['dimension_map'][0]['weight_percent']);
     }
 
     public function testDocxImageInOptionCellIsRejected(): void
