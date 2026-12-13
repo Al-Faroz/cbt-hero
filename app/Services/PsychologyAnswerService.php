@@ -15,7 +15,7 @@ class PsychologyAnswerService
         $scoringModel = (string) ($meta['scoring_model'] ?? 'MATRIX');
         $itemType = strtoupper((string) ($meta['item_type'] ?? $item['item_type'] ?? ''));
         if ($scoringModel === 'MATRIX'
-            && in_array($mode, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)
+            && in_array($mode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MULTIPLE_CHOICE'], true)
             && !$this->matrixContractIsScorable($db, $item)) {
             return $this->error('Konfigurasi scoring matriks item belum valid atau tidak sesuai dengan response mode.');
         }
@@ -235,7 +235,8 @@ class PsychologyAnswerService
         }
         if ($isMostLeast && ((int) ($item['reverse_scoring'] ?? 0) === 1 || $hasReverse)) return false;
         if ((int) ($item['reverse_scoring'] ?? 0) === 1 && !in_array($mode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) return false;
-        if ($hasReverse && ($mode !== 'SINGLE_CHOICE' || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
+        if ($hasReverse && (!in_array($mode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)
+            || (int) ($item['reverse_scoring'] ?? 0) === 1)) return false;
         return true;
     }
 
