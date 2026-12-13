@@ -471,6 +471,12 @@ class PsychologyImportService
             $contextLines[] = 'Kategori: ' . (string) $version['category'];
             $contextLines[] = 'Versi: ' . (string) $version['version_label'] . ' (v' . (int) $version['version_no'] . ')';
             $contextLines[] = 'Model penskoran: ' . (string) $version['scoring_model'];
+            if ($version['scoring_model'] === 'MANUAL') {
+                $contextLines[] = 'Model MANUAL: kolom Pedoman Skor MATRIX tidak digunakan; isi Alokasi Dimensi sesuai mekanisme penilaian instrumen.';
+            } else {
+                $contextLines[] = 'Model MATRIX: isi Pedoman Skor untuk setiap pilihan respons dan dimensi pada butir objektif; jangan mengisi skor berdasarkan tebakan sistem.';
+                $contextLines[] = 'Untuk butir Teks/isian, biarkan Pilihan Jawaban dan Pedoman Skor kosong.';
+            }
             $contextLines[] = 'Dimensi versi:';
             foreach ($dimensions as $dimension) {
                 $contextLines[] = strtoupper((string) $dimension['code']) . ' — ' . (string) $dimension['name'];
