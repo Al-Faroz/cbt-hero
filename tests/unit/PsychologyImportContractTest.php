@@ -1,7 +1,7 @@
 <?php
 
-use App\\Services\\PsychologyImportService;
-use CodeIgniter\\Test\\CIUnitTestCase;
+use App\Services\PsychologyImportService;
+use CodeIgniter\Test\CIUnitTestCase;
 use ZipArchive;
 
 /**
@@ -40,8 +40,8 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         $rows = [
             ['Bagian','Kode Item','Tipe Respons','Urutan','Skor Maksimum','Pernyataan','Pilihan Jawaban','Pedoman Skor','Alokasi Dimensi'],
             ['A','ITEM_001','MOST_LEAST','1','2','Pilih pernyataan yang paling menggambarkan diri Anda.',
-                "A. Saya teliti\\nB. Saya kreatif",
-                "A | KERJA | MOST | 1\\nA | KERJA | LEAST | 0\\nB | KERJA | MOST | 1\\nB | KERJA | LEAST | 0",
+                "A. Saya teliti\nB. Saya kreatif",
+                "A | KERJA | MOST | 1\nA | KERJA | LEAST | 0\nB | KERJA | MOST | 1\nB | KERJA | LEAST | 0",
                 "KERJA | 100"],
         ];
         $xmlRows = '';
@@ -49,7 +49,7 @@ final class PsychologyImportContractTest extends CIUnitTestCase
             $cells = '';
             foreach ($row as $cell) {
                 $paragraphs = '';
-                foreach (explode("\\n", $cell) as $line) {
+                foreach (explode("\n", $cell) as $line) {
                     $paragraphs .= '<w:p><w:r><w:t>' . htmlspecialchars($line, ENT_XML1) . '</w:t></w:r></w:p>';
                 }
                 $cells .= '<w:tc>' . $paragraphs . '</w:tc>';
