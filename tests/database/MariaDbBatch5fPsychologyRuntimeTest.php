@@ -586,14 +586,18 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'metadata_json' => json_encode(['planned_item_count' => 1]),
             ]);
 
-            $uploaded = new \CodeIgniter\HTTP\Files\UploadedFile(
+            $uploaded = new class(
                 $path,
                 'fixture.docx',
                 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
                 filesize($path),
-                UPLOAD_ERR_OK,
-                true
-            );
+                UPLOAD_ERR_OK
+            ) extends \CodeIgniter\HTTP\Files\UploadedFile {
+                public function isValid(): bool
+                {
+                    return true;
+                }
+            };
             $result = (new \App\Services\PsychologyImportService())->upload(
                 $versionId,
                 $uploaded,
