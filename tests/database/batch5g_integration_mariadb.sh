@@ -16,6 +16,7 @@ export MYSQL_PWD="$MYSQL_PASSWORD"
 "${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql
 "${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_5F_PSYCHOLOGY_VERSIONING_UPGRADE.sql
 "${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql
+"${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_5H_PSYCHOLOGY_POPULATION_NORM_UPGRADE.sql
 
 query() {
   "${mysql_cmd[@]}" --batch --skip-column-names --execute="$1"
@@ -34,6 +35,8 @@ assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHER
 assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_version_dimension' AND COLUMN_NAME='dimension_name_snapshot'")" "instrument version freezes dimension name"
 assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_dimension_result' AND COLUMN_NAME='dimension_code_snapshot'")" "result snapshot stores dimension code"
 assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_dimension_result' AND COLUMN_NAME='dimension_name_snapshot'")" "result snapshot stores dimension name"
+assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='prepared_assignment' AND COLUMN_NAME='psych_population_key_snapshot' AND CHARACTER_MAXIMUM_LENGTH=64")" "prepared Psychology assignment freezes population key"
+assert_equals "1" "$(query "SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='prepared_assignment' AND INDEX_NAME='idx_assignment_psych_population'")" "population key lookup index exists"
 
 suffix="$(date +%s)-$RANDOM"
 kegiatan_id="$(query "INSERT INTO kegiatan (nama,jenis,tahun_pelajaran,semester,status) VALUES ('Batch 5G CI $suffix','PSIKOLOGIS','2026/2027','GANJIL','DRAFT'); SELECT LAST_INSERT_ID()")"
