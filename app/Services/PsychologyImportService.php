@@ -479,7 +479,7 @@ class PsychologyImportService
             if ($version['scoring_model'] === 'MANUAL') {
                 $contextLines[] = 'Model MANUAL: kolom Pedoman Skor MATRIX tidak digunakan; isi Alokasi Dimensi sesuai mekanisme penilaian instrumen.';
             } else {
-                $contextLines[] = 'Model MATRIX: isi Pedoman Skor untuk setiap pilihan respons dan dimensi pada butir objektif; jangan mengisi skor berdasarkan tebakan sistem.';
+                $contextLines[] = 'Model MATRIX: isi tabel Pedoman Skor visual pada setiap butir objektif, satu baris untuk setiap kombinasi opsi × dimensi.';
                 $contextLines[] = 'Untuk butir Teks/isian, biarkan Pilihan Jawaban dan Pedoman Skor kosong.';
             }
             $hasMostLeast = false;
@@ -489,6 +489,8 @@ class PsychologyImportService
             if ($version['scoring_model'] === 'MATRIX' && $hasMostLeast) {
                 $contextLines[] = 'MOST_LEAST: gunakan role MOST, LEAST, atau IGNORE pada setiap pasangan opsi × dimensi yang diwajibkan.';
                 $contextLines[] = 'Poin LEAST boleh negatif dan dijumlahkan langsung; jangan menghitung LEAST sebagai komplemen dan jangan mengubah role menjadi SELECT/IGNORE.';
+            } elseif ($version['scoring_model'] === 'MATRIX') {
+                $contextLines[] = 'MATRIX biasa: gunakan role SELECT, REVERSE, atau IGNORE sesuai tipe butir dan kebijakan penskoran.';
             }
             $contextLines[] = 'Dimensi versi:';
             foreach ($dimensions as $dimension) {
