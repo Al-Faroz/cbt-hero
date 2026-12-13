@@ -153,4 +153,28 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('id="psychScoringPanel"', $view);
     }
 
+    public function testNegativePointsAreAllowedOnlyForMostLeastLeastRole(): void
+    {
+        $service = new PsychologyInstrumentService();
+        $method = new ReflectionMethod($service, 'isValidScoringPoints');
+        self::assertTrue($method->invoke($service, -1.0, 'MOST_LEAST', 'LEAST'));
+        self::assertTrue($method->invoke($service, 0.0, 'MOST_LEAST', 'IGNORE'));
+        self::assertFalse($method->invoke($service, -1.0, 'MOST_LEAST', 'MOST'));
+        self::assertFalse($method->invoke($service, -1.0, 'MOST_LEAST', 'IGNORE'));
+        self::assertFalse($method->invoke($service, -1.0, 'LIKERT', 'SELECT'));
+        self::assertFalse($method->invoke($service, INF, 'MOST_LEAST', 'LEAST'));
+
+        $source = $this->source('Services/PsychologyInstrumentService.php');
+        self::assertStringContainsString('isValidScoringPoints($points, (string) $item[\'response_mode\'], $role)', $source);
+        self::assertStringContainsString("['MOST_LEAST', 'SINGLE_CHOICE']", $source);
+    }
+
+    public function testMostLeastManualEditorShowsSeparateMostAndLeastPointInputs(): void
+    {
+        $script = $this->source('../assets/js/manager-psychology-instruments.js');
+        self::assertStringContainsString("const requiredRoles = mostLeast ? ['MOST', 'LEAST'] : [];", $script);
+        self::assertStringContainsString('Poin Sesuai (MOST)', $script);
+        self::assertStringContainsString('Poin Tidak Sesuai (LEAST)', $script);
+    }
+
 }
