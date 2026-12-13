@@ -17,6 +17,7 @@
             $('psychCategory').value = state.instrument.category || 'PERSONALITY';
             $('psychNotes').value = state.instrument.notes || '';
         }
+        $('psychScoringModel').disabled = selected;
         const submit = $('psychIdentitySubmit');
         submit.textContent = selected ? 'Simpan Identitas' : 'Buat Instrumen';
         submit.disabled = selected && (!state.version || state.version.status !== 'DRAFT');
