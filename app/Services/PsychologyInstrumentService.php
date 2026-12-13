@@ -571,7 +571,7 @@ class PsychologyInstrumentService
                 $allowedRoles = $section['response_mode'] === 'MOST_LEAST'
                     ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
                 if (!isset($optionIds[$optionKey]) || $dimensionId < 1
-                    || !$this->isValidScoringPoints($points, (string) $section['response_mode'], $role)
+                    || !$this->isValidScoringPoints($points, (string) $section['response_mode'], $role, $itemType)
                     || !in_array($role, $allowedRoles, true)) {
                     throw new RuntimeException('Scoring matrix row invalid.');
                 }
@@ -1049,7 +1049,7 @@ class PsychologyInstrumentService
                             . ' menunjuk opsi yang bukan bagian dari revisi item.';
                     }
                     if (!in_array($role, ['SELECT', 'IGNORE', 'MOST', 'LEAST', 'REVERSE'], true)
-                        || !$this->isValidScoringPoints($points, (string) $item['response_mode'], $role)) {
+                        || !$this->isValidScoringPoints($points, (string) $item['response_mode'], $role, $itemType)) {
                         $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki response role/poin tidak valid.';
                     }
                     $tuple = $optionId . ':' . $dimensionId;
@@ -1237,12 +1237,17 @@ class PsychologyInstrumentService
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
 
-    private function isValidScoringPoints(mixed $points, string $responseMode, string $role): bool
-    {
+    private function isValidScoringPoints(
+        mixed $points,
+        string $responseMode,
+        string $role,
+        string $itemType = ''
+    ): bool {
         if (!is_numeric($points)) return false;
         $value = (float) $points;
         if (!is_finite($value)) return false;
-        return $value >= 0 || (strtoupper($responseMode) === 'MOST_LEAST' && strtoupper($role) === 'LEAST');
+        $isMostLeast = strtoupper($responseMode) === 'MOST_LEAST' || strtoupper($itemType) === 'MOST_LEAST';
+        return $value >= 0 || ($isMostLeast && strtoupper($role) === 'LEAST');
     }
 
     private function isValidNormGroup(string $group): bool
