@@ -479,9 +479,13 @@ class PsychologyImportService
         foreach ($xp->query('./*[local-name()="tr"]', $table) as $tr) {
             $cells = [];
             foreach ($xp->query('./*[local-name()="tc"]', $tr) as $tc) {
-                $text = '';
-                foreach ($xp->query('.//*[local-name()="t"]', $tc) as $part) $text .= $part->textContent;
-                $cells[] = trim($text);
+                $paragraphs = [];
+                foreach ($xp->query('./*[local-name()="p"]', $tc) as $paragraph) {
+                    $text = '';
+                    foreach ($xp->query('.//*[local-name()="t"]', $paragraph) as $part) $text .= $part->textContent;
+                    if (trim($text) !== '') $paragraphs[] = trim($text);
+                }
+                $cells[] = implode("\\n", $paragraphs);
             }
             $rows[] = $cells;
             if (count($rows) > self::MAX_ROWS + 1) throw new RuntimeException('Maksimal 200 item per file.');
