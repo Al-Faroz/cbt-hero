@@ -122,6 +122,11 @@ final class PsychologyImportContractTest extends CIUnitTestCase
             $cells = '';
             foreach ($row as $index => $cell) {
                 $text = '<w:p><w:r><w:t>' . htmlspecialchars($cell, ENT_XML1) . '</w:t></w:r></w:p>';
+                if ($row === $values && $index === 5) {
+                    $text = '<w:p><w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:b/><w:i/><w:u w:val="single"/></w:rPr>'
+                        . '<w:t>' . htmlspecialchars($cell, ENT_XML1) . '</w:t></w:r></w:p>';
+                    $text .= '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Data tabel</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+                }
                 if ($row === $values && $index === $imageCell) {
                     $text .= '<w:p><w:r><w:drawing><wp:inline><a:graphic><a:graphicData><pic:pic>'
                         . '<pic:blipFill><a:blip r:embed="rId1"/></pic:blipFill>'
@@ -163,6 +168,10 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         $parsed = $this->parseDocxFixtureWithImageInCell(5);
         self::assertCount(1, $parsed);
         self::assertStringContainsString('[[media:123]]', $parsed[0]['payload']['content_html']);
+        self::assertStringContainsString('<strong><em><u>', $parsed[0]['payload']['content_html']);
+        self::assertStringContainsString('dir="rtl"', $parsed[0]['payload']['content_html']);
+        self::assertStringContainsString('<table><tbody>', $parsed[0]['payload']['content_html']);
+        self::assertStringContainsString('Data tabel', $parsed[0]['payload']['content_html']);
     }
 
     public function testDocxImageInOptionCellIsRejected(): void
