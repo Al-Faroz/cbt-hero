@@ -391,7 +391,10 @@ class PsychologyInstrumentService
             foreach ($otherSections as $other) {
                 if ($sectionId !== null && (int) $other['id'] === $sectionId) continue;
                 $meta = json_decode((string) ($other['metadata_json'] ?? ''), true);
-                $plannedTotal += max(1, min(200, (int) (is_array($meta) ? ($meta['planned_item_count'] ?? 5) : 5)));
+                $otherPlanned = max(1, min(200, (int) (is_array($meta) ? ($meta['planned_item_count'] ?? 5) : 5)));
+                $otherActual = (int) $db->table('psych_version_item')
+                    ->where('psych_section_id', (int) $other['id'])->countAllResults();
+                $plannedTotal += max($otherPlanned, $otherActual);
             }
             if ($plannedTotal + $plannedItemCount > 200) {
                 $db->transRollback();
