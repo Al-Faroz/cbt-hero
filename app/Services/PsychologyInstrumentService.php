@@ -361,7 +361,8 @@ class PsychologyInstrumentService
         if ($sectionId < 1 || !preg_match('/^[A-Za-z0-9._:-]{1,64}$/D', $stableKey)
             || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
             || trim($content) === '' || $sequence < 1 || $maxPoint < 0 || !is_bool($reverse)
-            || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)) {
+            || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)
+            || ($itemType === 'MOST_LEAST' && count($options) < 2)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Data item psikologi belum valid.');
         }
 
@@ -476,7 +477,8 @@ class PsychologyInstrumentService
         $dimensionMap = $payload['dimension_map'] ?? [];
         if ($itemId < 1 || $sectionId < 1 || $sequence < 1 || trim($content) === ''
             || !preg_match('/^[A-Z][A-Z0-9_]{1,29}$/D', $itemType)
-            || $maxPoint < 0 || !is_bool($reverse) || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)) {
+            || $maxPoint < 0 || !is_bool($reverse) || !is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)
+            || ($itemType === 'MOST_LEAST' && count($options) < 2)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Revisi item Psikologi belum valid.');
         }
 
@@ -688,6 +690,67 @@ class PsychologyInstrumentService
         }
     }
 
+    public function saveScoringConfig(int $versionId, array $payload, array $actor = []): array
+    {
+        $scoring = $payload['scoring'] ?? null;
+        if (!is_array($scoring)) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Konfigurasi scoring harus berupa objek scoring.');
+        }
+        $normalization = $scoring['normalization'] ?? [];
+        if (!is_array($normalization)) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Konfigurasi normalisasi tidak valid.');
+        }
+        $formula = strtoupper(trim($this->scalar($normalization['formula'] ?? '')));
+        if (!in_array($formula, ['', 'PERCENT_OF_MAX'], true)) {
+            return $this->error(422, 'UNSUPPORTED_NORMALIZATION', 'Formula normalisasi yang didukung saat ini hanya PERCENT_OF_MAX.');
+        }
+
+        $db = Database::connect();
+        $db->transBegin();
+        try {
+            $version = $this->versionForUpdate($db, $versionId);
+            if ($version === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
+            }
+            if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'VERSION_LOCKED', 'Konfigurasi scoring hanya dapat diubah pada versi DRAFT yang belum terkunci.');
+            }
+            $config = json_decode((string) ($version['config_json'] ?? ''), true);
+            $config = is_array($config) ? $config : [];
+            if ($formula === '') {
+                unset($config['scoring']['normalization']);
+                if (isset($config['scoring']) && $config['scoring'] === []) unset($config['scoring']);
+            } else {
+                $config['scoring'] = is_array($config['scoring'] ?? null) ? $config['scoring'] : [];
+                $config['scoring']['normalization'] = ['formula' => $formula, 'scale_min' => 0, 'scale_max' => 100];
+            }
+            $db->table('psych_instrument_version')->where('id', $versionId)->update([
+                'config_json' => $config ? json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
+                'fingerprint' => null,
+            ]);
+            (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
+                'UPDATE_PSYCHOLOGY_SCORING_CONFIG', 'MASTER_UJIAN',
+                'Mengubah konfigurasi scoring versi psikologi #' . $versionId,
+                (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
+                'psych_instrument_version', $versionId,
+                ['config_json' => $version['config_json'] ?? null],
+                ['config_json' => $config]);
+            if ($db->transStatus() === false || $db->transCommit() === false) {
+                throw new RuntimeException('Commit scoring configuration failed.');
+            }
+            return ['ok' => true, 'status' => 200, 'data' => [
+                'version_id' => $versionId,
+                'normalization' => $formula === '' ? null : $config['scoring']['normalization'],
+            ]];
+        } catch (Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Save Psychology scoring config failed: {message}', ['message' => $e->getMessage()]);
+            return $this->error(409, 'SCORING_CONFIG_FAILED', 'Konfigurasi scoring tidak dapat disimpan.');
+        }
+    }
+
     public function preflight(int $versionId): array
     {
         $db = Database::connect();
@@ -731,6 +794,19 @@ class PsychologyInstrumentService
             if (trim((string) $item['content_html']) === '') $errors[] = 'Konten item #' . $item['psych_item_id'] . ' kosong.';
             if (isset($seen[(int) $item['sequence_no']])) $errors[] = 'Urutan item duplikat.';
             $seen[(int) $item['sequence_no']] = true;
+            $itemType = strtoupper((string) $item['item_type']);
+            if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE'], true)
+                && (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
+                $errors[] = 'Item ' . $itemType . ' #' . $item['psych_item_id'] . ' harus menggunakan SINGLE_CHOICE.';
+            }
+            if ($itemType === 'MOST_LEAST') {
+                if ($item['section_type'] !== 'OBJECTIVE' || (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
+                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' harus berada pada section OBJECTIVE dengan response mode SINGLE_CHOICE.';
+                }
+                if ((string) $version['scoring_model'] !== 'MATRIX') {
+                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' memerlukan model scoring MATRIX.';
+                }
+            }
         }
         $versionDimensionIds = array_map('intval', array_column(
             $db->table('psych_version_dimension')->select('psych_dimension_id')
@@ -767,6 +843,11 @@ class PsychologyInstrumentService
                     }
                 }
             }
+        }
+        $versionConfig = json_decode((string) ($version['config_json'] ?? ''), true);
+        $normalizationFormula = strtoupper((string) ($versionConfig['scoring']['normalization']['formula'] ?? ''));
+        if ($normalizationFormula !== '' && $normalizationFormula !== 'PERCENT_OF_MAX') {
+            $errors[] = 'Formula normalisasi scoring tidak didukung.';
         }
         $dimensionCount = count($versionDimensionIds);
         if ((string) $version['scoring_model'] === 'MATRIX') {

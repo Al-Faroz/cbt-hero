@@ -2,13 +2,16 @@
 
 namespace App\Services;
 
+/**
+ * Psychology scoring is calculated only from the immutable prepared assignment
+ * and the exact item revisions captured by that assignment.
+ */
 class PsychologyScoringService
 {
     public function snapshot($db, array $attempt, bool $lock = false): array
     {
-        $assignmentId = (int) $attempt['prepared_assignment_id'];
-        $assignment = $db->table('prepared_assignment')
-            ->where('id', $assignmentId)->get()->getRowArray();
+        $assignmentId = (int) ($attempt['prepared_assignment_id'] ?? 0);
+        $assignment = $db->table('prepared_assignment')->where('id', $assignmentId)->get()->getRowArray();
         $versionId = (int) ($assignment['psych_instrument_version_id'] ?? 0);
         if ($versionId < 1) throw new \RuntimeException('Psychology assignment has no immutable instrument version.');
 
@@ -16,13 +19,18 @@ class PsychologyScoringService
             ->select('v.*, i.nama AS instrument_name')
             ->join('psych_instrument AS i', 'i.id = v.psych_instrument_id')
             ->where('v.id', $versionId)->get()->getRowArray();
-        if ($version === null || trim((string) $version['fingerprint']) === '')
+        if ($version === null || trim((string) ($version['fingerprint'] ?? '')) === '') {
             throw new \RuntimeException('Psychology instrument version fingerprint is missing.');
+        }
+        $config = json_decode((string) ($version['config_json'] ?? ''), true);
+        $config = is_array($config) ? $config : [];
+        $normalization = is_array($config['scoring']['normalization'] ?? null)
+            ? $config['scoring']['normalization'] : [];
+        $normalizationFormula = strtoupper((string) ($normalization['formula'] ?? ''));
 
         $rows = $db->table('prepared_assignment_item AS pai')
             ->select('pai.id AS item_id, pai.sequence_no, pai.psych_item_revision_id, pai.metadata_json, '
-                . 'pir.item_type, pir.reverse_scoring, ar.answer_payload, ar.auto_score, ar.manual_score, '
-                . 'ar.effective_score, ar.scoring_state')
+                . 'pir.item_type, pir.reverse_scoring, ar.answer_payload, ar.effective_score, ar.scoring_state')
             ->join('psych_item_revision AS pir', 'pir.id = pai.psych_item_revision_id')
             ->join('attempt_response AS ar', 'ar.prepared_assignment_item_id = pai.id AND ar.attempt_id = ' . (int) $attempt['id'], 'left', false)
             ->where('pai.prepared_assignment_id', $assignmentId)
@@ -173,65 +181,271 @@ class PsychologyScoringService
             foreach ($dimensionScores as $dimensionId => &$dimension) {
                 if (!$this->hasNormScope($db, $versionId, (int) $dimensionId, $populationKey)) continue;
                 $normExpected++;
-                $matchedNorm = $this->findNorm(
-                    $db, $versionId, (int) $dimensionId, $populationKey, (float) $dimension['raw_score']
-                );
-                if ($matchedNorm !== null) {
-                    $dimension['category'] = (string) $matchedNorm['category'];
-                    $dimension['interpretation'] = (string) ($matchedNorm['interpretation'] ?? '');
-                    $dimension['norm_id'] = (int) $matchedNorm['id'];
+                $matched = $this->findNorm($db, $versionId, (int) $dimensionId, $populationKey, (float) $dimension['raw_score']);
+                if ($matched !== null) {
+                    $dimension['category'] = (string) $matched['category'];
+                    $dimension['interpretation'] = (string) ($matched['interpretation'] ?? '');
+                    $dimension['norm_id'] = (int) $matched['id'];
                     $normMatches++;
                 }
-                // Norm rows define score bands and categories, not a numeric
-                // conversion table. normalized_score intentionally stays NULL.
             }
             unset($dimension);
         }
-        $dimensionResults = array_values($dimensionScores);
+
+        $normalizationStatus = 'NOT_CONFIGURED';
+        $totalNormalized = null;
+        if ($normalizationFormula !== '') {
+            if ($normalizationFormula !== 'PERCENT_OF_MAX') {
+                $normalizationStatus = 'UNSUPPORTED_FORMULA';
+            } elseif (!$complete) {
+                $normalizationStatus = 'PENDING_SCORING';
+            } elseif ($totalMaximum <= 0) {
+                $normalizationStatus = 'INVALID_MAXIMUM';
+            } else {
+                $totalNormalized = round(($total / $totalMaximum) * 100, 4);
+                $normalizationStatus = 'APPLIED';
+                foreach ($dimensionScores as $dimensionId => &$dimension) {
+                    $maximum = (float) ($dimensionMaxima[$dimensionId] ?? 0);
+                    if ($maximum > 0) {
+                        $dimension['normalized_score'] = round(((float) $dimension['raw_score'] / $maximum) * 100, 4);
+                    }
+                }
+                unset($dimension);
+            }
+        }
+
         if (!$complete) $normStatus = 'PENDING_SCORING';
         elseif ($populationKey === '') $normStatus = 'POPULATION_KEY_MISSING';
         elseif ($normExpected === 0 || $normMatches === 0) $normStatus = 'NO_MATCH';
         elseif ($normMatches < $normExpected) $normStatus = 'PARTIAL';
         else $normStatus = 'APPLIED';
 
+        $dimensionResults = array_values($dimensionScores);
         $payload = [
-            'domain' => 'PSYCHOLOGY',
-            'instrument_name' => (string) $version['instrument_name'],
-            'instrument_version_id' => $versionId,
-            'instrument_version' => (string) $version['version_label'],
+            'domain' => 'PSYCHOLOGY', 'instrument_name' => (string) $version['instrument_name'],
+            'instrument_version_id' => $versionId, 'instrument_version' => (string) $version['version_label'],
             'instrument_fingerprint' => (string) $version['fingerprint'],
+            'scoring_config_snapshot' => $config,
             'population_key_snapshot' => $populationKey !== '' ? $populationKey : null,
             'total_raw_score' => $complete ? $total : null,
+            'total_max_score' => $totalMaximum,
+            'total_normalized_score' => $totalNormalized,
+            'normalization_formula' => $normalizationFormula !== '' ? $normalizationFormula : null,
+            'normalization_status' => $normalizationStatus,
             'total_norm' => $totalNorm === null ? null : [
-                'norm_id' => (int) $totalNorm['id'],
-                'population_key' => $populationKey,
+                'norm_id' => (int) $totalNorm['id'], 'population_key' => $populationKey,
                 'category' => (string) $totalNorm['category'],
                 'interpretation' => (string) ($totalNorm['interpretation'] ?? ''),
+                'score_scale' => 'RAW',
             ],
-            'written_item_count' => $writtenCount,
-            'written_pending_count' => $writtenPending,
-            'manual_pending_count' => $manualPending,
-            'norm_status' => $normStatus,
-            'norm_policy' => 'EXACT_POPULATION_KEY_ONLY',
-            'dimensions' => $dimensionResults,
+            'written_item_count' => $writtenCount, 'written_pending_count' => $writtenPending,
+            'manual_pending_count' => $manualPending, 'norm_status' => $normStatus,
+            'norm_policy' => 'EXACT_POPULATION_KEY_ONLY', 'dimensions' => $dimensionResults,
         ];
 
         return [
-            'click_score' => null,
-            'typed_score' => null,
+            'click_score' => null, 'typed_score' => null,
             'final_score' => $complete ? $total : null,
             'scoring_status' => $complete ? 'COMPLETE' : 'IN_PROCESS',
-            'payload' => $payload,
-            'items' => $items,
-            'dimensions' => $dimensionResults,
+            'payload' => $payload, 'items' => $items, 'dimensions' => $dimensionResults,
         ];
+    }
+
+    private function scoreMatrixItem($db, array $row, ?array $answer, string $mode, float $maxPoint): array
+    {
+        if (strtoupper((string) ($row['item_type'] ?? '')) === 'MOST_LEAST') {
+            return $this->scoreMostLeastSnapshot($db, $row, $answer, $maxPoint);
+        }
+        $revisionId = (int) $row['psych_item_revision_id'];
+        $optionRows = $db->table('psych_option')->select('id, option_key')
+            ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
+        $optionByKey = [];
+        foreach ($optionRows as $option) $optionByKey[(string) $option['option_key']] = (int) $option['id'];
+        $selected = $this->selectedKeys($answer);
+        if (count($selected) !== count(array_unique($selected))) {
+            throw new \RuntimeException('Duplicate selected option on Psychology item #' . (int) $row['item_id']);
+        }
+        foreach ($selected as $key) {
+            if (!isset($optionByKey[$key])) {
+                throw new \RuntimeException('Unknown selected option on Psychology item #' . (int) $row['item_id']);
+            }
+        }
+        if ($mode === 'SINGLE_CHOICE' && count($selected) > 1) {
+            throw new \RuntimeException('SINGLE_CHOICE item has multiple selected options #' . (int) $row['item_id']);
+        }
+        if (!in_array($mode, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'], true)) {
+            throw new \RuntimeException('Unsupported objective response mode on Psychology item #' . (int) $row['item_id']);
+        }
+
+        $matrix = $db->table('psych_scoring_matrix AS sm')
+            ->select('sm.psych_option_id, sm.psych_dimension_id, sm.points, sm.response_role, o.option_key')
+            ->join('psych_option AS o', 'o.id = sm.psych_option_id')
+            ->where('sm.psych_item_revision_id', $revisionId)->get()->getResultArray();
+        $matrixByOption = [];
+        $optionMaxima = [];
+        foreach ($matrix as $entry) {
+            $key = (string) $entry['option_key'];
+            $dimensionId = (int) $entry['psych_dimension_id'];
+            $role = strtoupper((string) $entry['response_role']);
+            $points = (float) $entry['points'];
+            if (!isset($optionByKey[$key]) || !in_array($role, ['SELECT', 'REVERSE', 'IGNORE'], true)
+                || !is_finite($points) || $points < 0) {
+                throw new \RuntimeException('Invalid scoring matrix row on Psychology item #' . (int) $row['item_id']);
+            }
+            $matrixByOption[$key][] = ['dimension_id' => $dimensionId, 'points' => $points, 'role' => $role];
+            if ($role === 'SELECT') {
+                $optionMaxima[$key][$dimensionId] = ($optionMaxima[$key][$dimensionId] ?? 0.0) + $points;
+            }
+        }
+        foreach ($optionByKey as $key => $_) {
+            if (!isset($matrixByOption[$key])) {
+                throw new \RuntimeException('Selected/available option has no scoring matrix row on Psychology item #' . (int) $row['item_id']);
+            }
+        }
+
+        $dimensionMaxima = [];
+        foreach ($optionMaxima as $key => $byDimension) {
+            foreach ($byDimension as $dimensionId => $points) {
+                if ($mode === 'SINGLE_CHOICE') {
+                    $dimensionMaxima[$dimensionId] = max((float) ($dimensionMaxima[$dimensionId] ?? 0), $points);
+                } else {
+                    $dimensionMaxima[$dimensionId] = (float) ($dimensionMaxima[$dimensionId] ?? 0) + $points;
+                }
+            }
+        }
+
+        $dimensionScores = [];
+        foreach ($selected as $key) {
+            foreach ($matrixByOption[$key] as $entry) {
+                if ($entry['role'] === 'IGNORE') continue;
+                $dimensionId = (int) $entry['dimension_id'];
+                $points = (float) $entry['points'];
+                if ($entry['role'] === 'REVERSE') {
+                    if ($mode !== 'SINGLE_CHOICE') {
+                        throw new \RuntimeException('REVERSE option role is supported only for SINGLE_CHOICE items.');
+                    }
+                    $points = max(0.0, (float) ($dimensionMaxima[$dimensionId] ?? 0) - $points);
+                }
+                $dimensionScores[$dimensionId] = (float) ($dimensionScores[$dimensionId] ?? 0) + $points;
+            }
+        }
+
+        if ($selected && (int) ($row['reverse_scoring'] ?? 0) === 1) {
+            if ($mode !== 'SINGLE_CHOICE') {
+                throw new \RuntimeException('Item-level reverse scoring is supported only for SINGLE_CHOICE items.');
+            }
+            foreach ($dimensionMaxima as $dimensionId => $maximum) {
+                $dimensionScores[$dimensionId] = max(0.0, $maximum - (float) ($dimensionScores[$dimensionId] ?? 0));
+            }
+        }
+        $raw = array_sum($dimensionScores);
+        if ($raw > $maxPoint + 0.0001) {
+            throw new \RuntimeException('Matrix raw score exceeds item maximum on Psychology item #' . (int) $row['item_id']);
+        }
+        return [$raw, $dimensionScores, $dimensionMaxima];
+    }
+
+    private function scoreMostLeastSnapshot($db, array $row, ?array $answer, float $maxPoint): array
+    {
+        if ($answer !== null && array_diff(array_keys($answer), ['most', 'least']) !== []) {
+            throw new \RuntimeException('Malformed MOST_LEAST payload on Psychology item #' . (int) $row['item_id']);
+        }
+        $most = is_array($answer) ? ($answer['most'] ?? null) : null;
+        $least = is_array($answer) ? ($answer['least'] ?? null) : null;
+        foreach ([$most, $least] as $key) {
+            if ($key !== null && (!is_string($key) || $key === '')) {
+                throw new \RuntimeException('Invalid MOST_LEAST option key.');
+            }
+        }
+        if ($most !== null && $least !== null && $most === $least) {
+            throw new \RuntimeException('MOST_LEAST Most and Least options must differ.');
+        }
+        $revisionId = (int) $row['psych_item_revision_id'];
+        $options = $db->table('psych_option')->select('id, option_key')
+            ->where('psych_item_revision_id', $revisionId)->get()->getResultArray();
+        $valid = array_column($options, 'id', 'option_key');
+        foreach ([$most, $least] as $key) {
+            if ($key !== null && !isset($valid[$key])) {
+                throw new \RuntimeException('Unknown MOST_LEAST option on Psychology item #' . (int) $row['item_id']);
+            }
+        }
+        $rows = $db->table('psych_scoring_matrix AS sm')
+            ->select('o.option_key, sm.psych_dimension_id, sm.points, sm.response_role')
+            ->join('psych_option AS o', 'o.id = sm.psych_option_id')
+            ->where('sm.psych_item_revision_id', $revisionId)->get()->getResultArray();
+        $matrix = []; $maxima = [];
+        foreach ($rows as $entry) {
+            $key = (string) $entry['option_key'];
+            $dimensionId = (int) $entry['psych_dimension_id'];
+            $role = strtoupper((string) $entry['response_role']);
+            $points = (float) $entry['points'];
+            if (!in_array($role, ['SELECT', 'IGNORE'], true) || !is_finite($points) || $points < 0) {
+                throw new \RuntimeException('Invalid MOST_LEAST scoring matrix.');
+            }
+            $matrix[$key][$dimensionId] = ['points' => $points, 'role' => $role];
+            if ($role === 'SELECT') $maxima[$dimensionId] = max((float) ($maxima[$dimensionId] ?? 0), $points);
+        }
+        foreach ($options as $option) {
+            if (!isset($matrix[(string) $option['option_key']])) {
+                throw new \RuntimeException('MOST_LEAST matrix does not cover every option.');
+            }
+        }
+        $dimensionScores = [];
+        if ($most !== null && $least !== null) foreach ($maxima as $dimensionId => $maximum) {
+            $mostRule = $matrix[$most][$dimensionId] ?? null;
+            $leastRule = $matrix[$least][$dimensionId] ?? null;
+            if ($mostRule === null || $leastRule === null) {
+                throw new \RuntimeException('MOST_LEAST matrix dimension coverage is incomplete.');
+            }
+            $score = ($mostRule['role'] === 'SELECT' ? (float) $mostRule['points'] : 0.0)
+                + ($leastRule['role'] === 'SELECT' ? max(0.0, $maximum - (float) $leastRule['points']) : 0.0);
+            $dimensionScores[$dimensionId] = $score;
+        }
+        $raw = array_sum($dimensionScores);
+        if ($raw > $maxPoint + 0.0001) {
+            throw new \RuntimeException('MOST_LEAST score exceeds Max Point on Psychology item #' . (int) $row['item_id']);
+        }
+        foreach ($maxima as $dimensionId => $maximum) $maxima[$dimensionId] = $maximum * 2;
+        return [$raw, $dimensionScores, $maxima];
+    }
+
+    private function allocateManualScore(array &$dimensionScores, array &$dimensionMaxima, array $meta, float $score, float $maxPoint): void
+    {
+        foreach (($meta['dimension_map'] ?? []) as $mapping) {
+            $id = (int) ($mapping['psych_dimension_id'] ?? 0);
+            $weight = (float) ($mapping['weight_percent'] ?? 0);
+            if (!isset($dimensionScores[$id]) || $weight < 0 || $weight > 100) {
+                throw new \RuntimeException('Invalid item dimension allocation map.');
+            }
+            $dimensionScores[$id]['raw_score'] += $score * $weight / 100;
+        }
+    }
+
+    private function allocateManualMaximum(array &$dimensionMaxima, array $meta, float $maxPoint): void
+    {
+        foreach (($meta['dimension_map'] ?? []) as $mapping) {
+            $id = (int) ($mapping['psych_dimension_id'] ?? 0);
+            $weight = (float) ($mapping['weight_percent'] ?? 0);
+            if (!array_key_exists($id, $dimensionMaxima) || $weight < 0 || $weight > 100) {
+                throw new \RuntimeException('Invalid item dimension allocation map.');
+            }
+            $dimensionMaxima[$id] += $maxPoint * $weight / 100;
+        }
+    }
+
+    private function selectedKeys(?array $answer): array
+    {
+        if (!is_array($answer)) return [];
+        $value = $answer['selected'] ?? null;
+        if (is_array($value)) return array_map('strval', $value);
+        if (is_string($value) && $value !== '') return [$value];
+        return [];
     }
 
     private function hasNormScope($db, int $versionId, ?int $dimensionId, string $populationKey): bool
     {
         $query = $db->table('psych_version_norm')
-            ->where('psych_instrument_version_id', $versionId)
-            ->where('norm_group', $populationKey);
+            ->where('psych_instrument_version_id', $versionId)->where('norm_group', $populationKey);
         if ($dimensionId === null) $query->where('psych_dimension_id', null);
         else $query->where('psych_dimension_id', $dimensionId);
         return $query->countAllResults() > 0;
@@ -240,8 +454,7 @@ class PsychologyScoringService
     private function findNorm($db, int $versionId, ?int $dimensionId, string $populationKey, float $rawScore): ?array
     {
         $query = $db->table('psych_version_norm')
-            ->where('psych_instrument_version_id', $versionId)
-            ->where('norm_group', $populationKey);
+            ->where('psych_instrument_version_id', $versionId)->where('norm_group', $populationKey);
         if ($dimensionId === null) $query->where('psych_dimension_id', null);
         else $query->where('psych_dimension_id', $dimensionId);
         $query->groupStart()->where('min_score', null)->orWhere('min_score <=', $rawScore)->groupEnd();
