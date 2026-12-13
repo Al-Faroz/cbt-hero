@@ -2,7 +2,6 @@
 
 use App\Services\PsychologyImportService;
 use CodeIgniter\Test\CIUnitTestCase;
-use ZipArchive;
 
 /**
  * Focused acceptance contract for the Psychology V1 Word importer.
@@ -89,6 +88,6 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         self::assertStringContainsString("['MOST', 'LEAST', 'IGNORE']", $importer);
         self::assertStringContainsString('createItem($versionId, $itemPayload, $actor, false)', $importer);
         self::assertStringContainsString('bool $refreshFingerprint = true', $instrument);
-        self::assertStringContainsString("if ($refreshFingerprint) $this->refreshDraftFingerprint", $instrument);
+        self::assertStringContainsString('if ($refreshFingerprint) $this->refreshDraftFingerprint', $instrument);
     }
 }
