@@ -635,7 +635,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             ]);
             $sectionId = (int) $db->insertID();
 
-            $created = (new \\App\\Services\\PsychologyInstrumentService())->createItem($versionId, [
+            $created = (new \App\Services\PsychologyInstrumentService())->createItem($versionId, [
                 'section_id' => $sectionId,
                 'stable_key' => 'ITEM_' . $suffix,
                 'item_type' => 'MOST_LEAST',
@@ -656,7 +656,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'dimension_map' => [],
             ], ['user_id' => 0]);
             self::assertTrue($created['ok'], $created['message'] ?? 'Item MOST_LEAST harus dapat dibuat.');
-            $preflight = (new \\App\\Services\\PsychologyInstrumentService())->preflight($versionId);
+            $preflight = (new \App\Services\PsychologyInstrumentService())->preflight($versionId);
             self::assertTrue($preflight['data']['pass'], implode(' | ', $preflight['data']['errors'] ?? []));
             self::assertSame([], $preflight['data']['errors']);
         } finally {
