@@ -28,6 +28,18 @@ class PsychologyImportController extends BaseController
             ->setHeader('Cache-Control', 'no-store, private')->setBody($data['content']);
     }
 
+    public function templateForVersion(string $versionId)
+    {
+        $this->response->setHeader('Cache-Control', 'no-store, private');
+        $result = (new PsychologyImportService())->templateForVersion((int) $versionId);
+        if (!($result['ok'] ?? false))
+            return $this->apiError($result['code'], $result['message'], $result['status']);
+        $data = $result['data'];
+        return $this->response->setHeader('Content-Type', $data['mime'])
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $data['filename'] . '"')
+            ->setHeader('Cache-Control', 'no-store, private')->setBody($data['content']);
+    }
+
     public function upload(string $versionId)
     {
         $this->response->setHeader('Cache-Control', 'no-store, private');
