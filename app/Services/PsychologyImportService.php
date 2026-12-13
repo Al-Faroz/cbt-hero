@@ -593,7 +593,7 @@ class PsychologyImportService
                     throw new RuntimeException('Path traversal atau dokumen bermakro tidak didukung.');
                 if (str_ends_with($entryName, '.rels')) {
                     $rel = $zip->getFromIndex($i);
-                    if (is_string($rel) && preg_match('/TargetMode\\s*=\\s*["\\']External["\\']/i', $rel))
+                    if (is_string($rel) && preg_match('~TargetMode\\s*=\\s*["\\']External["\\']~i', $rel))
                         throw new RuntimeException('Relasi eksternal Office tidak didukung.');
                 }
             }
