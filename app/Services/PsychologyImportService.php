@@ -977,7 +977,7 @@ class PsychologyImportService
     {
         if (!$rows || count($rows[0]) !== count(self::HEADERS)
             || array_map(static fn($value) => mb_strtolower(trim((string) $value), 'UTF-8'), $rows[0]) !== array_map('mb_strtolower', self::HEADERS))
-            throw new RuntimeException('Header tabel Word tidak sesuai template Panduan Impor Psikologi: ' . json_encode($rows[0] ?? [], JSON_UNESCAPED_UNICODE));
+            throw new RuntimeException('Header tabel Word tidak sesuai template Panduan Impor Psikologi.');
         $result = [];
         foreach (array_slice($rows, 1) as $index => $values) {
             if (count($values) > count(self::HEADERS)
