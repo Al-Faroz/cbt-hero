@@ -122,6 +122,8 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString("where('v.id', \$versionId)", $service);
         self::assertStringContainsString('planned_item_count', $service);
         self::assertStringContainsString('AUTHORING_INCOMPLETE', $service);
+        self::assertStringContainsString('w:orient="landscape"', $service);
+        self::assertStringContainsString('Bagian ', $service);
         self::assertStringContainsString('templateForVersion((int) $versionId)', $controller);
         self::assertStringContainsString('psychology/versions/(:num)/template/docx', $routes);
         self::assertStringContainsString('psychDownloadTemplate', $view);
