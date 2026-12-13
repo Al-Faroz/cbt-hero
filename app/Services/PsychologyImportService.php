@@ -166,6 +166,13 @@ class PsychologyImportService
                     if (!is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap))
                         $errors[] = 'Options, score map, dan dimension map harus berupa array.';
                     if ($section !== null) {
+                        if ((int) ($payload['reverse_scoring'] ?? 0) === 1
+                            && !in_array((string) $section['response_mode'], ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
+                            $errors[] = 'Reverse scoring tingkat item hanya didukung pada respons pilihan tunggal.';
+                        }
+                        if ($itemType === 'MOST_LEAST' && (int) ($payload['reverse_scoring'] ?? 0) === 1) {
+                            $errors[] = 'MOST_LEAST tidak boleh menggunakan reverse_scoring tingkat item.';
+                        }
                         if ($section['section_type'] === 'OBJECTIVE') {
                             if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'MOST_LEAST'], true)
                                 || $itemType !== (string) $section['response_mode'])
@@ -196,7 +203,8 @@ class PsychologyImportService
                                         || !in_array($dimensionId, $dimensions, true)
                                         || !is_finite($points) || $points < 0
                                         || !in_array($role, $allowedRoles, true)
-                                        || ($role === 'REVERSE' && !in_array($section['response_mode'], ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true))) {
+                                        || ($role === 'REVERSE' && (!in_array($section['response_mode'], ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)
+                                            || (int) ($payload['reverse_scoring'] ?? 0) === 1))) {
                                         $errors[] = 'Baris scoring matrix tidak valid atau dimensinya di luar versi.';
                                         break;
                                     }
