@@ -161,11 +161,13 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertTrue($method->invoke($service, 0.0, 'MOST_LEAST', 'IGNORE'));
         self::assertFalse($method->invoke($service, -1.0, 'MOST_LEAST', 'MOST'));
         self::assertFalse($method->invoke($service, -1.0, 'MOST_LEAST', 'IGNORE'));
+        self::assertTrue($method->invoke($service, -1.0, 'SINGLE_CHOICE', 'LEAST', 'MOST_LEAST'));
+        self::assertFalse($method->invoke($service, -1.0, 'SINGLE_CHOICE', 'LEAST', 'LIKERT'));
         self::assertFalse($method->invoke($service, -1.0, 'LIKERT', 'SELECT'));
         self::assertFalse($method->invoke($service, INF, 'MOST_LEAST', 'LEAST'));
 
         $source = $this->source('Services/PsychologyInstrumentService.php');
-        self::assertStringContainsString('isValidScoringPoints($points, (string) $item[\'response_mode\'], $role)', $source);
+        self::assertStringContainsString('isValidScoringPoints($points, (string) $item[\'response_mode\'], $role, $itemType)', $source);
         self::assertStringContainsString("['MOST_LEAST', 'SINGLE_CHOICE']", $source);
     }
 
