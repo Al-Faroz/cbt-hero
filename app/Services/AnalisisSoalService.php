@@ -60,7 +60,7 @@ class AnalisisSoalService
             ->get()->getResultArray();
 
         $revisionIds = array_values(array_unique(array_filter(array_map(
-            static fn(array $item): int => (int) ($item['scoring_revision_id'] ?? 0), $items
+            'intval', array_column($items, 'scoring_revision_id')
         ))));
         $revisions = $this->revisionsById($db, $revisionIds);
 

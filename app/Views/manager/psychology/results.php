@@ -10,7 +10,12 @@
 <div id="psychResultApp"
     data-api="<?= esc(base_url('manager/api/psychology'), 'attr') ?>"
     data-jadwal-api="<?= esc(base_url('manager/api/jadwal'), 'attr') ?>"
-    data-scoring-api="<?= esc(base_url('manager/api/scoring'), 'attr') ?>">
+    data-scoring-api="<?= esc(base_url('manager/api/psychology/responses'), 'attr') ?>"
+    data-can-view-responses="<?= $canViewPsychologyResponses ? '1' : '0' ?>"
+    data-can-score="<?= $canScorePsychology ? '1' : '0' ?>"
+    data-can-export="<?= $canExportPsychology ? '1' : '0' ?>"
+    data-can-finalize="<?= $canFinalizePsychology ? '1' : '0' ?>"
+    data-can-audit="<?= $canViewPsychologyAudit ? '1' : '0' ?>">
     <section class="manager-section-card mb-3">
         <div class="card-body">
             <label class="cbt-form-label" for="psychResultSchedule">Jadwal Psikologis</label>
@@ -19,8 +24,8 @@
                     <label class="cbt-form-label" for="psychResultSchedule">Jadwal Psikologis</label>
                     <select class="form-select" id="psychResultSchedule"><option value="">Pilih Jadwal Psikologis</option></select>
                 </div>
-                <button class="btn btn-outline-secondary" type="button" id="psychExportResults" disabled>Export CSV</button>
-                <button class="btn btn-cbt-primary" type="button" id="psychFinalizeResults" disabled>Finalisasi Hasil</button>
+                <?php if ($canExportPsychology): ?><button class="btn btn-outline-secondary" type="button" id="psychExportResults" disabled>Export CSV</button><?php endif; ?>
+                <?php if ($canFinalizePsychology): ?><button class="btn btn-cbt-primary" type="button" id="psychFinalizeResults" disabled>Finalisasi Hasil</button><?php endif; ?>
             </div>
             <div class="cbt-inline-feedback mt-2" id="psychResultFeedback" role="status" aria-live="polite"></div>
         </div>
@@ -29,6 +34,16 @@
         <div class="card-body">
             <h2 class="fs-6 mb-2">Ringkasan Deskriptif</h2>
             <div id="psychResultSummary" class="small text-secondary">Pilih Jadwal untuk melihat ringkasan.</div>
+        </div>
+    </section>
+    <section class="manager-section-card mb-3">
+        <div class="card-body">
+            <h2 class="fs-6 mb-2">Riwayat Audit Psikologi</h2>
+            <?php if ($canViewPsychologyAudit): ?>
+                <div id="psychAuditHistory" class="small text-secondary">Pilih Jadwal untuk melihat riwayat audit.</div>
+            <?php else: ?>
+                <div class="small text-secondary">Riwayat audit hanya dapat dibuka oleh petugas dengan izin audit Psikologi.</div>
+            <?php endif; ?>
         </div>
     </section>
     <div class="row g-3">
@@ -49,13 +64,13 @@
             <section class="manager-section-card mb-3">
                 <div class="card-body">
                     <h2 class="fs-6 mb-3">Koreksi Tertunda</h2>
-                    <div id="psychPendingRows" class="d-grid gap-2 small text-secondary">Pilih Jadwal.</div>
+                    <?php if ($canScorePsychology): ?><div id="psychPendingRows" class="d-grid gap-2 small text-secondary">Pilih Jadwal.</div><?php else: ?><div class="small text-secondary">Akses koreksi hanya untuk petugas dengan izin penilaian Psikologi.</div><?php endif; ?>
                 </div>
             </section>
             <section class="manager-section-card">
                 <div class="card-body">
                     <h2 class="fs-6 mb-3">Detail Hasil</h2>
-                    <div id="psychResultDetail" class="small text-secondary">Pilih hasil peserta.</div>
+                    <?php if ($canViewPsychologyResponses): ?><div id="psychResultDetail" class="small text-secondary">Pilih hasil peserta.</div><?php else: ?><div class="small text-secondary">Jawaban mentah dan detail respons memerlukan izin khusus.</div><?php endif; ?>
                 </div>
             </section>
         </div>
