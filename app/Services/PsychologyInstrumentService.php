@@ -378,6 +378,12 @@ class PsychologyInstrumentService
                 $db->transRollback();
                 return $this->error(422, 'VALIDATION_FAILED', 'Jumlah butir yang direncanakan harus 1–200 per bagian.');
             }
+            $existingItemCount = $sectionId === null ? 0 : (int) $db->table('psych_version_item')
+                ->where('psych_section_id', $sectionId)->countAllResults();
+            if ($plannedItemCount < $existingItemCount) {
+                $db->transRollback();
+                return $this->error(422, 'VALIDATION_FAILED', 'Jumlah rencana tidak boleh lebih kecil dari butir yang sudah tersusun.');
+            }
 
             $otherSections = $db->table('psych_section')->select('id, metadata_json')
                 ->where('psych_instrument_version_id', $versionId)->get()->getResultArray();
