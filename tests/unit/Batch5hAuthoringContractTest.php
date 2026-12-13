@@ -103,6 +103,7 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertIsString($script);
         self::assertStringContainsString("'planned_item_count' => \$plannedItemCount", $service);
         self::assertStringContainsString('Total rencana butir seluruh bagian tidak boleh melebihi 200.', $service);
+        self::assertStringContainsString('Jumlah rencana tidak boleh lebih kecil dari butir yang sudah tersusun.', $service);
         self::assertStringContainsString('psychSectionPlannedCount', $view);
         self::assertStringContainsString('planned_item_count:', $script);
         self::assertStringContainsString('planned_item_count', $service);
