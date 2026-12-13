@@ -19,6 +19,9 @@ class PsychologyImportController extends BaseController
     public function template(string $format)
     {
         $this->response->setHeader('Cache-Control', 'no-store, private');
+        if ($format !== 'docx') {
+            return $this->apiError('NOT_FOUND', 'Format template Psikologi tidak didukung.', 404);
+        }
         return $this->apiError(
             'VERSION_REQUIRED',
             'Unduh template melalui versi DRAFT yang dipilih agar bagian, dimensi, dan jumlah butir sesuai instrumen.',
