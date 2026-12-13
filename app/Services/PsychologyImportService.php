@@ -513,15 +513,21 @@ class PsychologyImportService
                 for ($slot = 0; $slot < $planned; $slot++) {
                     $sequence++;
                     $templateRows[] = [
-                        (string) $section['section_key'],
-                        '',
-                        $itemType,
-                        (string) $sequence,
-                        '',
-                        '',
-                        '',
-                        '',
-                        '',
+                        'values' => [
+                            (string) $section['section_key'],
+                            '',
+                            $itemType,
+                            (string) $sequence,
+                            '',
+                            '',
+                            '',
+                            '',
+                            '',
+                        ],
+                        'matrix_dimensions' => $version['scoring_model'] === 'MATRIX' && $itemType !== 'TEXT' ? $dimensions : [],
+                        'allocation_dimensions' => $dimensions,
+                        'matrix_role_header' => $itemType === 'MOST_LEAST'
+                            ? 'Peran (MOST / LEAST / IGNORE)' : 'Peran (SELECT / REVERSE / IGNORE)',
                     ];
                 }
             }
