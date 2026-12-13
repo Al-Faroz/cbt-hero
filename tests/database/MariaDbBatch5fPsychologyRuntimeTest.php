@@ -579,4 +579,89 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
         }
     }
 
+    public function testMostLeastNegativeLeastPointsPassInstrumentPreflight(): void
+    {
+        if (getenv('CBT_HERO_TEST_DB_DRIVER') !== 'MySQLi') {
+            $this->markTestSkipped('Requires the disposable MariaDB integration job.');
+        }
+
+        $db = Database::connect();
+        $db->transBegin();
+        try {
+            $suffix = strtoupper(substr(bin2hex(random_bytes(6)), 0, 8));
+            $db->table('kegiatan')->insert([
+                'nama' => 'MOST_LEAST Preflight ' . $suffix,
+                'jenis' => 'PSIKOLOGIS',
+                'tahun_pelajaran' => '2026/2027',
+                'semester' => 'GENAP',
+                'status' => 'DRAFT',
+            ]);
+            $kegiatanId = (int) $db->insertID();
+            $db->table('psych_instrument')->insert([
+                'kegiatan_id' => $kegiatanId,
+                'nama' => 'MOST_LEAST Negative LEAST ' . $suffix,
+                'category' => 'PERSONALITY',
+                'status' => 'DRAFT',
+                'scoring_model' => 'MATRIX',
+            ]);
+            $instrumentId = (int) $db->insertID();
+            $db->table('psych_instrument_version')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'version_no' => 1,
+                'version_label' => 'v1',
+                'status' => 'DRAFT',
+                'scoring_model' => 'MATRIX',
+            ]);
+            $versionId = (int) $db->insertID();
+            $db->table('psych_dimension')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'code' => 'DIM_' . $suffix,
+                'name' => 'Dimensi MOST_LEAST ' . $suffix,
+            ]);
+            $dimensionId = (int) $db->insertID();
+            $db->table('psych_version_dimension')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'psych_dimension_id' => $dimensionId,
+                'sort_order' => 1,
+            ]);
+            $db->table('psych_section')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'section_key' => 'MOST_LEAST_' . $suffix,
+                'name' => 'Bagian MOST_LEAST',
+                'section_type' => 'OBJECTIVE',
+                'response_mode' => 'MOST_LEAST',
+                'sort_order' => 1,
+                'metadata_json' => json_encode(['planned_item_count' => 1]),
+            ]);
+            $sectionId = (int) $db->insertID();
+
+            $created = (new \\App\\Services\\PsychologyInstrumentService())->createItem($versionId, [
+                'section_id' => $sectionId,
+                'stable_key' => 'ITEM_' . $suffix,
+                'item_type' => 'MOST_LEAST',
+                'content_html' => '<p>Pilih pernyataan yang paling dan tidak paling sesuai.</p>',
+                'sequence_no' => 1,
+                'max_point' => 2,
+                'reverse_scoring' => false,
+                'options' => [
+                    ['option_key' => 'A', 'content_html' => 'Pernyataan A'],
+                    ['option_key' => 'B', 'content_html' => 'Pernyataan B'],
+                ],
+                'score_map' => [
+                    ['option_key' => 'A', 'dimension_id' => $dimensionId, 'response_role' => 'MOST', 'points' => 2],
+                    ['option_key' => 'A', 'dimension_id' => $dimensionId, 'response_role' => 'LEAST', 'points' => -1],
+                    ['option_key' => 'B', 'dimension_id' => $dimensionId, 'response_role' => 'MOST', 'points' => 1],
+                    ['option_key' => 'B', 'dimension_id' => $dimensionId, 'response_role' => 'LEAST', 'points' => 0],
+                ],
+                'dimension_map' => [],
+            ], ['user_id' => 0]);
+            self::assertTrue($created['ok'], $created['message'] ?? 'Item MOST_LEAST harus dapat dibuat.');
+            $preflight = (new \\App\\Services\\PsychologyInstrumentService())->preflight($versionId);
+            self::assertTrue($preflight['data']['pass'], implode(' | ', $preflight['data']['errors'] ?? []));
+            self::assertSame([], $preflight['data']['errors']);
+        } finally {
+            $db->transRollback();
+        }
+    }
+
 }
