@@ -171,6 +171,8 @@ class PsychologyImportService
                                 || $itemType !== (string) $section['response_mode'])
                                 $errors[] = 'Item type harus sama dengan response mode section OBJECTIVE.';
                             if (!$options) $errors[] = 'Section OBJECTIVE memerlukan opsi.';
+                            if ($itemType === 'MOST_LEAST' && count($options) < 2) $errors[] = 'MOST_LEAST memerlukan minimal dua opsi.';
+                            if ($itemType === 'MOST_LEAST' && (string) $version['scoring_model'] !== 'MATRIX') $errors[] = 'MOST_LEAST hanya didukung pada model scoring MATRIX.';
                             if ($itemType === 'TEXT') $errors[] = 'Item TEXT tidak sesuai untuk section OBJECTIVE.';
                             $optionKeys = [];
                             foreach ($options as $option) {
@@ -182,29 +184,51 @@ class PsychologyImportService
                             }
                             if ((string) $version['scoring_model'] === 'MATRIX') {
                                 if (!$scoreMap || !$dimensions) $errors[] = 'Model MATRIX memerlukan matriks skor dan dimensi.';
-                                $matrixTuples = []; $optionTotals = []; $optionRoleTotals = [];
+                                $matrixTuples = []; $matrixRules = []; $dimensionScaleMaxima = [];
                                 foreach ($scoreMap as $score) {
                                     $scoreKey = is_array($score) ? mb_strtolower((string) ($score['option_key'] ?? ''), 'UTF-8') : '';
+                                    $dimensionId = (int) ($score['dimension_id'] ?? 0);
+                                    $role = strtoupper((string) ($score['response_role'] ?? 'SELECT'));
+                                    $points = is_array($score) && is_numeric($score['points'] ?? null) ? (float) $score['points'] : -1.0;
+                                    $allowedRoles = $section['response_mode'] === 'MOST_LEAST'
+                                        ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'IGNORE', 'REVERSE'];
                                     if (!is_array($score) || !isset($optionKeys[$scoreKey])
-                                        || !in_array((int) ($score['dimension_id'] ?? 0), $dimensions, true)
-                                        || !is_numeric($score['points'] ?? null) || (float) $score['points'] < 0
-                                        || !in_array(strtoupper((string) ($score['response_role'] ?? 'SELECT')), ($section['response_mode'] === 'MOST_LEAST' ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'IGNORE']), true)) {
+                                        || !in_array($dimensionId, $dimensions, true)
+                                        || !is_finite($points) || $points < 0
+                                        || !in_array($role, $allowedRoles, true)
+                                        || ($role === 'REVERSE' && !in_array($section['response_mode'], ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true))) {
                                         $errors[] = 'Baris scoring matrix tidak valid atau dimensinya di luar versi.';
                                         break;
                                     }
-                                    $tuple = $scoreKey . ':' . (int) $score['dimension_id'];
+                                    $tuple = $scoreKey . ':' . $dimensionId;
                                     if (isset($matrixTuples[$tuple])) $errors[] = 'Matriks memiliki pasangan opsi/dimensi duplikat.';
                                     $matrixTuples[$tuple] = true;
-                                    $key = $scoreKey;
-                                    $role = strtoupper((string) ($score['response_role'] ?? 'SELECT'));
-                                    if ($role !== 'IGNORE') {
-                                        $optionTotals[$key] = ($optionTotals[$key] ?? 0.0) + (float) $score['points'];
-                                        $optionRoleTotals[$key][$role] = ($optionRoleTotals[$key][$role] ?? 0.0) + (float) $score['points'];
+                                    $matrixRules[$scoreKey][$dimensionId] = ['points' => $points, 'role' => $role];
+                                    if ($role === 'SELECT') {
+                                        $dimensionScaleMaxima[$dimensionId] = max(
+                                            (float) ($dimensionScaleMaxima[$dimensionId] ?? 0), $points
+                                        );
                                     }
                                 }
-                                foreach (array_keys($optionKeys) as $key) foreach ($dimensions as $dimensionId) {
-                                    if (!isset($matrixTuples[$key . ':' . $dimensionId]))
-                                        $errors[] = 'Matriks belum memiliki aturan untuk setiap kombinasi opsi dan dimensi.';
+                                $optionTotals = []; $optionRoleTotals = [];
+                                foreach (array_keys($optionKeys) as $optionKey) {
+                                    $optionTotals[$optionKey] = 0.0;
+                                    foreach ($dimensions as $dimensionId) {
+                                        $rule = $matrixRules[$optionKey][$dimensionId] ?? null;
+                                        if ($rule === null) {
+                                            $errors[] = 'Matriks belum memiliki aturan untuk setiap kombinasi opsi dan dimensi.';
+                                            continue;
+                                        }
+                                        $role = $rule['role'];
+                                        if ($role === 'IGNORE') continue;
+                                        $points = (float) $rule['points'];
+                                        if ($role === 'REVERSE') $points = max(0.0, (float) ($dimensionScaleMaxima[$dimensionId] ?? 0) - $points);
+                                        if ($role === 'MOST' || $role === 'LEAST') {
+                                            $optionRoleTotals[$optionKey][$role] = (float) ($optionRoleTotals[$optionKey][$role] ?? 0) + $points;
+                                        } else {
+                                            $optionTotals[$optionKey] += $points;
+                                        }
+                                    }
                                 }
                                 $responseMode = strtoupper((string) $section['response_mode']);
                                 if ($responseMode === 'MOST_LEAST') {
@@ -218,8 +242,10 @@ class PsychologyImportService
                                 } else {
                                     $maximum = array_sum(array_map(static fn($value) => max(0.0, $value), array_values($optionTotals)));
                                 }
-                                if (is_numeric($payload['max_point'] ?? null) && abs($maximum - (float) $payload['max_point']) > 0.0001)
+                                if (is_numeric($payload['max_point'] ?? null)
+                                    && abs($maximum - (float) $payload['max_point']) > 0.0001) {
                                     $errors[] = 'Max Point harus sama dengan skor maksimum teoretis matriks (' . $maximum . ').';
+                                }
                             } elseif ($scoreMap) {
                                 $errors[] = 'Model MANUAL tidak menerima matriks skor otomatis.';
                             }
