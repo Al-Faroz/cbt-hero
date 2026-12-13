@@ -8,6 +8,7 @@ on:
       - "assets/js/**"
       - "docs/CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql"
       - "docs/CBT-HERO_PHASE_5H_PSYCHOLOGY_POPULATION_NORM_UPGRADE.sql"
+      - "docs/CBT-HERO_PHASE_5I_PSYCHOLOGY_IMPORT_STAGING_UPGRADE.sql"
       - "docs/CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql"
       - "tests/**"
       - ".github/workflows/batch-5g-quality.yml"
