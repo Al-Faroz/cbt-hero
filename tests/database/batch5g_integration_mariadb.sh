@@ -17,6 +17,7 @@ export MYSQL_PWD="$MYSQL_PASSWORD"
 "${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_5F_PSYCHOLOGY_VERSIONING_UPGRADE.sql
 "${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_5G_PSYCHOLOGY_DIMENSION_SNAPSHOT_UPGRADE.sql
 "${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_5H_PSYCHOLOGY_POPULATION_NORM_UPGRADE.sql
+"${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_5I_PSYCHOLOGY_IMPORT_STAGING_UPGRADE.sql
 
 query() {
   "${mysql_cmd[@]}" --batch --skip-column-names --execute="$1"
@@ -29,6 +30,10 @@ assert_equals() {
   fi
   echo "PASS: $label"
 }
+
+assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_import_jobs'")" "Psychology import jobs staging table exists"
+assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_import_staging_items'")" "Psychology import staging rows table exists"
+assert_equals "1" "$(query "SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_import_staging_items' AND INDEX_NAME='uq_psych_import_row'")" "Psychology import staging row uniqueness exists"
 
 assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='attempt_answer_mutations' AND COLUMN_NAME='payload_hash' AND DATA_TYPE='char' AND CHARACTER_MAXIMUM_LENGTH=64")" "Answer Sync ledger stores SHA-256 payload fingerprint"
 assert_equals "1" "$(query "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='psych_version_dimension' AND COLUMN_NAME='dimension_code_snapshot'")" "instrument version freezes dimension code"
