@@ -450,7 +450,7 @@ class PsychologyInstrumentService
             $versionItemId = (int) $db->insertID();
             $this->saveItemDimensionMap($db, $versionItemId, $versionId, $dimensionMap);
             if ($refreshFingerprint) $this->refreshDraftFingerprint($db, $versionId);
-            if ($db->transStatus() === false || $db->transCommit() === false
+            if ($db->transStatus() === false || $db->transCommit() === false)
                 throw new RuntimeException('Commit psychology item failed.');
             return ['ok' => true, 'status' => 201, 'data' => [
                 'psych_item_id' => $itemId, 'psych_item_revision_id' => $revisionId,
