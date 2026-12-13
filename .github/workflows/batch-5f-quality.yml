@@ -58,7 +58,7 @@ jobs:
             node --check "$file"
           done < /tmp/js-files.txt
       - name: PHPUnit — Psychology route authorization and norm validation
-        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter 'Psychology(NormGroupValidation|RouteAuthorization)Test'
+        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter 'Psychology(ImportContract|NormGroupValidation|RouteAuthorization)Test'
 
   mariadb-5f-migration:
     name: MariaDB 10.4 — Psychology versioning migration
