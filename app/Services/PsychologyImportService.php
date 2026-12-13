@@ -498,6 +498,8 @@ class PsychologyImportService
                 $itemType = $section['section_type'] === 'WRITTEN' ? 'TEXT' : strtoupper((string) $section['response_mode']);
                 if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST', 'TEXT'], true))
                     return $this->error(422, 'AUTHORING_INCOMPLETE', 'Cara menjawab pada Bagian ' . $section['name'] . ' belum didukung template.');
+                $contextLines[] = 'Bagian ' . (string) $section['name'] . ' — kode ' . (string) $section['section_key']
+                    . ' — tipe ' . $itemType . ' — rencana ' . $planned . ' butir.';
                 for ($slot = 0; $slot < $planned; $slot++) {
                     $sequence++;
                     $templateRows[] = [
@@ -527,24 +529,34 @@ class PsychologyImportService
             foreach ($contextLines as $line) {
                 $paragraphXml .= '<w:p><w:r><w:t xml:space="preserve">' . $escape($line) . '</w:t></w:r></w:p>';
             }
+            $columnWidths = [800, 1000, 1100, 600, 800, 3000, 2000, 2500, 1400];
+            $gridXml = '';
+            foreach ($columnWidths as $width) $gridXml .= '<w:gridCol w:w="' . $width . '"/>';
             $headerCells = '';
-            foreach (self::HEADERS as $header) {
-                $headerCells .= '<w:tc><w:tcPr/><w:p><w:r><w:t>' . $escape($header) . '</w:t></w:r></w:p></w:tc>';
+            foreach (self::HEADERS as $index => $header) {
+                $width = $columnWidths[$index];
+                $headerCells .= '<w:tc><w:tcPr><w:tcW w:w="' . $width . '" w:type="dxa"/></w:tcPr>'
+                    . '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>' . $escape($header) . '</w:t></w:r></w:p></w:tc>';
             }
             $rowsXml = '';
             foreach ($templateRows as $row) {
                 $cells = '';
-                foreach ($row as $value) {
-                    $cells .= '<w:tc><w:tcPr/><w:p><w:r><w:t xml:space="preserve">'
-                        . $escape((string) $value) . '</w:t></w:r></w:p></w:tc>';
+                foreach ($row as $index => $value) {
+                    $width = $columnWidths[$index];
+                    $cells .= '<w:tc><w:tcPr><w:tcW w:w="' . $width . '" w:type="dxa"/></w:tcPr>'
+                        . '<w:p><w:r><w:t xml:space="preserve">' . $escape((string) $value) . '</w:t></w:r></w:p></w:tc>';
                 }
                 $rowsXml .= '<w:tr>' . $cells . '</w:tr>';
             }
+            $sectionProperties = '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>'
+                . '<w:pgMar w:top="600" w:right="600" w:bottom="600" w:left="600" w:header="300" w:footer="300" w:gutter="0"/>'
+                . '</w:sectPr>';
             $doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
                 . $paragraphXml
-                . '<w:tbl><w:tblPr/><w:tblGrid>' . str_repeat('<w:gridCol w:w="1300"/>', count(self::HEADERS)) . '</w:tblGrid>'
-                . '<w:tr>' . $headerCells . '</w:tr>' . $rowsXml . '</w:tbl><w:sectPr/></w:body></w:document>';
+                . '<w:tbl><w:tblPr/><w:tblGrid>' . $gridXml . '</w:tblGrid>'
+                . '<w:tr><w:trPr><w:tblHeader w:val="true"/></w:trPr>' . $headerCells . '</w:tr>'
+                . $rowsXml . '</w:tbl>' . $sectionProperties . '</w:body></w:document>';
             $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?>'
                 . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
                 . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
