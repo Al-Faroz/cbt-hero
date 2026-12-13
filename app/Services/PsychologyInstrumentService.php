@@ -570,7 +570,8 @@ class PsychologyInstrumentService
                 $role = strtoupper(trim($this->scalar($score['response_role'] ?? 'SELECT')));
                 $allowedRoles = $section['response_mode'] === 'MOST_LEAST'
                     ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
-                if (!isset($optionIds[$optionKey]) || $dimensionId < 1 || !is_numeric($points)
+                if (!isset($optionIds[$optionKey]) || $dimensionId < 1
+                    || !$this->isValidScoringPoints($points, (string) $section['response_mode'], $role)
                     || !in_array($role, $allowedRoles, true)) {
                     throw new RuntimeException('Scoring matrix row invalid.');
                 }
@@ -687,7 +688,8 @@ class PsychologyInstrumentService
                 $role = strtoupper(trim($this->scalar($score['response_role'] ?? 'SELECT')));
                 $allowedRoles = $section['response_mode'] === 'MOST_LEAST'
                     ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
-                if (!isset($optionIds[$key]) || $dimensionId < 1 || !is_numeric($points)
+                if (!isset($optionIds[$key]) || $dimensionId < 1
+                    || !$this->isValidScoringPoints($points, (string) $section['response_mode'], $role)
                     || !in_array($role, $allowedRoles, true)
                     || $db->table('psych_version_dimension')->where('psych_instrument_version_id', $versionId)
                         ->where('psych_dimension_id', $dimensionId)->countAllResults() < 1) {
@@ -930,7 +932,10 @@ class PsychologyInstrumentService
         }
         $seen = [];
         foreach ($items as $item) {
-            if ((string) $item['item_type'] !== (string) $item['response_mode']) {
+            $itemResponseMode = (string) $item['response_mode'];
+            $legacySingleChoiceMode = $itemResponseMode === 'SINGLE_CHOICE'
+                && in_array(strtoupper((string) $item['item_type']), ['LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST'], true);
+            if (strtoupper((string) $item['item_type']) !== $itemResponseMode && !$legacySingleChoiceMode) {
                 $errors[] = 'Tipe item #' . $item['psych_item_id'] . ' tidak sesuai dengan tipe respons section.';
             }
             if ($item['item_status'] !== 'ACTIVE') $errors[] = 'Item #' . $item['psych_item_id'] . ' tidak aktif.';
@@ -938,13 +943,10 @@ class PsychologyInstrumentService
             if (isset($seen[(int) $item['sequence_no']])) $errors[] = 'Urutan item duplikat.';
             $seen[(int) $item['sequence_no']] = true;
             $itemType = strtoupper((string) $item['item_type']);
-            if (in_array($itemType, ['LIKERT', 'SELECT_ONE', 'FORCED_CHOICE'], true)
-                && (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
-                $errors[] = 'Item ' . $itemType . ' #' . $item['psych_item_id'] . ' harus menggunakan SINGLE_CHOICE.';
-            }
             if ($itemType === 'MOST_LEAST') {
-                if ($item['section_type'] !== 'OBJECTIVE' || (string) $item['response_mode'] !== 'SINGLE_CHOICE') {
-                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' harus berada pada section OBJECTIVE dengan response mode SINGLE_CHOICE.';
+                if ($item['section_type'] !== 'OBJECTIVE'
+                    || !in_array((string) $item['response_mode'], ['MOST_LEAST', 'SINGLE_CHOICE'], true)) {
+                    $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' harus berada pada section OBJECTIVE dengan response mode MOST_LEAST.';
                 }
                 if ((string) $version['scoring_model'] !== 'MATRIX') {
                     $errors[] = 'MOST_LEAST #' . $item['psych_item_id'] . ' memerlukan model scoring MATRIX.';
@@ -1047,7 +1049,7 @@ class PsychologyInstrumentService
                             . ' menunjuk opsi yang bukan bagian dari revisi item.';
                     }
                     if (!in_array($role, ['SELECT', 'IGNORE', 'MOST', 'LEAST', 'REVERSE'], true)
-                        || !is_finite($points) || $points < 0) {
+                        || !$this->isValidScoringPoints($points, (string) $item['response_mode'], $role)) {
                         $errors[] = 'Matriks item #' . $item['psych_item_id'] . ' memiliki response role/poin tidak valid.';
                     }
                     $tuple = $optionId . ':' . $dimensionId;
@@ -1233,6 +1235,14 @@ class PsychologyInstrumentService
             'sections' => $sections, 'items' => $items, 'item_dimension_map' => $itemDimensionMap,
             'media' => $mediaRefs, 'dimensions' => $dimensions, 'norms' => $norms,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    private function isValidScoringPoints(mixed $points, string $responseMode, string $role): bool
+    {
+        if (!is_numeric($points)) return false;
+        $value = (float) $points;
+        if (!is_finite($value)) return false;
+        return $value >= 0 || (strtoupper($responseMode) === 'MOST_LEAST' && strtoupper($role) === 'LEAST');
     }
 
     private function isValidNormGroup(string $group): bool
