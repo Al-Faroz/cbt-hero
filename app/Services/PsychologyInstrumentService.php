@@ -348,7 +348,7 @@ class PsychologyInstrumentService
             || !in_array($type, ['OBJECTIVE', 'WRITTEN'], true)
             || !in_array($responseMode, $allowedModes, true)
             || !is_int($order) || $order < 0 || !is_bool($required)) {
-            return $this->error(422, 'VALIDATION_FAILED', 'Data section belum valid.');
+            return $this->error(422, 'VALIDATION_FAILED', 'Data bagian instrumen belum valid.');
         }
         $db = Database::connect();
         $db->transBegin();
@@ -358,28 +358,69 @@ class PsychologyInstrumentService
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
                 $db->transRollback(); return $this->error(423, 'VERSION_LOCKED', 'Versi sudah dipublikasikan atau digunakan Preparation.');
             }
-            $values = ['psych_instrument_version_id' => $versionId, 'section_key' => $key,
-                'name' => $name, 'section_type' => $type, 'response_mode' => $responseMode ?: null,
+
+            $existing = null;
+            if ($sectionId !== null) {
+                $existing = $db->table('psych_section')->where('id', $sectionId)
+                    ->where('psych_instrument_version_id', $versionId)->get()->getRowArray();
+                if ($existing === null) {
+                    $db->transRollback();
+                    return $this->error(404, 'NOT_FOUND', 'Bagian instrumen tidak ditemukan.');
+                }
+            }
+            $existingMeta = json_decode((string) ($existing['metadata_json'] ?? ''), true);
+            $fallbackPlanned = is_array($existingMeta)
+                ? (int) ($existingMeta['planned_item_count'] ?? 5) : 5;
+            $plannedItemCount = array_key_exists('planned_item_count', $payload)
+                ? filter_var($payload['planned_item_count'], FILTER_VALIDATE_INT)
+                : $fallbackPlanned;
+            if (!is_int($plannedItemCount) || $plannedItemCount < 1 || $plannedItemCount > 200) {
+                $db->transRollback();
+                return $this->error(422, 'VALIDATION_FAILED', 'Jumlah butir yang direncanakan harus 1–200 per bagian.');
+            }
+
+            $otherSections = $db->table('psych_section')->select('id, metadata_json')
+                ->where('psych_instrument_version_id', $versionId)->get()->getResultArray();
+            $plannedTotal = 0;
+            foreach ($otherSections as $other) {
+                if ($sectionId !== null && (int) $other['id'] === $sectionId) continue;
+                $meta = json_decode((string) ($other['metadata_json'] ?? ''), true);
+                $plannedTotal += max(1, min(200, (int) (is_array($meta) ? ($meta['planned_item_count'] ?? 5) : 5)));
+            }
+            if ($plannedTotal + $plannedItemCount > 200) {
+                $db->transRollback();
+                return $this->error(422, 'VALIDATION_FAILED', 'Total rencana butir seluruh bagian tidak boleh melebihi 200.');
+            }
+
+            $values = [
+                'psych_instrument_version_id' => $versionId,
+                'section_key' => $key,
+                'name' => $name,
+                'section_type' => $type,
+                'response_mode' => $responseMode ?: null,
                 'instructions_html' => $this->scalar($payload['instructions_html'] ?? ''),
-                'sort_order' => $order, 'is_required' => $required ? 1 : 0,
-                'metadata_json' => null];
+                'sort_order' => $order,
+                'is_required' => $required ? 1 : 0,
+                'metadata_json' => json_encode(['planned_item_count' => $plannedItemCount], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+            ];
             if ($sectionId === null) {
                 $db->table('psych_section')->insert($values);
                 $sectionId = (int) $db->insertID();
             } else {
-                $exists = $db->table('psych_section')->where('id', $sectionId)
-                    ->where('psych_instrument_version_id', $versionId)->get()->getRowArray();
-                if ($exists === null) { $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Section tidak ditemukan.'); }
                 $db->table('psych_section')->where('id', $sectionId)->update($values);
             }
             $this->refreshDraftFingerprint($db, $versionId);
             if ($db->transStatus() === false || $db->transCommit() === false)
-                throw new RuntimeException('Commit section gagal.');
-            return ['ok' => true, 'status' => 200, 'data' => ['section_id' => $sectionId]];
+                throw new RuntimeException('Penyimpanan bagian instrumen gagal.');
+            return ['ok' => true, 'status' => 200, 'data' => [
+                'section_id' => $sectionId,
+                'planned_item_count' => $plannedItemCount,
+                'planned_total' => $plannedTotal + $plannedItemCount,
+            ]];
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('error', 'Save Psychology section failed: {message}', ['message' => $e->getMessage()]);
-            return $this->error(409, 'STATE_CONFLICT', 'Section tidak dapat disimpan.');
+            return $this->error(409, 'STATE_CONFLICT', 'Bagian instrumen tidak dapat disimpan.');
         }
     }
 
