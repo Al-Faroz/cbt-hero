@@ -350,4 +350,95 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $db->transRollback();
         }
     }
+    public function testVersionAwareWordTemplateUsesDraftSectionsDimensionsAndPlannedCounts(): void
+    {
+        if (getenv('CBT_HERO_TEST_DB_DRIVER') !== 'MySQLi') {
+            $this->markTestSkipped('Requires the disposable MariaDB integration job.');
+        }
+
+        $db = Database::connect();
+        $db->transBegin();
+        $path = tempnam(sys_get_temp_dir(), 'psych-template-runtime-');
+        try {
+            $suffix = strtoupper(substr(bin2hex(random_bytes(6)), 0, 8));
+            $db->table('kegiatan')->insert([
+                'nama' => 'Template Runtime ' . $suffix,
+                'jenis' => 'PSIKOLOGIS',
+                'tahun_pelajaran' => '2026/2027',
+                'semester' => 'GENAP',
+                'status' => 'DRAFT',
+            ]);
+            $kegiatanId = (int) $db->insertID();
+            $db->table('psych_instrument')->insert([
+                'kegiatan_id' => $kegiatanId,
+                'nama' => 'Instrumen Template ' . $suffix,
+                'category' => 'PERSONALITY',
+                'status' => 'DRAFT',
+                'scoring_model' => 'MATRIX',
+            ]);
+            $instrumentId = (int) $db->insertID();
+            $db->table('psych_instrument_version')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'version_no' => 1,
+                'version_label' => 'v1',
+                'status' => 'DRAFT',
+                'scoring_model' => 'MATRIX',
+            ]);
+            $versionId = (int) $db->insertID();
+            $db->table('psych_dimension')->insert([
+                'psych_instrument_id' => $instrumentId,
+                'code' => 'DIM_' . $suffix,
+                'name' => 'Dimensi Template ' . $suffix,
+            ]);
+            $dimensionId = (int) $db->insertID();
+            $db->table('psych_version_dimension')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'psych_dimension_id' => $dimensionId,
+                'sort_order' => 1,
+            ]);
+            $db->table('psych_section')->insert([
+                'psych_instrument_version_id' => $versionId,
+                'section_key' => 'SECTION_' . $suffix,
+                'name' => 'Bagian Template ' . $suffix,
+                'section_type' => 'OBJECTIVE',
+                'response_mode' => 'LIKERT',
+                'sort_order' => 1,
+                'metadata_json' => json_encode(['planned_item_count' => 2]),
+            ]);
+
+            $result = (new \\App\\Services\\PsychologyImportService())->templateForVersion($versionId);
+            self::assertTrue($result['ok']);
+            self::assertSame('template_import_instrumen_psikologi_v1.docx', $result['data']['filename']);
+            self::assertNotFalse(file_put_contents($path, $result['data']['content']));
+            $zip = new ZipArchive();
+            self::assertTrue($zip->open($path) === true);
+            try {
+                $xml = $zip->getFromName('word/document.xml');
+                self::assertIsString($xml);
+                self::assertStringContainsString('w:orient="landscape"', $xml);
+                self::assertStringContainsString('Dimensi Template ' . $suffix, $xml);
+                self::assertStringContainsString('Bagian Template ' . $suffix, $xml);
+                $parser = new ReflectionMethod(\\App\\Services\\PsychologyImportService::class, 'parseDocx');
+                $parser->setAccessible(true);
+                $rows = $parser->invoke(new \\App\\Services\\PsychologyImportService(), $zip);
+                self::assertCount(2, $rows);
+                self::assertSame('SECTION_' . $suffix, $rows[0]['payload']['section_key']);
+                self::assertSame('LIKERT', $rows[0]['payload']['item_type']);
+                self::assertSame('1', $rows[0]['payload']['sequence_no']);
+                self::assertSame('2', $rows[1]['payload']['sequence_no']);
+            } finally {
+                $zip->close();
+            }
+
+            $db->table('psych_instrument_version')->where('id', $versionId)
+                ->update(['locked_at' => date('Y-m-d H:i:s')]);
+            $locked = (new \\App\\Services\\PsychologyImportService())->templateForVersion($versionId);
+            self::assertFalse($locked['ok']);
+            self::assertSame(423, $locked['status']);
+        } finally {
+            $db->transRollback();
+            if (is_string($path) && is_file($path)) @unlink($path);
+        }
+    }
+
 }
