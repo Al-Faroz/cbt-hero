@@ -10,15 +10,15 @@
 
 <div id="psychInstrumentApp" data-api="<?= esc(base_url('manager/api/psychology'), 'attr') ?>">
     <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Alur penyusunan instrumen Psikologi">
-        <a class="btn btn-outline-primary btn-sm" href="#psychIdentityPanel">1. Identitas</a>
-        <a class="btn btn-outline-primary btn-sm" href="#psychStructurePanel">2. Struktur</a>
-        <a class="btn btn-outline-primary btn-sm" href="#psychItemsPanel">3. Butir</a>
-        <a class="btn btn-outline-primary btn-sm" href="#psychImportPanel">4. Template Word, Impor & Publikasi</a>
+        <button class="btn btn-primary btn-sm" type="button" data-psych-step-target="identity" aria-current="step">1. Identitas</button>
+        <button class="btn btn-outline-primary btn-sm" type="button" data-psych-step-target="structure">2. Struktur</button>
+        <button class="btn btn-outline-primary btn-sm" type="button" data-psych-step-target="items">3. Butir & Penskoran</button>
+        <button class="btn btn-outline-primary btn-sm" type="button" data-psych-step-target="import">4. Template Word & Impor</button>
     </nav>
     <p class="small text-secondary mb-3">Ikuti urutan kerja: identitas instrumen → Bagian dan dimensi → butir melalui Editor Manual atau Template Word → validasi dan publikasi versi.</p>
     <div class="row g-3">
         <div class="col-xl-4">
-            <section class="manager-section-card h-100" id="psychIdentityPanel">
+            <section class="manager-section-card h-100" id="psychIdentityPanel" data-psych-step-panel="identity">
                 <div class="card-body">
                     <h2 class="fs-6 mb-3">Kegiatan Psikologis</h2>
                     <label class="cbt-form-label" for="psychKegiatan">Pilih Kegiatan</label>
@@ -77,7 +77,7 @@
                 </div>
             </section>
 
-            <div class="row g-3" id="psychStructurePanel">
+            <div class="row g-3" id="psychStructurePanel" data-psych-step-panel="structure">
                 <div class="col-lg-6">
                     <section class="manager-section-card h-100">
                         <div class="card-body">
@@ -136,7 +136,7 @@
                     </section>
                 </div>
                 <div class="col-12">
-                    <section class="manager-section-card" id="psychItemsPanel">
+                    <section class="manager-section-card" id="psychItemsPanel" data-psych-step-panel="items">
                         <div class="card-body">
                             <h2 class="fs-6 mb-3">Butir Instrumen Baru</h2>
                             <form id="psychItemForm">
@@ -209,7 +209,7 @@
                     </section>
                 </div>
                 <div class="col-12">
-                    <section class="manager-section-card" id="psychScoringPanel">
+                    <section class="manager-section-card" id="psychScoringPanel" data-psych-step-panel="items">
                         <div class="card-body">
                             <h2 class="fs-6 mb-2">Normalisasi Skor</h2>
                             <p class="small text-secondary">Normalisasi opsional dan terpisah dari norma kategori. PERCENT_OF_MAX mengubah skor mentah menjadi skala 0–100 berdasarkan maksimum teoritis instrumen/dimensi.</p>
@@ -230,7 +230,7 @@
                     </section>
                 </div>
                 <div class="col-12">
-                    <section class="manager-section-card">
+                    <section class="manager-section-card" data-psych-step-panel="items">
                         <div class="card-body">
                             <h2 class="fs-6 mb-3">Norma Versi</h2>
                             <p class="small text-secondary">Gunakan kunci populasi yang konsisten (huruf/angka/titik/garis bawah). Kosong berarti norma umum. Penerapan norma tetap mengikuti kecocokan populasi yang dibekukan saat Preparation.</p>
@@ -249,7 +249,7 @@
                 </div>
             </div>
 
-            <section class="manager-section-card mb-3" id="psychImportPanel">
+            <section class="manager-section-card mb-3" id="psychImportPanel" data-psych-step-panel="import">
                 <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
                     <div><h3 class="h6 mb-1">Impor Instrumen dari Word</h3>
                         <p class="small text-secondary mb-2">Gunakan template Word. Isi satu baris untuk setiap butir; pilihan jawaban ditulis per baris (contoh A. Pernyataan), bukan JSON.</p>
@@ -269,7 +269,7 @@
                 <div id="psychImportPreview" class="mt-3"></div>
             </section>
 
-            <section class="manager-section-card mt-3">
+            <section class="manager-section-card mt-3" data-psych-step-panel="items">
                 <div class="card-body">
                     <h2 class="fs-6 mb-3">Struktur Versi Terpilih</h2>
                     <div id="psychVersionDetail" class="small text-secondary">Pilih versi instrumen untuk melihat struktur.</div>
