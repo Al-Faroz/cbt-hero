@@ -74,7 +74,7 @@
                 <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
                     <div><h3 class="h6 mb-1">Impor Instrumen dari Word</h3>
                         <p class="small text-secondary mb-2">Gunakan template Word. Isi satu baris untuk setiap item; pilihan jawaban ditulis per baris (contoh A. Pernyataan), bukan JSON.</p>
-                        <a href="<?= esc(base_url('manager/api/psychology/import-template/docx'), 'attr') ?>">Unduh Template Word Psikologi</a>
+                        <a href="#" id="psychDownloadTemplate" aria-disabled="true">Unduh Template Word sesuai Versi</a>
                         <details class="small mt-2"><summary>Panduan pedoman skor dan alokasi dimensi</summary>
                             <p class="mb-1">Pedoman skor: satu aturan per baris dengan format <code>KODE_OPSI | KODE_DIMENSI | PERAN | POIN</code>. Untuk Forced Choice gunakan peran MOST, LEAST, atau IGNORE.</p>
                             <p class="mb-0">Alokasi dimensi: satu baris per dimensi dengan format <code>KODE_DIMENSI | PERSENTASE</code>. Gunakan kode dimensi yang sudah dibuat pada versi ini.</p>
