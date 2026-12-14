@@ -363,7 +363,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             // Exercise the real participant START path instead of inserting an
             // Attempt directly. This proves the immutable Psychology Preparation
             // assignment is the one consumed by the shared Attempt lifecycle.
-            $started = (new \\App\\Services\\AttemptStartService())->start(
+            $started = (new \App\Services\AttemptStartService())->start(
                 $pesertaId,
                 $preparationJadwalId,
                 ['agreement' => true, 'client_uuid' => $clientUuid, 'token' => ''],
@@ -373,7 +373,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $runtimeAttemptId = (int) $started['data']['attempt_id'];
             $generation = (int) $started['data']['client_generation'];
 
-            $bootstrap = (new \\App\\Services\\AttemptBootstrapService())->bootstrap(
+            $bootstrap = (new \App\Services\AttemptBootstrapService())->bootstrap(
                 $pesertaId,
                 $runtimeAttemptId,
                 $clientUuid,
@@ -385,7 +385,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $this->assertCount(3, $bootstrap['data']['package']['items'][0]['options']);
 
             // Answer Sync must persist the exact MOST_LEAST payload and ACK it.
-            $sync = (new \\App\\Services\\AnswerSyncService())->sync(
+            $sync = (new \App\Services\AnswerSyncService())->sync(
                 $pesertaId,
                 $runtimeAttemptId,
                 [
@@ -416,7 +416,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             );
 
             // Participant completion must not expose Psychology scores.
-            $finished = (new \\App\\Services\\AttemptFinalizeService())->finalize(
+            $finished = (new \App\Services\AttemptFinalizeService())->finalize(
                 $pesertaId,
                 $runtimeAttemptId,
                 ['finish_reason' => 'SUBMIT', 'last_server_revision' => 1],
@@ -431,7 +431,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
 
             // Manager finalization creates the immutable official result pointer.
             $managerActor = ['user_id' => 1, 'role' => 'ADMIN', 'ip' => '127.0.0.1', 'agent' => 'CI Psychology E2E'];
-            $finalized = (new \\App\\Services\\ResultFinalizationService())->finalize(
+            $finalized = (new \App\Services\ResultFinalizationService())->finalize(
                 $preparationJadwalId,
                 'psych-result-finalize-' . $suffix,
                 $managerActor
@@ -449,7 +449,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $this->assertSame('COMPLETE', $officialSnapshot['scoring_status']);
             $this->assertSame('1', (string) $officialSnapshot['is_final']);
 
-            $resultService = new \\App\\Services\\PsychologyResultService();
+            $resultService = new \App\Services\PsychologyResultService();
             $resultList = $resultService->index($preparationJadwalId, $managerActor);
             $this->assertTrue($resultList['ok']);
             $this->assertCount(1, $resultList['data']['items']);
@@ -489,7 +489,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $operatorPending = $resultService->pendingScoring($preparationJadwalId, $operatorActor);
             $this->assertFalse($operatorPending['ok']);
             $this->assertSame('FORBIDDEN', $operatorPending['code']);
-            $operatorFinalize = (new \\App\\Services\\ResultFinalizationService())->finalize(
+            $operatorFinalize = (new \App\Services\ResultFinalizationService())->finalize(
                 $preparationJadwalId,
                 'psych-operator-finalize-' . $suffix,
                 $operatorActor
