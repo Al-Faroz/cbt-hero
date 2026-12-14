@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= esc($pageTitle ?? 'Laporan Individu Psikologis') ?> | CBT-HERO</title>
 <style>
-*{box-sizing:border-box}body{font:12px/1.5 Arial,sans-serif;color:#17202a;margin:24px}.toolbar{display:flex;gap:8px;margin-bottom:18px}.toolbar button{padding:8px 12px;border:1px solid #98a2b3;background:#fff;border-radius:4px}h1{font-size:21px;margin:0 0 4px}.muted{color:#667085}.meta,.panel{border:1px solid #d0d5dd;border-radius:6px;padding:12px;margin:12px 0}.meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.label{color:#667085;font-size:10px;text-transform:uppercase}.value{font-weight:600}h2{font-size:14px;margin:0 0 8px}table{border-collapse:collapse;width:100%;margin-top:8px}th,td{border:1px solid #d0d5dd;padding:7px;text-align:left;vertical-align:top}th{background:#f2f4f7}.num{text-align:right}.note{margin-top:16px;color:#475467;font-size:10px}@media print{body{margin:0}.toolbar{display:none}.panel,.meta{break-inside:avoid}@page{size:A4 portrait;margin:14mm}}
+*{box-sizing:border-box}body{font:12px/1.5 Arial,sans-serif;color:#17202a;margin:24px}.toolbar{display:flex;gap:8px;margin-bottom:18px}.toolbar button{padding:8px 12px;border:1px solid #98a2b3;background:#fff;border-radius:4px}h1{font-size:21px;margin:0 0 4px}.muted{color:#667085}.meta,.panel{border:1px solid #d0d5dd;border-radius:6px;padding:12px;margin:12px 0}.meta-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.label{color:#667085;font-size:10px;text-transform:uppercase}.value{font-weight:600}h2{font-size:14px;margin:0 0 8px}table{border-collapse:collapse;width:100%;margin-top:8px}th,td{border:1px solid #d0d5dd;padding:7px;text-align:left;vertical-align:top}th{background:#f2f4f7}.num{text-align:right}.profile{display:grid;gap:7px;margin-top:10px}.profile-row{display:grid;grid-template-columns:150px 1fr 48px;gap:8px;align-items:center}.track{height:9px;background:#eaecf0;border-radius:20px;overflow:hidden}.bar{height:9px;background:#475467;border-radius:20px}.note{margin-top:16px;color:#475467;font-size:10px}@media print{body{margin:0}.toolbar{display:none}.panel,.meta{break-inside:avoid}@page{size:A4 portrait;margin:14mm}}
 </style>
 </head>
 <body>
@@ -42,6 +42,13 @@
  <?php endforeach; ?>
  <?php if (empty($data['dimensions'])): ?><tr><td colspan="5">Data dimensi tidak tersedia.</td></tr><?php endif; ?>
  </tbody></table>
+ <div class="profile" aria-label="Profil skor normalisasi per dimensi">
+ <?php foreach (($data['dimensions'] ?? []) as $dimension): ?>
+  <?php if (isset($dimension['normalized_score']) && is_numeric($dimension['normalized_score'])): $width = max(0, min(100, (float) $dimension['normalized_score'])); ?>
+  <div class="profile-row"><span><?= esc($dimension['code'] ?? '') ?></span><div class="track"><div class="bar" style="width:<?= esc((string) $width) ?>%"></div></div><strong><?= esc((string) $dimension['normalized_score']) ?></strong></div>
+  <?php endif; ?>
+ <?php endforeach; ?>
+ </div>
 </section>
 <section class="panel">
  <h2>Ringkasan Respons per Butir</h2>
