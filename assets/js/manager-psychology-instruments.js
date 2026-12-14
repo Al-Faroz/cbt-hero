@@ -8,7 +8,15 @@
 
     const setAuthoringStep = step => {
         const allowed = ['identity', 'structure', 'items', 'import'];
-        const active = allowed.includes(step) ? step : 'identity';
+        let active = allowed.includes(step) ? step : 'identity';
+        if (active !== 'identity' && (!state.instrument || !state.version)) {
+            feedback('Buat atau pilih instrumen beserta versi DRAFT terlebih dahulu.');
+            active = 'identity';
+        } else if (['items', 'import'].includes(active)
+            && (!(state.detail?.sections || []).length || !(state.detail?.dimensions || []).length)) {
+            feedback('Tambahkan minimal satu Bagian dan satu Dimensi pada langkah Struktur terlebih dahulu.');
+            active = 'structure';
+        }
         state.authoringStep = active;
         app.querySelectorAll('[data-psych-step-panel]').forEach(panel => {
             const visible = panel.dataset.psychStepPanel === active;
@@ -413,9 +421,12 @@
         const wrapper = document.createElement('div');
         const readiness = document.createElement('div');
         readiness.className = 'alert alert-light border small mb-3';
-        readiness.textContent = 'Persiapan Template Word: ' + sections.length + ' bagian · '
-            + dims.length + ' dimensi · ' + plannedTotal + ' butir direncanakan · '
-            + enteredTotal + ' butir sudah tersedia.';
+        const categoryLabels = {PERSONALITY:'Kepribadian',INTEREST:'Minat',ATTITUDE:'Sikap',MOTIVATION:'Motivasi',LEARNING_STYLE:'Gaya dan Kebiasaan Belajar'};
+        const scoringLabel = state.instrument?.scoring_model === 'MANUAL' ? 'Manual' : 'Matriks';
+        readiness.textContent = (state.instrument?.nama || 'Instrumen') + ' · '
+            + (categoryLabels[state.instrument?.category] || 'Kategori belum diatur') + ' · Penskoran ' + scoringLabel
+            + ' · ' + sections.length + ' bagian · ' + dims.length + ' dimensi · '
+            + plannedTotal + ' butir direncanakan · ' + enteredTotal + ' butir sudah tersedia.';
         wrapper.append(readiness);
         for (const section of sections) {
             const card = document.createElement('div');
@@ -488,7 +499,7 @@
         if (!sections.length) wrapper.textContent = 'Belum ada Bagian.';
         const dimensionLine = document.createElement('div');
         dimensionLine.className = 'small text-secondary mt-3';
-        dimensionLine.textContent = 'Dimensi (gunakan ID ini pada matriks/alokasi): ' + dims.map(item => '#' + item.id + ' ' + item.code + ' — ' + item.name).join(', ');
+        dimensionLine.textContent = 'Dimensi tersedia: ' + dims.map(item => item.code + ' — ' + item.name).join(', ');
         wrapper.append(dimensionLine);
         syncItemSectionMode();
         syncDimensionMapEditor();
