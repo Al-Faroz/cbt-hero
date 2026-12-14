@@ -73,6 +73,12 @@ final class PsychologyItemContractValidatorTest extends CIUnitTestCase
             'Model MANUAL tidak menggunakan matriks skor MATRIX.',
             PsychologyItemContractValidator::validate($withMatrix, $this->section(), [10, 11], 'MANUAL')
         );
+
+        $mostLeast = $this->payload(['item_type' => 'MOST_LEAST', 'score_map' => []]);
+        self::assertContains(
+            'MOST_LEAST hanya didukung pada model penskoran MATRIX.',
+            PsychologyItemContractValidator::validate($mostLeast, $this->section('MOST_LEAST'), [10, 11], 'MANUAL')
+        );
     }
 
     public function testMostLeastKeepsExplicitNegativeLeastPointsWithoutReverseScoring(): void
@@ -129,6 +135,7 @@ final class PsychologyItemContractValidatorTest extends CIUnitTestCase
         self::assertStringContainsString("['MOST','Sesuai (MOST)'],['LEAST','Tidak Sesuai (LEAST)'],['IGNORE','Abaikan (IGNORE)']", $source);
         self::assertStringNotContainsString("const requiredRoles = mostLeast ? ['MOST', 'LEAST']", $source);
         self::assertStringContainsString("mostLeast ? '' : 'SELECT'", $source);
+        self::assertStringContainsString("itemResponseMode !== 'SINGLE_CHOICE'", $source);
     }
 
 
