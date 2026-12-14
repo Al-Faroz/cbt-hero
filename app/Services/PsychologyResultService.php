@@ -257,8 +257,19 @@ class PsychologyResultService
             fwrite($stream, preg_replace('/^\\xEF\\xBB\\xBF/', '', $csv) ?? $csv);
             rewind($stream);
             $headers = fgetcsv($stream) ?: [];
+            $numericColumns = [];
+            foreach ($headers as $index => $header) {
+                if (preg_match('/(?:Skor Mentah|Skor Normalisasi)/i', (string) $header)) {
+                    $numericColumns[] = $index;
+                }
+            }
             $rows = [];
             while (($row = fgetcsv($stream)) !== false) {
+                foreach ($numericColumns as $index) {
+                    if (isset($row[$index]) && $row[$index] !== '' && is_numeric($row[$index])) {
+                        $row[$index] = (float) $row[$index];
+                    }
+                }
                 $rows[] = $row;
             }
         } finally {
