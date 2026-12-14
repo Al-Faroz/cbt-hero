@@ -170,9 +170,14 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
     public function testScoringModelIsConfiguredBeforeItemsAndManualModeDoesNotSendMatrix(): void
     {
         $service = $this->source('Services/PsychologyInstrumentService.php');
+        $import = $this->source('Services/PsychologyImportService.php');
         $script = $this->source('../assets/js/manager-psychology-instruments.js');
         $view = $this->source('Views/manager/psychology/instruments.php');
         self::assertStringContainsString("$" . "requestedModel", $service);
+        self::assertStringContainsString('isScoringModelConfirmed', $service);
+        self::assertStringContainsString('SCORING_MODEL_NOT_CONFIRMED', $service);
+        self::assertStringContainsString('model_confirmed', $import);
+        self::assertStringContainsString('scoringModelConfirmed', $script);
         self::assertStringContainsString('SCORING_MODEL_LOCKED', $service);
         self::assertStringContainsString('assignedItems', $service);
         self::assertStringContainsString('activeImportJobs', $service);
