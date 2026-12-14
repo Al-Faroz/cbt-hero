@@ -160,10 +160,11 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertTrue($items < $import);
         $structurePanel = substr($view, $structure, $items - $structure);
         self::assertStringNotContainsString('data-psych-step-panel="items"', $structurePanel);
+        self::assertStringContainsString('Lanjut ke Butir & Penskoran', $structurePanel);
         self::assertStringContainsString('<div class="row g-3" data-psych-step-panel="items">', $view);
+        $itemsStage = substr($view, $items, $import - $items);
+        self::assertStringContainsString('Lanjut ke Template Word & Impor', $itemsStage);
         self::assertStringContainsString('Lanjut ke Struktur', $view);
-        self::assertStringContainsString('Lanjut ke Butir & Penskoran', $view);
-        self::assertStringContainsString('Lanjut ke Template Word & Impor', $view);
         self::assertStringContainsString('id="psychScoringPanel"', $view);
     }
 
