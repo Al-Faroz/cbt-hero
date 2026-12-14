@@ -404,6 +404,10 @@ class PsychologyImportService
                         ->where('sequence_no', (int) $sequence)->countAllResults();
                     if ($existingSequence > 0) $errors[] = 'Sequence number sudah digunakan pada versi ini.';
                 }
+                $errors = array_map(
+                    static fn(string $message): string => 'Baris Word ' . (int) $row['row_no'] . ': ' . $message,
+                    array_values(array_unique($errors))
+                );
                 $status = $errors ? 'INVALID' : 'VALID';
                 $errors ? $invalid++ : $valid++;
                 $db->table('psych_import_staging_items')->where('id', (int) $row['id'])->update([
