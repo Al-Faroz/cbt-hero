@@ -873,9 +873,12 @@ class PsychologyInstrumentService
             if ($requestedModel !== null && $requestedModel !== $currentModel) {
                 $assignedItems = (int) $db->table('psych_version_item')
                     ->where('psych_instrument_version_id', $versionId)->countAllResults();
-                if ($assignedItems > 0) {
+                $activeImportJobs = (int) $db->table('psych_import_jobs')
+                    ->where('psych_instrument_version_id', $versionId)
+                    ->where('status <>', 'COMMITTED')->countAllResults();
+                if ($assignedItems > 0 || $activeImportJobs > 0) {
                     $db->transRollback();
-                    return $this->error(409, 'SCORING_MODEL_LOCKED', 'Model penskoran tidak dapat diganti setelah butir mulai disusun. Buat versi DRAFT baru jika model harus diubah.');
+                    return $this->error(409, 'SCORING_MODEL_LOCKED', 'Model penskoran tidak dapat diganti setelah butir disusun atau dokumen masuk staging. Selesaikan proses impor atau buat versi DRAFT baru.');
                 }
             }
 
