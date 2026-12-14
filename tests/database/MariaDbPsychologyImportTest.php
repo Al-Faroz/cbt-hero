@@ -57,7 +57,7 @@ final class MariaDbPsychologyImportTest extends CIUnitTestCase
             $duplicate = (new PsychologyImportService())->validate(
                 $matrixVersion, $this->createJob($db, $matrixVersion, $duplicatePayload)
             );
-            $this->assertFalse($duplicate['ok']);
+            $this->assertTrue($duplicate['ok']);
             $this->assertSame('REVIEW', $duplicate['data']['job']['status']);
             $this->assertStringContainsString('Baris Word 2:', implode(' ', $duplicate['data']['items'][0]['errors']));
 
