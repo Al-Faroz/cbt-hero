@@ -194,20 +194,22 @@ final class MariaDbPsychologyImportTest extends CIUnitTestCase
         $dimensions = $db->table('psych_version_dimension AS vd')
             ->select('d.code')->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
             ->where('vd.psych_instrument_version_id', $versionId)->get()->getResultArray();
-        $payload['__document_context'] = [
-            'instrument' => $instrument['nama'],
-            'category' => $instrument['category'],
-            'version_label' => $version['version_label'],
-            'version_no' => (int) $version['version_no'],
-            'scoring_model' => $version['scoring_model'],
-            'sections' => [
-                $section['section_key'] => [
-                    'item_type' => $section['section_type'] === 'WRITTEN' ? 'TEXT' : $section['response_mode'],
-                    'planned_count' => 1,
+        if (!isset($payload['__document_context'])) {
+            $payload['__document_context'] = [
+                'instrument' => $instrument['nama'],
+                'category' => $instrument['category'],
+                'version_label' => $version['version_label'],
+                'version_no' => (int) $version['version_no'],
+                'scoring_model' => $version['scoring_model'],
+                'sections' => [
+                    $section['section_key'] => [
+                        'item_type' => $section['section_type'] === 'WRITTEN' ? 'TEXT' : $section['response_mode'],
+                        'planned_count' => 1,
+                    ],
                 ],
-            ],
-            'duplicate_sections' => [],
-        ];
+                'duplicate_sections' => [],
+            ];
+        }
         $db->table('psych_import_staging_items')->insert([
             'psych_import_job_id' => $jobId,
             'row_no' => 2,
