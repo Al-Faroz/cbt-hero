@@ -192,7 +192,7 @@
                                 </div>
                                 <div class="border rounded p-3 mt-3">
                                     <div class="fw-semibold mb-1">Editor Matriks Skor</div>
-                                    <div class="small text-secondary mb-2">Atur poin dan peran setiap opsi pada dimensi yang tersedia. Baris mengikuti opsi dan dimensi versi terpilih.</div>
+                                    <div class="small text-secondary mb-2">Sistem hanya menyiapkan kerangka opsi × dimensi. Tentukan sendiri setiap nilai poin dan perannya; tidak ada nilai psikometri yang diisi otomatis.</div>
                                     <div id="psychScoreEditor" class="d-grid gap-2"></div>
                                 </div>
                                 <div class="border rounded p-3 mt-3">
