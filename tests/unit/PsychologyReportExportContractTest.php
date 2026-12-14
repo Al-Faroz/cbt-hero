@@ -48,7 +48,7 @@ final class PsychologyReportExportContractTest extends CIUnitTestCase
 
     public function testExportAuditDescriptionMatchesTheActualOutputFormat(): void
     {
-        $service = new \\App\\Services\\PsychologyResultService();
+        $service = new \App\Services\PsychologyResultService();
         $method = new ReflectionMethod($service, 'exportActionDescription');
         self::assertSame('Mengekspor CSV', $method->invoke($service, 'CSV'));
         self::assertSame('Mengekspor Excel (XLSX)', $method->invoke($service, 'XLSX'));
