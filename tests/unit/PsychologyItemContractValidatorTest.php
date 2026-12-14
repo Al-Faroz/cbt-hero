@@ -131,4 +131,20 @@ final class PsychologyItemContractValidatorTest extends CIUnitTestCase
         self::assertStringContainsString("mostLeast ? '' : 'SELECT'", $source);
     }
 
+
+    public function testManualAndWordImportUseTheSameContractAndMatrixMaximum(): void
+    {
+        $payload = $this->payload(['max_point' => 99]);
+        self::assertStringContainsString(
+            'Skor maksimum harus sama dengan skor maksimum teoretis matriks',
+            implode(' ', PsychologyItemContractValidator::validate($payload, $this->section(), [10, 11], 'MATRIX'))
+        );
+        $instrument = file_get_contents(APPPATH . 'Services/PsychologyInstrumentService.php');
+        $importer = file_get_contents(APPPATH . 'Services/PsychologyImportService.php');
+        self::assertIsString($instrument);
+        self::assertIsString($importer);
+        self::assertSame(2, substr_count($instrument, 'PsychologyItemContractValidator::validate'));
+        self::assertStringContainsString('PsychologyItemContractValidator::validate', $importer);
+    }
+
 }
