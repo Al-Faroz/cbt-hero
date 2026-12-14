@@ -500,7 +500,8 @@ class PsychologyInstrumentService
         $itemType = strtoupper(trim($this->scalar($payload['item_type'] ?? '')));
         $content = $this->scalar($payload['content_html'] ?? '');
         $sequence = $this->positive($payload['sequence_no'] ?? null);
-        $maxPoint = is_numeric($payload['max_point'] ?? null) ? (float) $payload['max_point'] : 1.0;
+        $maxPoint = $payload['max_point'] ?? null;
+        if (is_numeric($maxPoint)) $maxPoint = (float) $maxPoint;
         $reverse = $payload['reverse_scoring'] ?? false;
         $options = $payload['options'] ?? [];
         $scoreMap = $payload['score_map'] ?? [];
@@ -635,7 +636,8 @@ class PsychologyInstrumentService
         $sequence = $this->positive($payload['sequence_no'] ?? null);
         $content = $this->scalar($payload['content_html'] ?? '');
         $itemType = strtoupper(trim($this->scalar($payload['item_type'] ?? '')));
-        $maxPoint = is_numeric($payload['max_point'] ?? null) ? (float) $payload['max_point'] : 1.0;
+        $maxPoint = $payload['max_point'] ?? null;
+        if (is_numeric($maxPoint)) $maxPoint = (float) $maxPoint;
         $reverse = $payload['reverse_scoring'] ?? false;
         $options = $payload['options'] ?? [];
         $scoreMap = $payload['score_map'] ?? [];
