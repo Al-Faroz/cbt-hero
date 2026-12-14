@@ -43,10 +43,12 @@
                             <option value="MATRIX">MATRIX — objektif otomatis, isian manual</option>
                             <option value="MANUAL">MANUAL — semua item dinilai manual</option>
                         </select>
-                        <label class="cbt-form-label" for="psychNotes">Catatan</label>
-                        <textarea class="form-control mb-3" id="psychNotes" rows="2"></textarea>
+                        <label class="cbt-form-label" for="psychNotes">Catatan / Tujuan dan Kegunaan</label>
+                        <textarea class="form-control mb-1" id="psychNotes" rows="2" aria-describedby="psychNotesHelp"></textarea>
+                        <div class="form-text mb-3" id="psychNotesHelp">Tuliskan tujuan atau kegunaan pengukuran agar penyusun dan operator memahami maksud instrumen.</div>
                         <button class="btn btn-cbt-primary w-100" type="submit" id="psychIdentitySubmit">Buat Instrumen</button>
                     </form>
+                    <button class="btn btn-cbt-primary w-100 mt-3" type="button" data-psych-step-target="structure">Lanjut ke Struktur</button>
                 </div>
                 <div class="border-top card-body">
                     <h2 class="fs-6 mb-2">Daftar Instrumen</h2>
@@ -111,7 +113,7 @@
                                 <input class="form-control mb-2" type="number" min="0" value="1" id="psychSectionOrder">
                                 <label class="cbt-form-label" for="psychSectionPlannedCount">Jumlah Butir yang Direncanakan</label>
                                 <input class="form-control mb-2" type="number" min="1" max="200" value="5" id="psychSectionPlannedCount" required>
-                                <label class="cbt-form-label" for="psychSectionInstructions">Petunjuk Bagian (HTML)</label>
+                                <label class="cbt-form-label" for="psychSectionInstructions">Petunjuk Pengerjaan</label>
                                 <textarea class="form-control mb-3" id="psychSectionInstructions" rows="3"></textarea>
                                 <button class="btn btn-outline-primary w-100" type="submit">Tambah Bagian</button>
                             </form>
@@ -136,14 +138,23 @@
                         </div>
                     </section>
                 </div>
+            </div>
+
+            <div class="row g-3" data-psych-step-panel="items">
                 <div class="col-12">
-                    <section class="manager-section-card" id="psychItemsPanel" data-psych-step-panel="items">
+                    <button class="btn btn-cbt-primary" type="button" data-psych-step-target="items">Lanjut ke Butir & Penskoran</button>
+                </div>
+            </div>
+
+            <div class="row g-3" data-psych-step-panel="items">
+                <div class="col-12">
+                    <section class="manager-section-card" id="psychItemsPanel">
                         <div class="card-body">
                             <h2 class="fs-6 mb-3">Butir Instrumen Baru</h2>
                             <form id="psychItemForm">
                                 <div class="row g-2">
                                     <div class="col-md-3">
-                                        <label class="cbt-form-label" for="psychItemSection">Section</label>
+                                        <label class="cbt-form-label" for="psychItemSection">Bagian</label>
                                         <select class="form-select" id="psychItemSection" required><option value="">Buat section dahulu</option></select>
                                     </div>
                                     <div class="col-md-3">
@@ -169,15 +180,15 @@
                                         <input class="form-control" id="psychItemMaxPoint" type="number" min="0" step="0.01" value="1" required>
                                     </div>
                                 </div>
-                                <label class="cbt-form-label mt-2" for="psychItemContent">Pernyataan/Isi Butir (HTML)</label>
+                                <label class="cbt-form-label mt-2" for="psychItemContent">Pernyataan / Isi Butir</label>
                                 <textarea class="form-control mb-2" id="psychItemContent" rows="3" required></textarea>
-                                <div class="small text-secondary mb-2">Pratinjau media pada konten soal</div>
+                                <div class="small text-secondary mb-2">Gambar pada Editor Manual dapat ditempatkan di pernyataan atau pilihan respons. Pada template Word, gambar hanya boleh ditempatkan di area Pernyataan.</div>
                                 <div id="psychQuestionMediaPreview" class="d-flex flex-wrap gap-2 mb-2" aria-live="polite"><span class="small text-secondary">Belum ada gambar pada konten soal.</span></div>
                                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                                     <input class="form-control form-control-sm" type="file" id="psychItemMedia" accept="image/jpeg,image/png,image/webp" style="max-width:260px">
                                     <input class="form-control form-control-sm" id="psychMediaOptionKey" placeholder="Kode opsi (kosong = konten item)" style="max-width:190px">
                                     <button class="btn btn-outline-secondary btn-sm" type="button" id="psychUploadMedia">Unggah & Sisipkan Gambar</button>
-                                    <span class="small text-secondary" id="psychMediaFeedback">Isi kode opsi sesuai option_key untuk menyisipkan gambar ke opsi. JPG/PNG/WebP maks. 10 MB.</span>
+                                    <span class="small text-secondary" id="psychMediaFeedback">Isi kode opsi untuk menempatkan gambar pada pilihan respons. JPG/PNG/WebP maks. 10 MB.</span>
                                 </div>
                                 <div class="border rounded p-3 mt-3">
                                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
@@ -210,7 +221,7 @@
                     </section>
                 </div>
                 <div class="col-12">
-                    <section class="manager-section-card" id="psychScoringPanel" data-psych-step-panel="items">
+                    <section class="manager-section-card" id="psychScoringPanel">
                         <div class="card-body">
                             <h2 class="fs-6 mb-2">Normalisasi Skor</h2>
                             <p class="small text-secondary">Normalisasi opsional dan terpisah dari norma kategori. PERCENT_OF_MAX mengubah skor mentah menjadi skala 0–100 berdasarkan maksimum teoritis instrumen/dimensi.</p>
@@ -231,7 +242,7 @@
                     </section>
                 </div>
                 <div class="col-12">
-                    <section class="manager-section-card" data-psych-step-panel="items">
+                    <section class="manager-section-card">
                         <div class="card-body">
                             <h2 class="fs-6 mb-3">Norma Versi</h2>
                             <p class="small text-secondary">Gunakan kunci populasi yang konsisten (huruf/angka/titik/garis bawah). Kosong berarti norma umum. Penerapan norma tetap mengikuti kecocokan populasi yang dibekukan saat Preparation.</p>
@@ -247,6 +258,11 @@
                             </form>
                         </div>
                     </section>
+                </div>
+            </div>
+
+                <div class="col-12">
+                    <button class="btn btn-cbt-primary" type="button" data-psych-step-target="import">Lanjut ke Template Word & Impor</button>
                 </div>
             </div>
 
