@@ -150,6 +150,37 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         self::assertStringContainsString('Identitas instrumen, kategori, versi, atau model penskoran DOCX tidak cocok', $source);
     }
 
+
+    public function testDocxImporterRejectsMacroEnabledAndEmbeddedPackageContent(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'psych-docx-macro-');
+        self::assertNotFalse($path);
+        $zip = new ZipArchive();
+        try {
+            self::assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+            $zip->addFromString('[Content_Types].xml',
+                '<Types><Override PartName="/word/document.xml" ContentType="application/vnd.ms-word.document.macroEnabled.main+xml"/></Types>');
+            $zip->addFromString('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>');
+            $zip->close();
+            $mediaIds = [];
+            $method = new ReflectionMethod(PsychologyImportService::class, 'parseOffice');
+            $method->setAccessible(true);
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Dokumen bermakro atau berisi objek tertanam tidak didukung.');
+            $method->invokeArgs(new PsychologyImportService(), [$path, 'docx', [], &$mediaIds]);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function testPsychologyImporterHasNoExcelParserPath(): void
+    {
+        $source = file_get_contents(APPPATH . 'Services/PsychologyImportService.php');
+        self::assertIsString($source);
+        self::assertStringNotContainsString('parseXlsx', $source);
+        self::assertStringNotContainsString('columnIndex(', $source);
+    }
+
     private function parseDocxFixtureWithImageInCell(int $imageCell): array
     {
         $headers = ['Bagian','Kode Item','Tipe Respons','Urutan','Skor Maksimum','Pernyataan','Pilihan Jawaban','Pedoman Skor','Alokasi Dimensi'];
