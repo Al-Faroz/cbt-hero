@@ -130,7 +130,7 @@ class PsychologyResultService
         ]];
     }
 
-    public function exportCsv(int $jadwalId, array $actor): array
+    public function exportCsv(int $jadwalId, array $actor, string $format = 'CSV'): array
     {
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
@@ -218,10 +218,64 @@ class PsychologyResultService
         (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
             'EXPORT_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT', 'Export CSV hasil psikologi Jadwal #' . $jadwalId,
             (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
-            'jadwal', $jadwalId, null, ['result_count' => count($results)]);
+            'jadwal', $jadwalId, null, ['result_count' => count($results), 'format' => strtoupper($format)]);
         return ['ok' => true, 'status' => 200, 'data' => [
             'csv' => $csv, 'filename' => 'hasil-psikologi-jadwal-' . $jadwalId . '.csv',
         ]];
+    }
+
+    public function exportXlsx(int $jadwalId, array $actor): array
+    {
+        $csvResult = $this->exportCsv($jadwalId, $actor, 'XLSX');
+        if (!($csvResult['ok'] ?? false)) return $csvResult;
+        $report = $this->reportFromCsv(
+            (string) $csvResult['data']['csv'],
+            'Hasil Psikologis',
+            'Jadwal #' . $jadwalId . ' · hanya official result pointer · snapshot FINAL/PROVISIONAL sesuai status',
+            'hasil-psikologi-jadwal-' . $jadwalId
+        );
+        return (new ReportExportService())->xlsxDocument($report);
+    }
+
+    public function printable(int $jadwalId, array $actor): array
+    {
+        $csvResult = $this->exportCsv($jadwalId, $actor, 'PDF');
+        if (!($csvResult['ok'] ?? false)) return $csvResult;
+        return ['ok' => true, 'status' => 200, 'data' => $this->reportFromCsv(
+            (string) $csvResult['data']['csv'],
+            'Hasil Psikologis',
+            'Jadwal #' . $jadwalId . ' · hanya official result pointer · bukan diagnosis atau interpretasi klinis',
+            'hasil-psikologi-jadwal-' . $jadwalId
+        )];
+    }
+
+    private function reportFromCsv(string $csv, string $title, string $subtitle, string $slug): array
+    {
+        $stream = fopen('php://temp', 'r+');
+        if ($stream === false) throw new \RuntimeException('Stream laporan tidak dapat dibuat.');
+        try {
+            fwrite($stream, preg_replace('/^\\xEF\\xBB\\xBF/', '', $csv) ?? $csv);
+            rewind($stream);
+            $headers = fgetcsv($stream) ?: [];
+            $numericColumns = [];
+            foreach ($headers as $index => $header) {
+                if (preg_match('/(?:Skor Mentah|Skor Normalisasi)/i', (string) $header)) {
+                    $numericColumns[] = $index;
+                }
+            }
+            $rows = [];
+            while (($row = fgetcsv($stream)) !== false) {
+                foreach ($numericColumns as $index) {
+                    if (isset($row[$index]) && $row[$index] !== '' && is_numeric($row[$index])) {
+                        $row[$index] = (float) $row[$index];
+                    }
+                }
+                $rows[] = $row;
+            }
+        } finally {
+            fclose($stream);
+        }
+        return ['title' => $title, 'subtitle' => $subtitle, 'slug' => $slug, 'headers' => $headers, 'rows' => $rows];
     }
 
     public function pendingScoring(int $jadwalId, array $actor): array

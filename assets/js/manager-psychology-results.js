@@ -94,7 +94,9 @@
         hasVersionMismatch = Number(data.summary?.version_mismatch_count || 0) > 0;
         renderSummary(data.summary);
         if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').disabled = Boolean(schedule.results_finalized_at) || hasVersionMismatch;
-        if (canExport && $('psychExportResults')) $('psychExportResults').disabled = Number(data.summary?.version_mismatch_count || 0) > 0;
+        if (canExport && $('psychExportResults')) $('psychExportResults').disabled = hasVersionMismatch;
+        if (canExport && $('psychExportXlsx')) $('psychExportXlsx').disabled = hasVersionMismatch;
+        if (canExport && $('psychPrintResults')) $('psychPrintResults').disabled = hasVersionMismatch;
         if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').textContent = schedule.results_finalized_at ? 'Hasil FINAL' : (hasVersionMismatch ? 'Versi Instrumen Bermasalah' : 'Finalisasi Hasil');
         const body = $('psychResultRows'); body.replaceChildren();
         for (const item of data.items || []) {
@@ -110,6 +112,15 @@
                 button.disabled = item.version_consistent === false;
                 if (!button.disabled) button.addEventListener('click', () => loadDetail(item.result_snapshot_id));
                 action.append(button);
+                if (!button.disabled) {
+                    const printButton = document.createElement('button');
+                    printButton.type = 'button'; printButton.className = 'btn btn-sm btn-outline-secondary ms-1';
+                    printButton.textContent = 'PDF Individu';
+                    printButton.addEventListener('click', () => {
+                        window.open(base + '/results/' + item.result_snapshot_id + '/print', '_blank', 'noopener');
+                    });
+                    action.append(printButton);
+                }
             } else action.textContent = 'Detail terbatas';
             tr.append(action); body.append(tr);
         }
@@ -289,6 +300,40 @@
         } finally {
             if ($('psychExportResults')) $('psychExportResults').disabled = hasVersionMismatch;
         }
+    });
+    const downloadReport = async (url, filename, accept, button, successMessage) => {
+        const id = Number($('psychResultSchedule').value || 0);
+        if (!id) return;
+        button.disabled = true;
+        try {
+            const response = await fetch(url, {method: 'GET', credentials: 'same-origin', headers: {Accept: accept}});
+            if (!response.ok) {
+                const result = await response.json().catch(() => null);
+                throw new Error(result?.error?.message || 'Export laporan gagal.');
+            }
+            const blob = await response.blob();
+            const objectUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = objectUrl; link.download = filename.replace('{id}', String(id));
+            document.body.append(link); link.click(); link.remove();
+            URL.revokeObjectURL(objectUrl);
+            feedback(successMessage);
+        } catch (error) {
+            feedback(error.message, true);
+        } finally {
+            button.disabled = hasVersionMismatch;
+        }
+    };
+    if (canExport && $('psychExportXlsx')) $('psychExportXlsx').addEventListener('click', () => {
+        const id = Number($('psychResultSchedule').value || 0);
+        if (id) downloadReport(base + '/jadwal/' + id + '/export.xlsx',
+            'hasil-psikologi-jadwal-{id}.xlsx',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $('psychExportXlsx'), 'Export Excel hasil psikologi berhasil dibuat.');
+    });
+    if (canExport && $('psychPrintResults')) $('psychPrintResults').addEventListener('click', () => {
+        const id = Number($('psychResultSchedule').value || 0);
+        if (id) window.open(base + '/jadwal/' + id + '/print', '_blank', 'noopener');
     });
     if (canFinalize && $('psychFinalizeResults')) $('psychFinalizeResults').addEventListener('click', async () => {
         const id = Number($('psychResultSchedule').value || 0);
