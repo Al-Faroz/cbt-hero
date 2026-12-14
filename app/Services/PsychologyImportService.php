@@ -249,16 +249,22 @@ class PsychologyImportService
                     if ($sequence === false || $sequence < 1) $errors[] = 'Sequence number harus bilangan bulat positif.';
                     elseif (isset($seenSequences[$sequence])) $errors[] = 'Sequence number duplikat dalam file.';
                     else $seenSequences[$sequence] = true;
-                    if (!is_numeric($payload['max_point'] ?? null) || (float) $payload['max_point'] < 0)
-                        $errors[] = 'Max point harus angka non-negatif.';
+                    if (!is_numeric($payload['max_point'] ?? null)
+                        || !is_finite((float) ($payload['max_point'] ?? NAN))
+                        || (float) $payload['max_point'] < 0)
+                        $errors[] = 'Skor maksimum harus angka terbatas dan tidak negatif.';
                     if (trim((string) ($payload['content_html'] ?? '')) === '') $errors[] = 'Konten item wajib diisi.';
                     if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'MOST_LEAST', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'TEXT'], true))
                         $errors[] = 'Item type tidak didukung.';
                     $options = $payload['options'] ?? [];
                     $scoreMap = $payload['score_map'] ?? [];
                     $dimensionMap = $payload['dimension_map'] ?? [];
-                    if (!is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap))
-                        $errors[] = 'Options, score map, dan dimension map harus berupa array.';
+                    if (!is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)) {
+                        $errors[] = 'Pilihan jawaban, pedoman skor, dan alokasi dimensi harus memiliki format tabel yang benar.';
+                        $options = is_array($options) ? $options : [];
+                        $scoreMap = is_array($scoreMap) ? $scoreMap : [];
+                        $dimensionMap = is_array($dimensionMap) ? $dimensionMap : [];
+                    }
                     if ($section !== null) {
                         if ((int) ($payload['reverse_scoring'] ?? 0) === 1
                             && !in_array((string) $section['response_mode'], ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
@@ -271,7 +277,7 @@ class PsychologyImportService
                             if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'MOST_LEAST'], true)
                                 || $itemType !== (string) $section['response_mode'])
                                 $errors[] = 'Item type harus sama dengan response mode section OBJECTIVE.';
-                            if (!$options) $errors[] = 'Section OBJECTIVE memerlukan opsi.';
+                            if (count($options) < 2) $errors[] = 'Butir objektif memerlukan minimal dua pilihan jawaban.';
                             if ($itemType === 'MOST_LEAST' && count($options) < 2) $errors[] = 'MOST_LEAST memerlukan minimal dua opsi.';
                             if ($itemType === 'MOST_LEAST' && (string) $version['scoring_model'] !== 'MATRIX') $errors[] = 'MOST_LEAST hanya didukung pada model scoring MATRIX.';
                             if ($itemType === 'TEXT') $errors[] = 'Item TEXT tidak sesuai untuk section OBJECTIVE.';
