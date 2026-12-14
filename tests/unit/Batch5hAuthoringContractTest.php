@@ -160,6 +160,20 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
             self::assertStringContainsString("'" . $step . "'", $script);
         }
         self::assertStringNotContainsString('data-psych-step-panel="items"', $view);
+        $panelOrder = [
+            strpos($view, 'data-psych-step-panel="sections"'),
+            strpos($view, 'data-psych-step-panel="dimensions"'),
+            strpos($view, 'data-psych-step-panel="scoring"'),
+            strpos($view, 'data-psych-step-panel="summary"'),
+            strpos($view, 'data-psych-step-panel="template"'),
+            strpos($view, 'id="psychItemsPanel"'),
+            strpos($view, 'id="psychImportPanel"'),
+            strpos($view, 'data-psych-step-panel="preflight"'),
+        ];
+        foreach ($panelOrder as $position) self::assertNotFalse($position);
+        $sortedPanelOrder = $panelOrder;
+        sort($sortedPanelOrder);
+        self::assertSame($sortedPanelOrder, $panelOrder, 'Wizard content panels must follow the eight normative stages.');
         self::assertStringContainsString('id="psychItemsPanel"', $view);
         self::assertStringContainsString('id="psychImportPanel"', $view);
         self::assertStringContainsString('id="psychScoringPanel"', $view);
