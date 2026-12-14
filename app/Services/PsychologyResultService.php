@@ -252,7 +252,7 @@ class PsychologyResultService
     private function reportFromCsv(string $csv, string $title, string $subtitle, string $slug): array
     {
         $stream = fopen('php://temp', 'r+');
-        if ($stream === false) throw new \\RuntimeException('Stream laporan tidak dapat dibuat.');
+        if ($stream === false) throw new \RuntimeException('Stream laporan tidak dapat dibuat.');
         try {
             fwrite($stream, preg_replace('/^\\xEF\\xBB\\xBF/', '', $csv) ?? $csv);
             rewind($stream);
