@@ -178,7 +178,7 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString("state.version?.scoring_model === 'MANUAL'", $script);
         self::assertStringContainsString('Model MANUAL tidak menggunakan matriks', $script);
         self::assertStringContainsString('psychScoringModelForm', $view);
-        self::assertStringContainsString("'scoring_model' => 'MATRIX'", $script);
+        self::assertStringContainsString("scoring_model: 'MATRIX'", $script);
     }
 
     public function testInstrumentPurposeIsRequiredByIdentityContract(): void
