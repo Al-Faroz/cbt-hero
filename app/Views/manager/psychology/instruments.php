@@ -152,7 +152,7 @@
                                 <div class="row g-2">
                                     <div class="col-md-3">
                                         <label class="cbt-form-label" for="psychItemSection">Bagian</label>
-                                        <select class="form-select" id="psychItemSection" required><option value="">Buat section dahulu</option></select>
+                                        <select class="form-select" id="psychItemSection" required><option value="">Buat Bagian terlebih dahulu</option></select>
                                     </div>
                                     <div class="col-md-3">
                                         <label class="cbt-form-label" for="psychItemKey">Kode Butir (tetap)</label>
