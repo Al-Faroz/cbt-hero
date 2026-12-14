@@ -204,7 +204,7 @@
                                 <textarea class="d-none" id="psychItemScoreMap">[]</textarea>
                                 <textarea class="d-none" id="psychItemDimensionMap">[]</textarea>
                                 <div class="row g-2 mt-2">
-                                    <div class="col-md-4"><label class="cbt-form-label" for="psychItemReverseScoring">Pembalikan Skor (Reverse Scoring)</label><select class="form-select" id="psychItemReverseScoring"><option value="0">Tidak</option><option value="1">Ya</option></select></div>
+                                    <div class="col-md-4" id="psychReverseScoringField"><label class="cbt-form-label" for="psychItemReverseScoring">Pembalikan Skor (Reverse Scoring)</label><select class="form-select" id="psychItemReverseScoring"><option value="0">Tidak</option><option value="1">Ya</option></select></div>
                                     <div class="col-md-8"><label class="cbt-form-label" for="psychRevisionNote">Catatan Revisi (opsional)</label><input class="form-control" id="psychRevisionNote" maxlength="500" placeholder="Alasan perubahan item"></div>
                                 </div>
                                 <div class="form-text mt-2">Untuk section tertulis, editor opsi dan matriks dikosongkan otomatis. Revisi item disimpan sebagai revisi baru; revisi lama tetap dipertahankan.</div>
