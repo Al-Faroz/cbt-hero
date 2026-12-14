@@ -95,6 +95,7 @@ final class PsychologyItemContractValidator
         if (abs($weightTotal - 100.0) > 0.001) $errors[] = 'Total alokasi dimensi harus tepat 100%.';
 
         if ($model === 'MANUAL') {
+            if ($reverse === true) $errors[] = 'Model MANUAL tidak menggunakan reverse scoring otomatis.';
             if ($scoreMap !== []) $errors[] = 'Model MANUAL tidak menggunakan matriks skor MATRIX.';
             return array_values(array_unique($errors));
         }
