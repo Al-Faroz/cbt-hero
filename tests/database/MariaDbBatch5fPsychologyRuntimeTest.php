@@ -333,6 +333,13 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'durasi_seconds' => 3600,
             ]);
             $preparationJadwalId = (int) $db->insertID();
+            // Schedule time/access must be final before Preparation fingerprints it.
+            $now = time();
+            $db->table('jadwal')->where('id', $preparationJadwalId)->update([
+                'mulai_at' => date('Y-m-d H:i:s', $now - 60),
+                'batas_mulai_at' => date('Y-m-d H:i:s', $now + 3600),
+                'access_state' => 'BUKA',
+            ]);
             $preparation = (new \App\Services\PsychologyPreparationService())->prepare(
                 $preparationJadwalId,
                 ['scope' => 'ALL', 'force_rebuild' => false],
@@ -353,12 +360,6 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $this->assertSame($versionId, (int) $readyAssignment['psych_instrument_version_id']);
 
             $clientUuid = 'psych-client-' . substr($suffix, 0, 8);
-            $now = time();
-            $db->table('jadwal')->where('id', $preparationJadwalId)->update([
-                'mulai_at' => date('Y-m-d H:i:s', $now - 60),
-                'batas_mulai_at' => date('Y-m-d H:i:s', $now + 3600),
-                'access_state' => 'BUKA',
-            ]);
 
             // Exercise the real participant START path instead of inserting an
             // Attempt directly. This proves the immutable Psychology Preparation
