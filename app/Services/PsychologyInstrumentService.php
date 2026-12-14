@@ -1055,8 +1055,47 @@ class PsychologyInstrumentService
             'psych_dimension_id'
         ));
         foreach ($items as $item) {
-            $mapRows = $db->table('psych_version_item_dimension')
-                ->where('psych_version_item_id', (int) $item['id'])->get()->getResultArray();
+            // Re-run the exact normalized contract used by Manual Editor and DOCX
+            // import. Preflight is the final publication boundary, not a weaker
+            // second implementation of the same scoring rules.
+            $revisionId = (int) $item['psych_item_revision_id'];
+            $optionRows = $db->table('psych_option')
+                ->select('option_key, content_html')
+                ->where('psych_item_revision_id', $revisionId)
+                ->orderBy('sort_order', 'ASC')->orderBy('id', 'ASC')->get()->getResultArray();
+            $matrixRows = $db->table('psych_scoring_matrix AS sm')
+                ->select('o.option_key, sm.psych_dimension_id AS dimension_id, sm.response_role, sm.points')
+                ->join('psych_option AS o', 'o.id = sm.psych_option_id')
+                ->where('sm.psych_item_revision_id', $revisionId)
+                ->orderBy('sm.id', 'ASC')->get()->getResultArray();
+            $allocationRows = $db->table('psych_version_item_dimension')
+                ->where('psych_version_item_id', (int) $item['id'])
+                ->orderBy('psych_dimension_id', 'ASC')->get()->getResultArray();
+            $validationSection = [
+                'section_type' => (string) $item['section_type'],
+                'response_mode' => (string) $item['response_mode'],
+            ];
+            $legacySingleChoiceMode = (string) $item['response_mode'] === 'SINGLE_CHOICE'
+                && in_array(strtoupper((string) $item['item_type']), ['LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST'], true);
+            if ($legacySingleChoiceMode) {
+                $validationSection['response_mode'] = strtoupper((string) $item['item_type']);
+            }
+            $contractErrors = PsychologyItemContractValidator::validate([
+                'item_type' => strtoupper((string) $item['item_type']),
+                'options' => $optionRows,
+                'score_map' => $matrixRows,
+                'dimension_map' => array_map(static fn(array $row): array => [
+                    'dimension_id' => (int) $row['psych_dimension_id'],
+                    'weight_percent' => (float) $row['weight_percent'],
+                ], $allocationRows),
+                'reverse_scoring' => (bool) $item['reverse_scoring'],
+                'max_point' => $item['max_point'],
+            ], $validationSection, $versionDimensionIds, (string) $version['scoring_model']);
+            foreach ($contractErrors as $contractError) {
+                $errors[] = 'Butir #' . $item['psych_item_id'] . ': ' . $contractError;
+            }
+
+            $mapRows = $allocationRows;
             if (!$mapRows && ($item['section_type'] === 'WRITTEN' || (string) $version['scoring_model'] === 'MANUAL')) {
                 $warnings[] = 'Item #' . $item['psych_item_id'] . ' belum dialokasikan ke dimensi; skornya tidak akan menambah skor dimensi.';
             }
@@ -1211,6 +1250,7 @@ class PsychologyInstrumentService
         $data = ['version_id' => $versionId, 'version_status' => $version['status'],
             'section_count' => count($sections), 'item_count' => count($items),
             'dimension_count' => $dimensionCount, 'errors' => array_values(array_unique($errors)),
+            'warnings' => array_values(array_unique($warnings)),
             'pass' => $errors === []];
         return ['ok' => true, 'status' => 200, 'data' => $data];
     }

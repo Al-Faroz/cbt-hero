@@ -45,4 +45,26 @@ final class PsychologyReportExportContractTest extends CIUnitTestCase
             @unlink($path);
         }
     }
+
+    public function testExportAuditDescriptionMatchesTheActualOutputFormat(): void
+    {
+        $service = new \App\Services\PsychologyResultService();
+        $method = new ReflectionMethod($service, 'exportActionDescription');
+        self::assertSame('Mengekspor CSV', $method->invoke($service, 'CSV'));
+        self::assertSame('Mengekspor Excel (XLSX)', $method->invoke($service, 'XLSX'));
+        self::assertSame('Membuka tampilan cetak/PDF', $method->invoke($service, 'PRINT'));
+    }
+
+    public function testPsychologyReportsAreBuiltOnlyFromFinishedOfficialPointersAndRejectVersionMixing(): void
+    {
+        $source = file_get_contents(APPPATH . 'Services/PsychologyResultService.php');
+        self::assertIsString($source);
+        self::assertStringContainsString("->where('op.root_jadwal_id', \$jadwalId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')", $source);
+        self::assertStringContainsString('PSYCHOLOGY_VERSION_MISMATCH', $source);
+        self::assertStringContainsString('psych_dimension_result', $source);
+        self::assertStringContainsString('total_normalized_score', $source);
+        self::assertStringContainsString('population_key_snapshot', $source);
+        self::assertStringContainsString('official_result_pointer', $source);
+    }
+
 }

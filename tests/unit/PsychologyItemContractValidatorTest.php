@@ -156,7 +156,7 @@ final class PsychologyItemContractValidatorTest extends CIUnitTestCase
         $importer = file_get_contents(APPPATH . 'Services/PsychologyImportService.php');
         self::assertIsString($instrument);
         self::assertIsString($importer);
-        self::assertSame(2, substr_count($instrument, 'PsychologyItemContractValidator::validate'));
+        self::assertSame(3, substr_count($instrument, 'PsychologyItemContractValidator::validate'));
         self::assertStringContainsString('PsychologyItemContractValidator::validate', $importer);
     }
 
