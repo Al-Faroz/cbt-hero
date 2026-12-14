@@ -79,4 +79,34 @@ final class PsychologyRouteAuthorizationTest extends CIUnitTestCase
         self::assertStringContainsString('psychPrintResults', $view);
     }
 
+
+    public function testPsychologyResultServicesEnforceRolePermissionsOutsideTheRouteLayer(): void
+    {
+        $permissions = new \\App\\Services\\PermissionService();
+        self::assertTrue($permissions->hasPermission('ADMIN', \\App\\Services\\PermissionService::PSYCHOLOGY_RESULTS_VIEW));
+        self::assertTrue($permissions->hasPermission('OPERATOR', \\App\\Services\\PermissionService::PSYCHOLOGY_RESULTS_VIEW));
+        foreach ([
+            \\App\\Services\\PermissionService::PSYCHOLOGY_RESPONSES_VIEW,
+            \\App\\Services\\PermissionService::PSYCHOLOGY_SCORING,
+            \\App\\Services\\PermissionService::PSYCHOLOGY_EXPORT,
+            \\App\\Services\\PermissionService::PSYCHOLOGY_FINALIZE,
+            \\App\\Services\\PermissionService::PSYCHOLOGY_AUDIT_VIEW,
+        ] as $permission) {
+            self::assertTrue($permissions->hasPermission('ADMIN', $permission));
+            self::assertFalse($permissions->hasPermission('OPERATOR', $permission));
+        }
+
+        $service = file_get_contents(APPPATH . 'Services/PsychologyResultService.php');
+        self::assertIsString($service);
+        foreach ([
+            'PSYCHOLOGY_RESULTS_VIEW',
+            'PSYCHOLOGY_RESPONSES_VIEW',
+            'PSYCHOLOGY_SCORING',
+            'PSYCHOLOGY_EXPORT',
+            'PSYCHOLOGY_AUDIT_VIEW',
+        ] as $permission) {
+            self::assertStringContainsString($permission, $service);
+        }
+    }
+
 }
