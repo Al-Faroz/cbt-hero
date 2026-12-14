@@ -755,7 +755,21 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $sectionId = (int) $db->insertID();
 
             $service = new \App\Services\PsychologyInstrumentService();
-            $blockedItem = $service->createItem($versionId, [], ['user_id' => 0]);
+            $blockedItem = $service->createItem($versionId, [
+                'section_id' => $sectionId,
+                'stable_key' => 'ITEM_GUARD_' . $suffix,
+                'item_type' => 'MOST_LEAST',
+                'content_html' => '<p>Uji guard konfirmasi model.</p>',
+                'sequence_no' => 1,
+                'max_point' => 2,
+                'reverse_scoring' => false,
+                'options' => [
+                    ['option_key' => 'A', 'content_html' => 'Pernyataan A'],
+                    ['option_key' => 'B', 'content_html' => 'Pernyataan B'],
+                ],
+                'score_map' => [],
+                'dimension_map' => [],
+            ], ['user_id' => 0]);
             self::assertFalse($blockedItem['ok']);
             self::assertSame('SCORING_MODEL_NOT_CONFIRMED', $blockedItem['code']);
 
