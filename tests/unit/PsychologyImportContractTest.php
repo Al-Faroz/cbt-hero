@@ -195,6 +195,28 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         }
     }
 
+
+    public function testDocxImporterRejectsExternalRelationshipUriWithoutTargetMode(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'psych-docx-external-rel-');
+        self::assertNotFalse($path);
+        $zip = new ZipArchive();
+        try {
+            self::assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+            $zip->addFromString('word/_rels/document.xml.rels',
+                '<Relationships><Relationship Id="rId1" Type="hyperlink" Target="https://example.invalid/resource"/></Relationships>');
+            $zip->close();
+            $mediaIds = [];
+            $method = new ReflectionMethod(PsychologyImportService::class, 'parseOffice');
+            $method->setAccessible(true);
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Relasi eksternal Office tidak didukung.');
+            $method->invokeArgs(new PsychologyImportService(), [$path, 'docx', [], &$mediaIds]);
+        } finally {
+            @unlink($path);
+        }
+    }
+
     public function testPsychologyImporterHasNoExcelParserPath(): void
     {
         $source = file_get_contents(APPPATH . 'Services/PsychologyImportService.php');
