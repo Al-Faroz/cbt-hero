@@ -34,7 +34,7 @@ class PsychologyInstrumentService
         $notes = trim($this->scalar($payload['notes'] ?? null));
         $category = strtoupper(trim($this->scalar($payload['category'] ?? '')));
         $model = strtoupper(trim($this->scalar($payload['scoring_model'] ?? 'MATRIX')));
-        if ($kegiatanId < 1 || $name === '' || mb_strlen($name) > 180
+        if ($kegiatanId < 1 || $name === '' || mb_strlen($name) > 180 || $notes === ''
             || !in_array($category, ['PERSONALITY', 'INTEREST', 'ATTITUDE', 'MOTIVATION', 'LEARNING_STYLE'], true)
             || !in_array($model, ['MATRIX', 'MANUAL'], true)
             || mb_strlen($notes) > 10000) {
@@ -83,7 +83,7 @@ class PsychologyInstrumentService
         $name = trim($this->scalar($payload['nama'] ?? null));
         $category = strtoupper(trim($this->scalar($payload['category'] ?? '')));
         $notes = trim($this->scalar($payload['notes'] ?? null));
-        if ($versionId < 1 || $name === '' || mb_strlen($name) > 180
+        if ($versionId < 1 || $name === '' || mb_strlen($name) > 180 || $notes === ''
             || !in_array($category, ['PERSONALITY', 'INTEREST', 'ATTITUDE', 'MOTIVATION', 'LEARNING_STYLE'], true)
             || mb_strlen($notes) > 10000) {
             return $this->error(422, 'VALIDATION_FAILED', 'Nama, kategori, atau keterangan instrumen belum valid.');
