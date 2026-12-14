@@ -157,11 +157,15 @@ class PsychologyImportService
         $sections = $db->table('psych_section')->where('psych_instrument_version_id', $versionId)->get()->getResultArray();
         $sectionMap = [];
         foreach ($sections as $section) $sectionMap[$section['section_key']] = $section;
-        $dimensionRows = $db->table('psych_version_dimension AS v')->select('v.psych_dimension_id, d.code')
+        $dimensionRows = $db->table('psych_version_dimension AS v')->select('v.psych_dimension_id, v.dimension_code_snapshot, d.code')
             ->join('psych_dimension AS d', 'd.id = v.psych_dimension_id')->where('v.psych_instrument_version_id', $versionId)->get()->getResultArray();
         $dimensions = array_map('intval', array_column($dimensionRows, 'psych_dimension_id'));
         $dimensionCodeMap = [];
-        foreach ($dimensionRows as $dimensionRow) $dimensionCodeMap[strtoupper((string) $dimensionRow['code'])] = (int) $dimensionRow['psych_dimension_id'];
+        foreach ($dimensionRows as $dimensionRow) {
+            $dimensionCode = trim((string) ($dimensionRow['dimension_code_snapshot'] ?? ''));
+            if ($dimensionCode === '') $dimensionCode = (string) $dimensionRow['code'];
+            $dimensionCodeMap[strtoupper($dimensionCode)] = (int) $dimensionRow['psych_dimension_id'];
+        }
 
         $rows = $db->table('psych_import_staging_items')->where('psych_import_job_id', $jobId)
             ->orderBy('row_no')->get()->getResultArray();
@@ -498,10 +502,14 @@ class PsychologyImportService
 
             $sections = $db->table('psych_section')->where('psych_instrument_version_id', $versionId)->get()->getResultArray();
             $sectionMap = array_column($sections, null, 'section_key');
-            $dimensionRows = $db->table('psych_version_dimension AS v')->select('v.psych_dimension_id, d.code')
+            $dimensionRows = $db->table('psych_version_dimension AS v')->select('v.psych_dimension_id, v.dimension_code_snapshot, d.code')
                 ->join('psych_dimension AS d', 'd.id = v.psych_dimension_id')->where('v.psych_instrument_version_id', $versionId)->get()->getResultArray();
             $dimensionCodeMap = [];
-            foreach ($dimensionRows as $dimensionRow) $dimensionCodeMap[strtoupper((string) $dimensionRow['code'])] = (int) $dimensionRow['psych_dimension_id'];
+            foreach ($dimensionRows as $dimensionRow) {
+                $dimensionCode = trim((string) ($dimensionRow['dimension_code_snapshot'] ?? ''));
+                if ($dimensionCode === '') $dimensionCode = (string) $dimensionRow['code'];
+                $dimensionCodeMap[strtoupper($dimensionCode)] = (int) $dimensionRow['psych_dimension_id'];
+            }
             foreach ($rows as $row) {
                 $payload = json_decode((string) $row['payload_json'], true) ?: [];
                 foreach (['score_map' => 'dimension_code', 'dimension_map' => 'dimension_code'] as $mapKey => $codeKey) {
@@ -588,9 +596,16 @@ class PsychologyImportService
                 ->where('psych_instrument_version_id', $versionId)->orderBy('sort_order', 'ASC')->orderBy('id', 'ASC')
                 ->get()->getResultArray();
             $dimensions = $db->table('psych_version_dimension AS v')
-                ->select('d.code, d.name')->join('psych_dimension AS d', 'd.id = v.psych_dimension_id')
+                ->select('v.dimension_code_snapshot, v.dimension_name_snapshot, d.code AS master_code, d.name AS master_name')
+                ->join('psych_dimension AS d', 'd.id = v.psych_dimension_id')
                 ->where('v.psych_instrument_version_id', $versionId)->orderBy('v.sort_order', 'ASC')
                 ->get()->getResultArray();
+            foreach ($dimensions as &$dimension) {
+                $dimension['code'] = trim((string) ($dimension['dimension_code_snapshot'] ?? '')) ?: (string) $dimension['master_code'];
+                $dimension['name'] = trim((string) ($dimension['dimension_name_snapshot'] ?? '')) ?: (string) $dimension['master_name'];
+                unset($dimension['dimension_code_snapshot'], $dimension['dimension_name_snapshot'], $dimension['master_code'], $dimension['master_name']);
+            }
+            unset($dimension);
             if (!$sections || !$dimensions)
                 return $this->error(422, 'AUTHORING_INCOMPLETE', 'Lengkapi minimal satu Bagian dan satu Dimensi sebelum mengunduh template.');
 
