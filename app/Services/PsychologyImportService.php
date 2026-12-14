@@ -452,16 +452,47 @@ class PsychologyImportService
     public function exclude(int $versionId, int $jobId, int $itemId, bool $exclude, array $actor): array
     {
         $db = Database::connect();
-        $job = $this->findJob($db, $versionId, $jobId);
-        if ($job === null || $job['status'] === 'COMMITTED')
-            return $this->error(404, 'NOT_FOUND', 'Job impor tidak ditemukan atau sudah commit.');
-        $version = $db->table('psych_instrument_version')->where('id', $versionId)->get()->getRowArray();
-        if ($version === null || $version['status'] !== 'DRAFT' || $version['locked_at'] !== null)
-            return $this->error(423, 'VERSION_LOCKED', 'Versi tidak lagi dapat mengubah staging impor.');
-        if ($db->table('psych_import_staging_items')->where('id', $itemId)->where('psych_import_job_id', $jobId)->countAllResults() < 1)
-            return $this->error(404, 'NOT_FOUND', 'Baris staging tidak ditemukan.');
-        $db->table('psych_import_staging_items')->where('id', $itemId)->where('psych_import_job_id', $jobId)
-            ->update(['excluded_at' => $exclude ? date('Y-m-d H:i:s') : null]);
+        $db->transBegin();
+        try {
+            // Use the same lock order as commit(): version → import job → staging row.
+            // This prevents exclude/restore from racing an atomic commit.
+            $version = $db->query(
+                'SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE',
+                [$versionId]
+            )->getRowArray();
+            $job = $db->query(
+                'SELECT * FROM psych_import_jobs WHERE id = ? AND psych_instrument_version_id = ? FOR UPDATE',
+                [$jobId, $versionId]
+            )->getRowArray();
+            if ($job === null || $version === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Job impor tidak ditemukan.');
+            }
+            if ($job['status'] === 'COMMITTED') {
+                $db->transRollback();
+                return $this->error(409, 'IMPORT_COMMITTED', 'Baris impor tidak dapat diubah setelah commit.');
+            }
+            if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'VERSION_LOCKED', 'Versi tidak lagi dapat mengubah staging impor.');
+            }
+            $stagingRow = $db->query(
+                'SELECT id FROM psych_import_staging_items WHERE id = ? AND psych_import_job_id = ? FOR UPDATE',
+                [$itemId, $jobId]
+            )->getRowArray();
+            if ($stagingRow === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Baris staging tidak ditemukan.');
+            }
+            $db->table('psych_import_staging_items')->where('id', $itemId)->where('psych_import_job_id', $jobId)
+                ->update(['excluded_at' => $exclude ? date('Y-m-d H:i:s') : null]);
+            if ($db->transStatus() === false || $db->transCommit() === false)
+                throw new RuntimeException('Perubahan status baris staging gagal.');
+        } catch (Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Psychology import row exclusion failed: {message}', ['message' => $e->getMessage()]);
+            return $this->error(409, 'STATE_CONFLICT', 'Status baris impor tidak dapat diubah.');
+        }
         (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
             $exclude ? 'EXCLUDE_PSYCHOLOGY_IMPORT_ROW' : 'RESTORE_PSYCHOLOGY_IMPORT_ROW',
             'MASTER_UJIAN', 'Mengubah status baris impor Psikologi #' . $itemId,
