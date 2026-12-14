@@ -1075,6 +1075,8 @@ class PsychologyInstrumentService
                 'section_type' => (string) $item['section_type'],
                 'response_mode' => (string) $item['response_mode'],
             ];
+            $legacySingleChoiceMode = (string) $item['response_mode'] === 'SINGLE_CHOICE'
+                && in_array(strtoupper((string) $item['item_type']), ['LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST'], true);
             if ($legacySingleChoiceMode) {
                 $validationSection['response_mode'] = strtoupper((string) $item['item_type']);
             }
