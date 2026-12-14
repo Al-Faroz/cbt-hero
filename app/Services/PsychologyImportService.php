@@ -811,6 +811,8 @@ class PsychologyImportService
                 if ($total > self::MAX_UNCOMPRESSED) throw new RuntimeException('Ukuran hasil ekstraksi melebihi batas.');
                 $normalizedEntry = strtolower(str_replace('\\', '/', $entryName));
                 if (str_contains($normalizedEntry, '..')
+                    || str_starts_with($normalizedEntry, '/')
+                    || preg_match('/^[a-z]:/i', $normalizedEntry)
                     || str_contains($normalizedEntry, 'vbaproject')
                     || str_contains($normalizedEntry, '/embeddings/')
                     || str_contains($normalizedEntry, '/activex/')
@@ -831,8 +833,12 @@ class PsychologyImportService
                 }
                 if (str_ends_with(strtolower($entryName), '.rels')) {
                     $rel = $zip->getFromIndex($i);
-                    if (is_string($rel) && preg_match("~TargetMode\s*=\s*['\"]External['\"]~i", $rel))
+                    if (is_string($rel) && (
+                        preg_match("~TargetMode\s*=\s*['\"]External['\"]~i", $rel)
+                        || preg_match("~Target\s*=\s*['\"](?:[a-z][a-z0-9+.-]*:|//)~i", $rel)
+                    )) {
                         throw new RuntimeException('Relasi eksternal Office tidak didukung.');
+                    }
                 }
             }
             if ($extension !== 'docx') throw new RuntimeException('Psikologi V1 hanya menerima dokumen Word DOCX.');
