@@ -502,7 +502,7 @@ class PsychologyImportService
             if (($versionConfig['scoring']['model_confirmed'] ?? false) !== true && !$hasAssignedItems)
                 return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum mengunduh template Word.');
 
-            $sections = $db->table('psych_section')->select('id, section_key, name, section_type, response_mode, sort_order, metadata_json')
+            $sections = $db->table('psych_section')->select('id, section_key, name, section_type, response_mode, instructions_html, sort_order, metadata_json')
                 ->where('psych_instrument_version_id', $versionId)->orderBy('sort_order', 'ASC')->orderBy('id', 'ASC')
                 ->get()->getResultArray();
             $dimensions = $db->table('psych_version_dimension AS v')
@@ -550,14 +550,22 @@ class PsychologyImportService
                 $itemType = $section['section_type'] === 'WRITTEN' ? 'TEXT' : strtoupper((string) $section['response_mode']);
                 if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'MOST_LEAST', 'TEXT'], true))
                     return $this->error(422, 'AUTHORING_INCOMPLETE', 'Cara menjawab pada Bagian ' . $section['name'] . ' belum didukung template.');
-                $contextLines[] = 'Bagian ' . (string) $section['name'] . ' — kode ' . (string) $section['section_key']
-                    . ' — tipe ' . $itemType . ' — rencana ' . $planned . ' butir.';
+                $contextLines[] = 'BAGIAN ' . (string) $section['name'] . ' (urutan ' . (int) $section['sort_order'] . ')';
+                $instructionText = trim(html_entity_decode(strip_tags((string) ($section['instructions_html'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+                if ($instructionText !== '') {
+                    foreach (preg_split('/\\R/u', $instructionText) ?: [] as $instructionLine) {
+                        $instructionLine = trim($instructionLine);
+                        if ($instructionLine !== '') $contextLines[] = 'Petunjuk: ' . $instructionLine;
+                    }
+                }
+                $contextLines[] = 'Kode bagian: ' . (string) $section['section_key']
+                    . ' — tipe respons: ' . $itemType . ' — rencana: ' . $planned . ' butir.';
                 for ($slot = 0; $slot < $planned; $slot++) {
                     $sequence++;
                     $templateRows[] = [
                         'values' => [
                             (string) $section['section_key'],
-                            '',
+                            'ITM-' . strtoupper(substr(hash('sha256', (string) $section['section_key']), 0, 12)) . '-' . sprintf('%03d', $slot + 1),
                             $itemType,
                             (string) $sequence,
                             '',
