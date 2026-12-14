@@ -150,7 +150,7 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         $service = $this->source('Services/PsychologyImportService.php');
         self::assertStringContainsString('instructions_html, sort_order, metadata_json', $service);
         self::assertStringContainsString("'BAGIAN ' . (string) \$section['name']", $service);
-        self::assertStringContainsString("'Petunjuk: ' . $instructionLine", $service);
+        self::assertStringContainsString("'Petunjuk: ' . \\$instructionLine", $service);
         self::assertStringContainsString("strip_tags((string) (\$section['instructions_html'] ?? ''))", $service);
         self::assertStringContainsString("'ITM-' . strtoupper(substr(hash('sha256', (string) \$section['section_key']), 0, 12))", $service);
         self::assertStringContainsString("sprintf('%03d', \$slot + 1)", $service);
