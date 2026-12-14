@@ -664,7 +664,7 @@
             renderImportJob(result.data);$('psychImportFile').value='';
             $('psychImportFeedback').textContent='Dokumen berhasil diparsing. Periksa seluruh baris sebelum commit.';
         } catch(error) {$('psychImportFeedback').textContent=error.message;}
-        finally {$('psychImportUpload').disabled=!state.version||state.version.status!=='DRAFT';}
+        finally { toggleEditor(); }
     });
     $('psychKegiatan').addEventListener('change', () => loadInstruments().catch(error => feedback(error.message, true)));
     $('psychVersion').addEventListener('change', () => selectVersion($('psychVersion').value).catch(error => feedback(error.message, true)));
