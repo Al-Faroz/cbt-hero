@@ -216,7 +216,8 @@ class PsychologyResultService
         fclose($stream);
 
         (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
-            'EXPORT_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT', 'Export CSV hasil psikologi Jadwal #' . $jadwalId,
+            'EXPORT_PSYCHOLOGY_RESULTS', 'PSYCHOLOGY_RESULT',
+            $this->exportActionDescription($format) . ' hasil psikologi Jadwal #' . $jadwalId,
             (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
             'jadwal', $jadwalId, null, ['result_count' => count($results), 'format' => strtoupper($format)]);
         return ['ok' => true, 'status' => 200, 'data' => [
@@ -239,7 +240,7 @@ class PsychologyResultService
 
     public function printable(int $jadwalId, array $actor): array
     {
-        $csvResult = $this->exportCsv($jadwalId, $actor, 'PDF');
+        $csvResult = $this->exportCsv($jadwalId, $actor, 'PRINT');
         if (!($csvResult['ok'] ?? false)) return $csvResult;
         return ['ok' => true, 'status' => 200, 'data' => $this->reportFromCsv(
             (string) $csvResult['data']['csv'],
@@ -458,6 +459,15 @@ class PsychologyResultService
             'min' => round($values[0], 2), 'max' => round($values[$count - 1], 2),
             'standard_deviation' => round(sqrt($variance), 2),
         ];
+    }
+
+    private function exportActionDescription(string $format): string
+    {
+        return match (strtoupper(trim($format))) {
+            'XLSX' => 'Mengekspor Excel (XLSX)',
+            'PRINT' => 'Membuka tampilan cetak/PDF',
+            default => 'Mengekspor CSV',
+        };
     }
 
     private function csvSafe(mixed $value): string
