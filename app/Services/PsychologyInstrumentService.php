@@ -837,16 +837,19 @@ class PsychologyInstrumentService
 
     public function saveScoringConfig(int $versionId, array $payload, array $actor = []): array
     {
-        $scoring = $payload['scoring'] ?? [];
-        if (!is_array($scoring)) {
+        $scoring = $payload['scoring'] ?? null;
+        if ($scoring !== null && !is_array($scoring)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Konfigurasi scoring harus berupa objek scoring.');
         }
-        $normalization = $scoring['normalization'] ?? [];
-        if (!is_array($normalization)) {
+        $hasNormalization = is_array($scoring) && array_key_exists('normalization', $scoring);
+        $normalization = $hasNormalization ? $scoring['normalization'] : [];
+        if ($hasNormalization && !is_array($normalization)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Konfigurasi normalisasi tidak valid.');
         }
-        $formula = strtoupper(trim($this->scalar($normalization['formula'] ?? '')));
-        if (!in_array($formula, ['', 'PERCENT_OF_MAX'], true)) {
+        $formula = $hasNormalization
+            ? strtoupper(trim($this->scalar($normalization['formula'] ?? '')))
+            : null;
+        if ($hasNormalization && !in_array($formula, ['', 'PERCENT_OF_MAX'], true)) {
             return $this->error(422, 'UNSUPPORTED_NORMALIZATION', 'Formula normalisasi yang didukung saat ini hanya PERCENT_OF_MAX.');
         }
         $requestedModel = array_key_exists('scoring_model', $payload)
@@ -884,10 +887,10 @@ class PsychologyInstrumentService
 
             $config = json_decode((string) ($version['config_json'] ?? ''), true);
             $config = is_array($config) ? $config : [];
-            if ($formula === '') {
+            if ($hasNormalization && $formula === '') {
                 unset($config['scoring']['normalization']);
                 if (isset($config['scoring']) && $config['scoring'] === []) unset($config['scoring']);
-            } else {
+            } elseif ($hasNormalization) {
                 $config['scoring'] = is_array($config['scoring'] ?? null) ? $config['scoring'] : [];
                 $config['scoring']['normalization'] = ['formula' => $formula, 'scale_min' => 0, 'scale_max' => 100];
             }
@@ -930,7 +933,7 @@ class PsychologyInstrumentService
             return ['ok' => true, 'status' => 200, 'data' => [
                 'version_id' => $versionId,
                 'scoring_model' => $requestedModel ?? $currentModel,
-                'normalization' => $formula === '' ? null : $config['scoring']['normalization'],
+                'normalization' => $config['scoring']['normalization'] ?? null,
             ]];
         } catch (Throwable $e) {
             $db->transRollback();
