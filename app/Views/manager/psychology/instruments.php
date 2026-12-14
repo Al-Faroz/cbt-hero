@@ -138,9 +138,6 @@
                         </div>
                     </section>
                 </div>
-            </div>
-
-            <div class="row g-3" data-psych-step-panel="items">
                 <div class="col-12">
                     <button class="btn btn-cbt-primary" type="button" data-psych-step-target="items">Lanjut ke Butir & Penskoran</button>
                 </div>
@@ -259,8 +256,6 @@
                         </div>
                     </section>
                 </div>
-            </div>
-
                 <div class="col-12">
                     <button class="btn btn-cbt-primary" type="button" data-psych-step-target="import">Lanjut ke Template Word & Impor</button>
                 </div>
