@@ -126,6 +126,7 @@
                         <li>Buat minimal satu Bagian dan satu Dimensi sebelum mengunduh template. Total rencana maksimal 200 butir per file.</li>
                         <li>Isi pernyataan, pilihan respons, matriks skor, dan alokasi dimensi. Jangan menebak atau meminta aplikasi membuat nilai psikometri.</li>
                         <li>Unggah DOCX maksimal 5 MB. Gambar pada Pernyataan: JPG/PNG/WebP, maksimal 20 gambar, 5 MB per gambar, total 10 MB.</li>
+                        <li>Di Editor Manual, gambar dapat dipasang pada Pernyataan maupun Pilihan Respons. Di Word, gambar hanya boleh berada pada area Pernyataan.</li>
                         <li>Validasi, periksa pratinjau, perbaiki atau keluarkan baris bermasalah, lalu commit. Manual Editor tetap tersedia sebagai jalur alternatif.</li>
                     </ul>
                 </div>
