@@ -4,7 +4,7 @@
     if (!app) return;
     const $ = id => document.getElementById(id);
     const base = app.dataset.api;
-    const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null, importJob: null, hasStagedImports: false, authoringStep: 'identity'};
+    const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null, importJob: null, hasStagedImports: false, preflightPassed: false, authoringStep: 'identity'};
 
     const setAuthoringStep = step => {
         const allowed = ['identity', 'sections', 'dimensions', 'scoring', 'summary', 'template', 'import', 'preflight'];
@@ -160,7 +160,7 @@
     };
     const requireVersion = () => {
         if (!state.instrument || !state.version) throw new Error('Pilih Instrumen dan Versi terlebih dahulu.');
-        if (state.version.status !== 'DRAFT') throw new Error('Versi tidak lagi DRAFT. Buat versi baru untuk perubahan.');
+        if (state.version.status !== 'DRAFT' || state.detail?.locked_at) throw new Error('Versi tidak lagi DRAFT atau sudah terkunci. Buat versi DRAFT baru untuk perubahan.');
         return Number(state.version.id);
     };
     const syncScoringModelControls = () => {
@@ -181,14 +181,16 @@
     };
 
     const toggleEditor = () => {
-        const enabled = Boolean(state.version && state.version.status === 'DRAFT');
+        const enabled = Boolean(state.version && state.version.status === 'DRAFT' && !state.detail?.locked_at);
         for (const id of ['psychSectionForm','psychDimensionForm','psychItemForm','psychNormForm'])
             $(id).querySelectorAll('input,select,textarea,button').forEach(node => { node.disabled = !enabled; });
-        for (const id of ['psychPreflight','psychPublish','psychNewVersion'])
-            $(id).disabled = !state.instrument || (id !== 'psychNewVersion' && !state.version);
+        $('psychPreflight').disabled = !state.instrument || !state.version;
+        $('psychPublish').disabled = !state.instrument || !state.version || state.version.status !== 'DRAFT'
+            || Boolean(state.detail?.locked_at) || !state.preflightPassed;
+        $('psychNewVersion').disabled = !state.instrument;
         $('psychVersion').disabled = !state.instrument;
-        $('psychImportUpload').disabled = !state.version || state.version.status !== 'DRAFT';
-        const canDownloadTemplate = Boolean(state.version && state.version.status === 'DRAFT'
+        $('psychImportUpload').disabled = !state.version || state.version.status !== 'DRAFT' || Boolean(state.detail?.locked_at);
+        const canDownloadTemplate = Boolean(state.version && state.version.status === 'DRAFT' && !state.detail?.locked_at
             && (state.detail?.sections || []).length > 0 && (state.detail?.dimensions || []).length > 0);
         $('psychDownloadTemplate').setAttribute('aria-disabled', canDownloadTemplate ? 'false' : 'true');
         $('psychDownloadTemplate').classList.toggle('disabled', !canDownloadTemplate);
@@ -285,6 +287,7 @@
         if (!id) return;
         const detail = await api(base + '/versions/' + id);
         state.detail = detail;
+        state.preflightPassed = false;
         state.version = {id: detail.id, status: detail.status, version_label: detail.version_label,
             scoring_model: String(detail.scoring_model || state.instrument?.scoring_model || 'MATRIX').toUpperCase()};
         $('psychScoringModel').value = state.version.scoring_model;
@@ -870,6 +873,9 @@
     $('psychPreflight').addEventListener('click', async () => {
         try {
             const result = await api(base + '/versions/' + requireVersion() + '/preflight');
+            state.preflightPassed = Boolean(result.pass);
+            $('psychPublish').disabled = !state.preflightPassed || state.version?.status !== 'DRAFT'
+                || Boolean(state.detail?.locked_at);
             $('psychPreflightResult').replaceChildren();
             const summary = document.createElement('div');
             summary.className = result.pass ? 'text-success fw-semibold' : 'text-danger fw-semibold';
@@ -891,6 +897,7 @@
 
     $('psychPublish').addEventListener('click', async () => {
         try {
+            if (!state.preflightPassed) throw new Error('Jalankan Preflight dan selesaikan seluruh temuan wajib sebelum publikasi.');
             if (!window.confirm('Publikasikan versi ini? Setelah READY, struktur dan item tidak dapat diubah. Perubahan berikutnya harus melalui versi baru.')) return;
             const instrumentId = Number(state.instrument.id);
             const versionId = requireVersion();
