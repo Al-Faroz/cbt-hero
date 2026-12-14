@@ -361,6 +361,12 @@
             $('psychItemScoreMap').value = '[]'; return;
         }
         const mostLeast = selectedItemResponseMode() === 'MOST_LEAST';
+        if (mostLeast) {
+            const hint = document.createElement('div');
+            hint.className = 'small text-secondary mb-2';
+            hint.textContent = 'Satu role untuk setiap pasangan opsi × dimensi. Setiap opsi harus memiliki minimal satu MOST dan satu LEAST pada dimensi yang berbeda.';
+            host.append(hint);
+        }
         const allowedRoles = mostLeast ? ['', 'MOST', 'LEAST', 'IGNORE']
             : (selectedItemResponseMode() === 'SINGLE_CHOICE' ? ['SELECT', 'REVERSE', 'IGNORE'] : ['SELECT', 'IGNORE']);
         let rows = readScoreMap().filter(row =>
