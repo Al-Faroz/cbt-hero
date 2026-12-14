@@ -15,10 +15,10 @@
         if (active !== 'identity' && !hasInstrumentVersion) {
             feedback('Buat atau pilih instrumen beserta versinya terlebih dahulu.');
             active = 'identity';
-        } else if (['dimensions', 'scoring', 'summary', 'template', 'import'].includes(active) && !sections.length) {
+        } else if (['dimensions', 'scoring', 'template', 'import'].includes(active) && !sections.length) {
             feedback('Tambahkan minimal satu Bagian terlebih dahulu.');
             active = 'sections';
-        } else if (['scoring', 'summary', 'template', 'import'].includes(active) && !dimensions.length) {
+        } else if (['scoring', 'template', 'import'].includes(active) && !dimensions.length) {
             feedback('Tambahkan minimal satu Dimensi Pengukuran terlebih dahulu.');
             active = 'dimensions';
         } else if (['template', 'import'].includes(active) && !state.version?.scoring_model) {
@@ -325,6 +325,11 @@
     const syncScoreEditor = () => {
         const host = $('psychScoreEditor'); if (!host) return;
         host.replaceChildren();
+        if (state.version?.scoring_model === 'MANUAL') {
+            host.textContent = 'Model MANUAL tidak menggunakan matriks opsi-dimensi. Gunakan skor maksimum dan alokasi dimensi yang relevan.';
+            $('psychItemScoreMap').value = '[]';
+            return;
+        }
         const options = readOptions();
         const dimensions = state.detail?.dimensions || [];
         if (!options.length || !dimensions.length) {
