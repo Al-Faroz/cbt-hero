@@ -101,7 +101,7 @@ final class PsychologyItemContractValidator
 
         if ($sectionType === 'OBJECTIVE') {
             $expectedRoles = $responseMode === 'MOST_LEAST'
-                ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
+                ? ['MOST', 'LEAST', 'IGNORE'] : ($responseMode === 'SINGLE_CHOICE' ? ['SELECT', 'REVERSE', 'IGNORE'] : ['SELECT', 'IGNORE']);
             $tuples = []; $matrixRules = []; $dimensionScaleMaxima = [];
             foreach ($scoreMap as $row) {
                 if (!is_array($row)) {
@@ -116,7 +116,7 @@ final class PsychologyItemContractValidator
                 if (!isset($optionKeys[mb_strtolower($key, 'UTF-8')])
                     || !is_int($dimensionId) || !in_array($dimensionId, $expectedDimensions, true)
                     || !in_array($role, $expectedRoles, true)
-                    || ($role === 'REVERSE' && (!in_array($responseMode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true) || $reverse === true))
+                    || ($role === 'REVERSE' && ($responseMode !== 'SINGLE_CHOICE' || $reverse === true))
                     || !is_numeric($points) || !is_finite((float) $points)
                     || ((float) $points < 0 && !($responseMode === 'MOST_LEAST' && $role === 'LEAST'))) {
                     $errors[] = 'Matriks skor memuat opsi, dimensi, peran, atau poin yang tidak valid.';
