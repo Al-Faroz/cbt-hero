@@ -837,7 +837,7 @@ class PsychologyInstrumentService
 
     public function saveScoringConfig(int $versionId, array $payload, array $actor = []): array
     {
-        $scoring = $payload['scoring'] ?? null;
+        $scoring = $payload['scoring'] ?? [];
         if (!is_array($scoring)) {
             return $this->error(422, 'VALIDATION_FAILED', 'Konfigurasi scoring harus berupa objek scoring.');
         }
@@ -848,6 +848,12 @@ class PsychologyInstrumentService
         $formula = strtoupper(trim($this->scalar($normalization['formula'] ?? '')));
         if (!in_array($formula, ['', 'PERCENT_OF_MAX'], true)) {
             return $this->error(422, 'UNSUPPORTED_NORMALIZATION', 'Formula normalisasi yang didukung saat ini hanya PERCENT_OF_MAX.');
+        }
+        $requestedModel = array_key_exists('scoring_model', $payload)
+            ? strtoupper(trim($this->scalar($payload['scoring_model'])))
+            : null;
+        if ($requestedModel !== null && !in_array($requestedModel, ['MATRIX', 'MANUAL'], true)) {
+            return $this->error(422, 'VALIDATION_FAILED', 'Model penskoran harus MATRIX atau MANUAL.');
         }
 
         $db = Database::connect();
@@ -860,8 +866,19 @@ class PsychologyInstrumentService
             }
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
                 $db->transRollback();
-                return $this->error(423, 'VERSION_LOCKED', 'Konfigurasi scoring hanya dapat diubah pada versi DRAFT yang belum terkunci.');
+                return $this->error(423, 'VERSION_LOCKED', 'Konfigurasi penskoran hanya dapat diubah pada versi DRAFT yang belum terkunci.');
             }
+
+            $currentModel = strtoupper((string) ($version['scoring_model'] ?? 'MATRIX'));
+            if ($requestedModel !== null && $requestedModel !== $currentModel) {
+                $assignedItems = (int) $db->table('psych_version_item')
+                    ->where('psych_instrument_version_id', $versionId)->countAllResults();
+                if ($assignedItems > 0) {
+                    $db->transRollback();
+                    return $this->error(409, 'SCORING_MODEL_LOCKED', 'Model penskoran tidak dapat diganti setelah butir mulai disusun. Buat versi DRAFT baru jika model harus diubah.');
+                }
+            }
+
             $config = json_decode((string) ($version['config_json'] ?? ''), true);
             $config = is_array($config) ? $config : [];
             if ($formula === '') {
@@ -871,28 +888,51 @@ class PsychologyInstrumentService
                 $config['scoring'] = is_array($config['scoring'] ?? null) ? $config['scoring'] : [];
                 $config['scoring']['normalization'] = ['formula' => $formula, 'scale_min' => 0, 'scale_max' => 100];
             }
-            $db->table('psych_instrument_version')->where('id', $versionId)->update([
+
+            $updates = [
                 'config_json' => $config ? json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
                 'fingerprint' => null,
-            ]);
+            ];
+            if ($requestedModel !== null) {
+                $updates['scoring_model'] = $requestedModel;
+            }
+            $db->table('psych_instrument_version')->where('id', $versionId)->update($updates);
+
+            if ($requestedModel !== null && $requestedModel !== $currentModel) {
+                $latest = $db->table('psych_instrument_version')
+                    ->where('psych_instrument_id', (int) $version['psych_instrument_id'])
+                    ->orderBy('version_no', 'DESC')->get()->getRowArray();
+                if ((int) ($latest['id'] ?? 0) === $versionId) {
+                    $db->table('psych_instrument')->where('id', (int) $version['psych_instrument_id'])
+                        ->update(['scoring_model' => $requestedModel]);
+                }
+            }
+
             (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
                 'UPDATE_PSYCHOLOGY_SCORING_CONFIG', 'MASTER_UJIAN',
-                'Mengubah konfigurasi scoring versi psikologi #' . $versionId,
+                'Mengubah konfigurasi penskoran versi psikologi #' . $versionId,
                 (string) ($actor['ip'] ?? ''), (string) ($actor['agent'] ?? ''),
                 'psych_instrument_version', $versionId,
-                ['config_json' => $version['config_json'] ?? null],
-                ['config_json' => $config]);
+                [
+                    'scoring_model' => $currentModel,
+                    'config_json' => $version['config_json'] ?? null,
+                ],
+                [
+                    'scoring_model' => $requestedModel ?? $currentModel,
+                    'config_json' => $config,
+                ]);
             if ($db->transStatus() === false || $db->transCommit() === false) {
                 throw new RuntimeException('Commit scoring configuration failed.');
             }
             return ['ok' => true, 'status' => 200, 'data' => [
                 'version_id' => $versionId,
+                'scoring_model' => $requestedModel ?? $currentModel,
                 'normalization' => $formula === '' ? null : $config['scoring']['normalization'],
             ]];
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('error', 'Save Psychology scoring config failed: {message}', ['message' => $e->getMessage()]);
-            return $this->error(409, 'SCORING_CONFIG_FAILED', 'Konfigurasi scoring tidak dapat disimpan.');
+            return $this->error(409, 'SCORING_CONFIG_FAILED', 'Konfigurasi penskoran tidak dapat disimpan.');
         }
     }
 
