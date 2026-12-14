@@ -45,7 +45,10 @@ class PsychologyResultController extends BaseController
 
     public function printable(string $jadwalId)
     {
-        $this->response->setHeader('Cache-Control', 'no-store, private');
+        $this->response->setHeader('Cache-Control', 'no-store, private')
+            ->setHeader('Pragma', 'no-cache')
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setHeader('Referrer-Policy', 'no-referrer');
         $result = (new PsychologyResultService())->printable((int) $jadwalId, $this->actor());
         if (!($result['ok'] ?? false)) {
             return $this->response->setStatusCode((int) $result['status'])->setBody(esc($result['message']));
@@ -57,7 +60,10 @@ class PsychologyResultController extends BaseController
 
     public function individualPdf(string $snapshotId)
     {
-        $this->response->setHeader('Cache-Control', 'no-store, private');
+        $this->response->setHeader('Cache-Control', 'no-store, private')
+            ->setHeader('Pragma', 'no-cache')
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setHeader('Referrer-Policy', 'no-referrer');
         $result = (new PsychologyResultService())->detail((int) $snapshotId, $this->actor());
         if (!($result['ok'] ?? false)) {
             return $this->response->setStatusCode((int) $result['status'])->setBody(esc($result['message']));
