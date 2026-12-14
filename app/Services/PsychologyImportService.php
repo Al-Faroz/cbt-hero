@@ -52,6 +52,34 @@ class PsychologyImportService
 
         $db->transBegin();
         try {
+            // Recheck under the version row lock: scoring model changes and concurrent
+            // uploads must not race the DOCX parsing/staging window.
+            $lockedVersion = $db->query(
+                'SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE',
+                [$versionId]
+            )->getRowArray();
+            if ($lockedVersion === null || $lockedVersion['status'] !== 'DRAFT' || $lockedVersion['locked_at'] !== null) {
+                $db->transRollback();
+                $this->discardMediaIds($mediaIds);
+                return $this->error(423, 'VERSION_LOCKED', 'Versi tidak lagi dapat menerima impor.');
+            }
+            $lockedConfig = json_decode((string) ($lockedVersion['config_json'] ?? ''), true);
+            $lockedItems = (int) $db->table('psych_version_item')
+                ->where('psych_instrument_version_id', $versionId)->countAllResults();
+            if (($lockedConfig['scoring']['model_confirmed'] ?? false) !== true && $lockedItems < 1) {
+                $db->transRollback();
+                $this->discardMediaIds($mediaIds);
+                return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum mengimpor butir.');
+            }
+            $activeJobs = (int) $db->table('psych_import_jobs')
+                ->where('psych_instrument_version_id', $versionId)
+                ->where('status <>', 'COMMITTED')->countAllResults();
+            if ($activeJobs > 0) {
+                $db->transRollback();
+                $this->discardMediaIds($mediaIds);
+                return $this->error(409, 'IMPORT_STAGING_EXISTS', 'Selesaikan atau keluarkan staging impor yang masih aktif sebelum mengunggah dokumen berikutnya.');
+            }
+
             $db->table('psych_import_jobs')->insert([
                 'psych_instrument_version_id' => $versionId,
                 'original_filename' => mb_substr(basename($name), 0, 255),
