@@ -22,7 +22,7 @@ Branch: `feat/psychology-manual-editor-parity-stage-e`
 - MANUAL menolak score matrix dan tetap mewajibkan alokasi seluruh dimensi dengan total 100%.
 - MOST_LEAST memakai satu role eksplisit per tuple: MOST, LEAST, atau IGNORE. Sesuai guard Answer Sync yang sudah ada, setiap opsi tetap harus memiliki role MOST dan LEAST pada dimensi yang berbeda; tidak ada dua role pada tuple yang sama. Poin LEAST negatif tetap sah; tidak ada clamp atau komplemen.
 - Skor maksimum MATRIX diverifikasi terhadap maksimum teoretis, termasuk aturan MOST_LEAST dan reverse scoring yang telah berlaku.
-- Reverse scoring tingkat item hanya diperbolehkan pada SINGLE_CHOICE; MOST_LEAST tidak boleh menggunakannya. Role REVERSE pada matriks dibatasi pada SINGLE_CHOICE agar tidak melampaui guard Answer Sync yang ada; tipe V1 yang tersedia di UI tidak menawarkan SINGLE_CHOICE.
+- Reverse scoring tingkat item hanya diperbolehkan pada SINGLE_CHOICE; model MANUAL dan MOST_LEAST tidak menggunakannya. Role REVERSE pada matriks dibatasi pada SINGLE_CHOICE agar tidak melampaui guard Answer Sync yang ada; tipe V1 yang tersedia di UI tidak menawarkan SINGLE_CHOICE.
 - Editor MOST_LEAST menampilkan satu pilihan role per tuple dan tidak lagi membuat dua tuple role untuk opsi-dimensi yang sama.
 - Petunjuk UI menjelaskan alokasi dimensi wajib untuk MATRIX dan MANUAL.
 
@@ -45,13 +45,13 @@ Unit contract tests ditambahkan untuk:
 
 ## Hasil CI PR #39
 
-Commit head: `928731ef11af584ba4d969c13bbc16ef61a7210b`
+Commit head terverifikasi: `a1bb3313f0a1b10fea4721fa5f0a841ddc310ec8`
 
 - PHP 8.2 lint + JavaScript syntax + regression tests: PASS.
 - PHP 8.3 lint + JavaScript syntax + regression tests: PASS.
-- PHPUnit Psychology unit acceptance PHP 8.2: PASS (32 tests, 166 assertions).
+- PHPUnit Psychology unit acceptance PHP 8.2: PASS (32 tests, 167 assertions).
 - PHPUnit Psychology unit acceptance PHP 8.3: PASS (32 tests, 166 assertions).
-- Batch 5G regression + full unit suite PHP 8.2: PASS (60 tests, 435 assertions).
+- Batch 5G regression + full unit suite PHP 8.2: PASS (60 tests, 436 assertions).
 - Batch 5G regression + full unit suite PHP 8.3: PASS (60 tests, 435 assertions).
 - MariaDB 10.4 Psychology versioning migration/runtime: PASS.
 - MariaDB 10.4 ordered migrations + Psychology runtime acceptance: PASS, termasuk MOST_LEAST negative LEAST preflight.
