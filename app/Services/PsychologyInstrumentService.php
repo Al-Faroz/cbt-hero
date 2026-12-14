@@ -1058,7 +1058,8 @@ class PsychologyInstrumentService
             }
         }
         $versionConfig = json_decode((string) ($version['config_json'] ?? ''), true);
-        $modelConfirmed = ($versionConfig['scoring']['model_confirmed'] ?? false) === true || count($items) > 0;
+        $modelConfirmed = ($versionConfig['scoring']['model_confirmed'] ?? false) === true
+            || count($items) > 0 || $pendingImportJobs > 0;
         if (!$modelConfirmed) {
             $errors[] = 'Pilih dan simpan model penskoran pada tahap Konfigurasi Penskoran sebelum melanjutkan.';
         }
@@ -1313,8 +1314,11 @@ class PsychologyInstrumentService
     {
         $config = json_decode((string) ($version['config_json'] ?? ''), true);
         if (($config['scoring']['model_confirmed'] ?? false) === true) return true;
-        return (int) $db->table('psych_version_item')
-            ->where('psych_instrument_version_id', (int) $version['id'])->countAllResults() > 0;
+        if ((int) $db->table('psych_version_item')
+            ->where('psych_instrument_version_id', (int) $version['id'])->countAllResults() > 0) return true;
+        return (int) $db->table('psych_import_jobs')
+            ->where('psych_instrument_version_id', (int) $version['id'])
+            ->where('status <>', 'COMMITTED')->countAllResults() > 0;
     }
 
     private function isValidScoringPoints(
