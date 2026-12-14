@@ -368,12 +368,12 @@
                     if (!rows.some(row => String(row.option_key || '').toUpperCase() === key
                         && Number(row.dimension_id) === Number(dim.id)
                         && String(row.response_role || '').toUpperCase() === role)) {
-                        rows.push({option_key:key,dimension_id:Number(dim.id),points:0,response_role:role});
+                        rows.push({option_key:key,dimension_id:Number(dim.id),points:'',response_role:role});
                     }
                 }
             } else if (!rows.some(row => String(row.option_key || '').toUpperCase() === key
                 && Number(row.dimension_id) === Number(dim.id))) {
-                rows.push({option_key:key,dimension_id:Number(dim.id),points:0,response_role:'SELECT'});
+                rows.push({option_key:key,dimension_id:Number(dim.id),points:'',response_role:'SELECT'});
             }
         }
         $('psychItemScoreMap').value = JSON.stringify(rows);
@@ -397,10 +397,10 @@
                         const roleLabel = document.createElement('label'); roleLabel.className = 'form-label small';
                         roleLabel.textContent = roleName === 'MOST' ? 'Poin Sesuai (MOST)' : 'Poin Tidak Sesuai (LEAST)';
                         const points = document.createElement('input'); points.type = 'number'; points.step = '0.01';
-                        points.className = 'form-control form-control-sm'; points.value = score?.points ?? 0;
+                        points.className = 'form-control form-control-sm'; points.value = score?.points ?? ''; points.required = true;
                         points.setAttribute('aria-label', roleLabel.textContent + ' ' + dim.name);
                         points.addEventListener('input', () => {
-                            score.points = points.value === '' ? 0 : Number(points.value);
+                            score.points = points.value === '' ? '' : Number(points.value);
                             $('psychItemScoreMap').value = JSON.stringify(rows);
                         });
                         wrap.append(roleLabel,points); row.append(wrap);
@@ -410,10 +410,10 @@
                         && Number(item.dimension_id) === Number(dim.id));
                     const pointsWrap = document.createElement('div'); pointsWrap.className = 'col-6 col-md-3';
                     const points = document.createElement('input'); points.type = 'number'; points.step = '0.01';
-                    points.className = 'form-control form-control-sm'; points.value = score?.points ?? 0;
+                    points.className = 'form-control form-control-sm'; points.value = score?.points ?? ''; points.required = true;
                     points.setAttribute('aria-label','Poin ' + dim.name);
                     points.addEventListener('input', () => {
-                        score.points = points.value === '' ? 0 : Number(points.value);
+                        score.points = points.value === '' ? '' : Number(points.value);
                         $('psychItemScoreMap').value = JSON.stringify(rows);
                     });
                     pointsWrap.append(points);
