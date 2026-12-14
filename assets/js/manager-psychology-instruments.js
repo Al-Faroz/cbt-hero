@@ -201,7 +201,11 @@
 
     const renderImportJob = data => {
         state.importJob = data.job || null;
-        if (state.importJob?.status !== 'COMMITTED') state.hasStagedImports = true;
+        if (state.importJob?.status !== 'COMMITTED') {
+            state.hasStagedImports = true;
+            state.preflightPassed = false;
+            if ($('psychPublish')) $('psychPublish').disabled = true;
+        }
         const host = $('psychImportPreview'); host.replaceChildren();
         if (!state.importJob) return;
         const job = state.importJob;
