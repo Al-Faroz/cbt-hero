@@ -2,7 +2,8 @@
 
 namespace App\Services;
 
-use Config\Database;
+us
+        if (!$db->transStatus()) throw new \\RuntimeException('SYNC_STAGE_EXISTING DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());e Config\Database;
 use DateTimeImmutable;
 use Throwable;
 
@@ -20,6 +21,7 @@ class AnswerSyncService
         try {
             $ownership = new AttemptOwnershipService();
             $attempt = $ownership->owned($db, $participantId, $attemptId, true);
+            if (!$db->transStatus()) throw new \\RuntimeException('SYNC_STAGE_OWNED DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());
             if ($attempt === null) {
                 $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Attempt tidak ditemukan.');
             }
@@ -55,6 +57,7 @@ class AnswerSyncService
                     ->join('psych_item_revision AS pir', 'pir.id = pai.psych_item_revision_id')
                     ->where('pai.prepared_assignment_id', (int) $attempt['prepared_assignment_id'])
                     ->whereIn('pai.id', $itemIds)->get()->getResultArray() : [];
+                if (!$db->transStatus()) throw new \\RuntimeException('SYNC_STAGE_ITEMS DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());
                 foreach ($itemRows as &$psychItem) {
                     $meta = json_decode((string) ($psychItem['metadata_json'] ?? ''), true);
                     $psychItem['question_type'] = is_array($meta) ? (string) ($meta['runtime_question_type'] ?? '') : '';
@@ -149,6 +152,7 @@ class AnswerSyncService
             ->where('attempt_id', (int) $attempt['id'])
             ->where('mutation_id', $mutationId)
             ->get()->getRowArray();
+        if (!$db->transStatus()) throw new \\RuntimeException('SYNC_STAGE_LEDGER DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());
         $payloadHash = $this->mutationPayloadHash(
             $itemId,
             $clientRevision,
