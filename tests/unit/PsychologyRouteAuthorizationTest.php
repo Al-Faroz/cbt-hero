@@ -58,4 +58,25 @@ final class PsychologyRouteAuthorizationTest extends CIUnitTestCase
         self::assertStringNotContainsString('Excel', $poster);
     }
 
+    public function testPsychologyReportExportsUseSeparatePermissionBoundRoutes(): void
+    {
+        $routes = file_get_contents(APPPATH . 'Config/Routes.php');
+        $controller = file_get_contents(APPPATH . 'Controllers/Api/Manager/Psychology/PsychologyResultController.php');
+        $view = file_get_contents(APPPATH . 'Views/manager/psychology/results.php');
+        self::assertIsString($routes);
+        self::assertIsString($controller);
+        self::assertIsString($view);
+
+        self::assertStringContainsString("psychology/jadwal/(:num)/export.xlsx', 'Api\\\\Manager\\\\Psychology\\\\PsychologyResultController::exportXlsx", $routes);
+        self::assertStringContainsString("psychology/jadwal/(:num)/print', 'Api\\\\Manager\\\\Psychology\\\\PsychologyResultController::printable", $routes);
+        self::assertStringContainsString("psychology/results/(:num)/print', 'Api\\\\Manager\\\\Psychology\\\\PsychologyResultController::individualPdf", $routes);
+        self::assertStringContainsString("['filter' => 'manager-role:psychology.results.export,api']", $routes);
+        self::assertStringContainsString("['filter' => 'manager-role:psychology.responses.view,api']", $routes);
+        self::assertStringContainsString('function exportXlsx', $controller);
+        self::assertStringContainsString('function printable', $controller);
+        self::assertStringContainsString('function individualPdf', $controller);
+        self::assertStringContainsString('psychExportXlsx', $view);
+        self::assertStringContainsString('psychPrintResults', $view);
+    }
+
 }
