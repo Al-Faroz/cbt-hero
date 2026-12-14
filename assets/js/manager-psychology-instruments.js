@@ -4,7 +4,7 @@
     if (!app) return;
     const $ = id => document.getElementById(id);
     const base = app.dataset.api;
-    const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null, importJob: null, hasStagedImports: false, preflightPassed: false, authoringStep: 'identity'};
+    const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null, importJob: null, hasStagedImports: false, scoringModelConfirmed: false, preflightPassed: false, authoringStep: 'identity'};
 
     const setAuthoringStep = step => {
         const allowed = ['identity', 'sections', 'dimensions', 'scoring', 'summary', 'template', 'import', 'preflight'];
@@ -21,8 +21,8 @@
         } else if (['scoring', 'template', 'import'].includes(active) && !dimensions.length) {
             feedback('Tambahkan minimal satu Dimensi Pengukuran terlebih dahulu.');
             active = 'dimensions';
-        } else if (['template', 'import'].includes(active) && !state.version?.scoring_model) {
-            feedback('Simpan model penskoran terlebih dahulu.');
+        } else if (['summary', 'template', 'import'].includes(active) && !state.scoringModelConfirmed) {
+            feedback('Pilih dan simpan model penskoran pada tahap 4 terlebih dahulu.');
             active = 'scoring';
         }
         state.authoringStep = active;
@@ -192,8 +192,10 @@
             || Boolean(state.detail?.locked_at) || !state.preflightPassed;
         $('psychNewVersion').disabled = !state.instrument;
         $('psychVersion').disabled = !state.instrument;
-        $('psychImportUpload').disabled = !state.version || state.version.status !== 'DRAFT' || Boolean(state.detail?.locked_at);
+        $('psychImportUpload').disabled = !state.version || state.version.status !== 'DRAFT' || Boolean(state.detail?.locked_at)
+            || !state.scoringModelConfirmed;
         const canDownloadTemplate = Boolean(state.version && state.version.status === 'DRAFT' && !state.detail?.locked_at
+            && state.scoringModelConfirmed
             && (state.detail?.sections || []).length > 0 && (state.detail?.dimensions || []).length > 0);
         $('psychDownloadTemplate').setAttribute('aria-disabled', canDownloadTemplate ? 'false' : 'true');
         $('psychDownloadTemplate').classList.toggle('disabled', !canDownloadTemplate);
@@ -299,6 +301,10 @@
         $('psychPreflightResult').replaceChildren();
         state.version = {id: detail.id, status: detail.status, version_label: detail.version_label,
             scoring_model: String(detail.scoring_model || state.instrument?.scoring_model || 'MATRIX').toUpperCase()};
+        let versionConfig = {};
+        try { versionConfig = detail.config_json ? JSON.parse(detail.config_json) : {}; } catch (_) {}
+        const hasAssignedItems = (detail.sections || []).some(section => (section.items || []).length > 0);
+        state.scoringModelConfirmed = Boolean(versionConfig?.scoring?.model_confirmed) || hasAssignedItems;
         $('psychScoringModel').value = state.version.scoring_model;
         syncIdentityForm();
         $('psychVersionStatus').textContent = 'Status ' + detail.status + ' · ' + detail.version_label
