@@ -148,6 +148,14 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         self::assertStringContainsString("['MOST', 'LEAST', 'IGNORE']", $source);
         self::assertStringContainsString('Jumlah slot pada Bagian ', $source);
         self::assertStringContainsString('Identitas instrumen, kategori, versi, atau model penskoran DOCX tidak cocok', $source);
+        $excludeStart = strpos($source, 'public function exclude(');
+        $commitStart = strpos($source, 'public function commit(', $excludeStart);
+        self::assertNotFalse($excludeStart);
+        self::assertNotFalse($commitStart);
+        $excludeSource = substr($source, $excludeStart, $commitStart - $excludeStart);
+        self::assertStringContainsString('psych_instrument_version WHERE id = ? FOR UPDATE', $excludeSource);
+        self::assertStringContainsString('psych_import_jobs WHERE id = ? AND psych_instrument_version_id = ? FOR UPDATE', $excludeSource);
+        self::assertStringContainsString('psych_import_staging_items WHERE id = ? AND psych_import_job_id = ? FOR UPDATE', $excludeSource);
     }
 
 
