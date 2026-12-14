@@ -16,7 +16,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
         }
 
         $db = Database::connect('tests');
-        $db->transBegin();
+        // Keep committed fixture data for the multi-transaction end-to-end lifecycle.
 
         try {
             $suffix = bin2hex(random_bytes(6));
@@ -333,6 +333,13 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'durasi_seconds' => 3600,
             ]);
             $preparationJadwalId = (int) $db->insertID();
+            // Schedule time/access must be final before Preparation fingerprints it.
+            $now = time();
+            $db->table('jadwal')->where('id', $preparationJadwalId)->update([
+                'mulai_at' => date('Y-m-d H:i:s', $now - 60),
+                'batas_mulai_at' => date('Y-m-d H:i:s', $now + 3600),
+                'access_state' => 'BUKA',
+            ]);
             $preparation = (new \App\Services\PsychologyPreparationService())->prepare(
                 $preparationJadwalId,
                 ['scope' => 'ALL', 'force_rebuild' => false],
@@ -353,44 +360,164 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $this->assertSame($versionId, (int) $readyAssignment['psych_instrument_version_id']);
 
             $clientUuid = 'psych-client-' . substr($suffix, 0, 8);
-            $db->table('attempt')->insert([
-                'peserta_id' => $pesertaId,
-                'peserta_kegiatan_id' => $pesertaKegiatanId,
-                'jadwal_id' => $preparationJadwalId,
-                'root_jadwal_id' => $preparationJadwalId,
-                'prepared_assignment_id' => (int) $readyAssignment['id'],
-                'status' => 'ACTIVE',
-                'client_uuid' => $clientUuid,
-                'start_at' => '2026-12-12 10:00:00',
-                'deadline_at' => '2026-12-12 11:00:00',
-                'duration_seconds_snapshot' => 3600,
-                'nama_snapshot' => 'Peserta ' . $suffix,
-                'rombel_snapshot' => 'Test ' . $suffix,
-            ]);
-            $runtimeAttemptId = (int) $db->insertID();
-            $db->table('attempt_response')->insert([
-                'attempt_id' => $runtimeAttemptId,
-                'prepared_assignment_item_id' => (int) $preparedItem['id'],
-                'answer_payload' => json_encode(['most' => 'A', 'least' => 'B']),
-                'client_revision' => 1,
-                'server_revision' => 1,
-                'auto_score' => 2.5,
-                'effective_score' => 2.5,
-                'scoring_state' => 'AUTO',
-            ]);
+
+            // Exercise the real participant START path instead of inserting an
+            // Attempt directly. This proves the immutable Psychology Preparation
+            // assignment is the one consumed by the shared Attempt lifecycle.
+            $started = (new \App\Services\AttemptStartService())->start(
+                $pesertaId,
+                $preparationJadwalId,
+                ['agreement' => true, 'client_uuid' => $clientUuid, 'token' => ''],
+                'psych-start-' . $suffix
+            );
+            $this->assertTrue($started['ok'], $started['message'] ?? 'Psychology START failed.');
+            $runtimeAttemptId = (int) $started['data']['attempt_id'];
+            $generation = (int) $started['data']['client_generation'];
+
             $bootstrap = (new \App\Services\AttemptBootstrapService())->bootstrap(
                 $pesertaId,
                 $runtimeAttemptId,
                 $clientUuid,
-                1
+                $generation
             );
             $this->assertTrue($bootstrap['ok']);
             $this->assertSame(1, $bootstrap['data']['package']['item_count']);
             $this->assertSame('MOST_LEAST', $bootstrap['data']['package']['items'][0]['question_type']);
             $this->assertCount(3, $bootstrap['data']['package']['items'][0]['options']);
-            $this->assertSame(['most' => 'A', 'least' => 'B'], $bootstrap['data']['answers'][(int) $preparedItem['id']]['answer_payload']);
+
+            // Answer Sync must persist the exact MOST_LEAST payload and ACK it.
+            $sync = (new \App\Services\AnswerSyncService())->sync(
+                $pesertaId,
+                $runtimeAttemptId,
+                [
+                    'base_server_revision' => 0,
+                    'mutations' => [[
+                        'mutation_id' => 'psych-sync-' . $suffix,
+                        'item_id' => (int) $preparedItem['id'],
+                        'client_revision' => 1,
+                        'is_flagged' => false,
+                        'answer_payload' => ['most' => 'A', 'least' => 'B'],
+                        'answered_at_client' => date(DATE_ATOM),
+                        'client_elapsed_ms' => 1200,
+                    ]],
+                ],
+                $clientUuid,
+                $generation
+            );
+            $this->assertTrue($sync['ok'], json_encode($sync, JSON_UNESCAPED_UNICODE));
+            $this->assertTrue($sync['data']['acks'][0]['accepted']);
+            $this->assertSame(1, (int) $sync['data']['server_sync_revision']);
+            $storedResponse = $db->table('attempt_response')
+                ->where('attempt_id', $runtimeAttemptId)
+                ->where('prepared_assignment_item_id', (int) $preparedItem['id'])
+                ->get()->getRowArray();
+            $this->assertSame(
+                ['most' => 'A', 'least' => 'B'],
+                json_decode((string) $storedResponse['answer_payload'], true)
+            );
+
+            // Participant completion must not expose Psychology scores.
+            $finished = (new \App\Services\AttemptFinalizeService())->finalize(
+                $pesertaId,
+                $runtimeAttemptId,
+                ['finish_reason' => 'SUBMIT', 'last_server_revision' => 1],
+                'psych-finish-' . $suffix,
+                $clientUuid,
+                $generation
+            );
+            $this->assertTrue($finished['ok']);
+            $this->assertSame('FINISHED', $finished['data']['attempt_status']);
+            $this->assertFalse($finished['data']['show_result']);
+            $this->assertNull($finished['data']['final_score']);
+
+            // Persist real manager principals because result operations/audit rows
+            // carry foreign keys to manager_users.
+            $db->table('manager_users')->insert([
+                'username' => 'psych_admin_' . strtolower($suffix),
+                'nama' => 'Psychology E2E Admin ' . $suffix,
+                'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+                'role' => 'ADMIN',
+                'status' => 'ACTIVE',
+            ]);
+            $adminUserId = (int) $db->insertID();
+            $db->table('manager_users')->insert([
+                'username' => 'psych_operator_' . strtolower($suffix),
+                'nama' => 'Psychology E2E Operator ' . $suffix,
+                'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+                'role' => 'OPERATOR',
+                'status' => 'ACTIVE',
+            ]);
+            $operatorUserId = (int) $db->insertID();
+
+            // Manager finalization creates the immutable official result pointer.
+            $managerActor = ['user_id' => $adminUserId, 'role' => 'ADMIN', 'ip' => '127.0.0.1', 'agent' => 'CI Psychology E2E'];
+            $finalized = (new \App\Services\ResultFinalizationService())->finalize(
+                $preparationJadwalId,
+                'psych-result-finalize-' . $suffix,
+                $managerActor
+            );
+            $this->assertTrue($finalized['ok'], $finalized['message'] ?? 'Psychology result finalization failed.');
+            $this->assertTrue($finalized['data']['final']);
+
+            $pointer = $db->table('official_result_pointer')
+                ->where('root_jadwal_id', $preparationJadwalId)
+                ->where('attempt_id', $runtimeAttemptId)->get()->getRowArray();
+            $this->assertNotNull($pointer);
+            $officialSnapshot = $db->table('result_snapshot')
+                ->where('id', (int) $pointer['result_snapshot_id'])->get()->getRowArray();
+            $this->assertSame('PSYCHOLOGY', $officialSnapshot['result_type']);
+            $this->assertSame('COMPLETE', $officialSnapshot['scoring_status']);
+            $this->assertSame('1', (string) $officialSnapshot['is_final']);
+
+            $resultService = new \App\Services\PsychologyResultService();
+            $resultList = $resultService->index($preparationJadwalId, $managerActor);
+            $this->assertTrue($resultList['ok']);
+            $this->assertCount(1, $resultList['data']['items']);
+            $this->assertSame(1, $resultList['data']['summary']['complete_count']);
+            $this->assertSame(0, $resultList['data']['summary']['pending_count']);
+
+            $resultDetail = $resultService->detail((int) $pointer['result_snapshot_id'], $managerActor);
+            $this->assertTrue($resultDetail['ok']);
+            $this->assertSame('PSYCHOLOGY', $resultDetail['data']['result']['result_type']);
+
+            $csv = $resultService->exportCsv($preparationJadwalId, $managerActor);
+            $this->assertTrue($csv['ok']);
+            $this->assertStringContainsString('Nomor Peserta', $csv['data']['csv']);
+            $xlsx = $resultService->exportXlsx($preparationJadwalId, $managerActor);
+            $this->assertTrue($xlsx['ok']);
+            $this->assertNotSame('', $xlsx['data']['content']);
+            $print = $resultService->printable($preparationJadwalId, $managerActor);
+            $this->assertTrue($print['ok']);
+
+            // Operator may see aggregate results, but not identifiable rows,
+            // response detail, export, or finalization privileges.
+            $operatorActor = ['user_id' => $operatorUserId, 'role' => 'OPERATOR', 'ip' => '127.0.0.1', 'agent' => 'CI Psychology E2E'];
+            $operatorList = $resultService->index($preparationJadwalId, $operatorActor);
+            $this->assertTrue($operatorList['ok']);
+            $this->assertSame([], $operatorList['data']['items']);
+            $this->assertTrue($operatorList['data']['items_restricted']);
+            $this->assertSame(1, $operatorList['data']['summary']['complete_count']);
+            $operatorDetail = $resultService->detail((int) $pointer['result_snapshot_id'], $operatorActor);
+            $this->assertFalse($operatorDetail['ok']);
+            $this->assertSame('FORBIDDEN', $operatorDetail['code']);
+            $operatorExport = $resultService->exportCsv($preparationJadwalId, $operatorActor);
+            $this->assertFalse($operatorExport['ok']);
+            $this->assertSame('FORBIDDEN', $operatorExport['code']);
+            $operatorAudit = $resultService->auditHistory($preparationJadwalId, $operatorActor);
+            $this->assertFalse($operatorAudit['ok']);
+            $this->assertSame('FORBIDDEN', $operatorAudit['code']);
+            $operatorPending = $resultService->pendingScoring($preparationJadwalId, $operatorActor);
+            $this->assertFalse($operatorPending['ok']);
+            $this->assertSame('FORBIDDEN', $operatorPending['code']);
+            $operatorFinalize = (new \App\Services\ResultFinalizationService())->finalize(
+                $preparationJadwalId,
+                'psych-operator-finalize-' . $suffix,
+                $operatorActor
+            );
+            $this->assertFalse($operatorFinalize['ok']);
+            $this->assertSame('FORBIDDEN', $operatorFinalize['code']);
         } finally {
-            $db->transRollback();
+            // Disposable MariaDB CI database; committed fixture rows use unique suffixes.
         }
     }
     public function testVersionAwareWordTemplateUsesDraftSectionsDimensionsAndPlannedCounts(): void

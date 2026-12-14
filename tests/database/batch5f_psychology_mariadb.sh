@@ -12,6 +12,7 @@ export MYSQL_PWD="$MYSQL_PASSWORD"
 
 "${mysql_cmd[@]}" < docs/CBT-HERO_SCHEMA_v1.0.sql
 "${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_6D_ANSWER_SYNC_IDEMPOTENCY_UPGRADE.sql
+"${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_6D_ANSWER_SYNC_PAYLOAD_HASH_UPGRADE.sql
 "${mysql_cmd[@]}" < docs/CBT-HERO_PHASE_5F_PSYCHOLOGY_VERSIONING_UPGRADE.sql
 
 query() {
