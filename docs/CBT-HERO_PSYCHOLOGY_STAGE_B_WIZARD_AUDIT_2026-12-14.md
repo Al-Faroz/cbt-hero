@@ -84,6 +84,7 @@ Navigasi tahap menggunakan guard:
 | MariaDB 10.4 Batch 5F versioning/runtime | PASS — GitHub Actions checkpoint kode `8b5514a` |
 | MariaDB 10.4 Batch 5G ordered migrations/runtime | PASS — GitHub Actions checkpoint kode `8b5514a` |
 | Regression test urutan panel wizard dan upload staging lock | PASS — PHPUnit Batch 5H checkpoint kode `8b5514a` |
+| Full PHPUnit unit suite | PASS — 45 tests, 371 assertions, PHP 8.2 dan 8.3 pada checkpoint `c62a10b` |
 | Browser/HTTP functional test | BELUM DIJALANKAN |
 | DOCX generator/parser MATRIX dan MANUAL end-to-end | BELUM DIJALANKAN |
 | Manual Editor vs Word normalized contract parity | BELUM DIBUKTIKAN |
@@ -92,7 +93,8 @@ Navigasi tahap menggunakan guard:
 
 ## 6. Temuan tersisa sebelum Tahap B dapat dinyatakan PASS
 
-- Pengujian PHP lint, JavaScript syntax, PHPUnit contract, dan MariaDB runtime sudah dijalankan ulang pada HEAD `8b5514a`; seluruh workflow terkait PASS.
+- PHPUnit full unit suite PASS pada PHP 8.2 dan 8.3: 45 tests, 371 assertions. Regression contracts PASS pada kedua versi PHP.
+- MariaDB 10.4 Batch 5F dan 5G PASS pada checkpoint aplikasi `8b5514a`; workflow ulang pada commit CI `c62a10b` sedang menyelesaikan verifikasi migrasi/runtime.
 - Uji navigasi delapan tahap pada browser, termasuk guard dan perpindahan maju/mundur.
 - Uji perubahan MATRIX ↔ MANUAL sebelum butir dibuat dan penolakan perubahan setelah butir dibuat.
 - Uji bahwa model MANUAL tidak menampilkan/mengirim matriks pada Manual Editor dan DOCX.
