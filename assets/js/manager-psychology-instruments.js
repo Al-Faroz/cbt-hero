@@ -563,11 +563,12 @@
             }
             card.append(title, sub, list); wrapper.append(card);
         }
-        if (!sections.length) wrapper.textContent = 'Belum ada Bagian.';
-        const dimensionLine = document.createElement('div');
-        dimensionLine.className = 'small text-secondary mt-3';
-        dimensionLine.textContent = 'Dimensi tersedia: ' + dims.map(item => item.code + ' — ' + item.name).join(', ');
-        wrapper.append(dimensionLine);
+        if (!sections.length) {
+            const emptySections = document.createElement('div');
+            emptySections.className = 'small text-secondary mt-2';
+            emptySections.textContent = 'Belum ada Bagian. Tambahkan Bagian pada tahap 2.';
+            wrapper.append(emptySections);
+        }
         syncItemSectionMode();
         syncDimensionMapEditor();
         const scoringConfig = detail.config_json ? JSON.parse(detail.config_json) : {};
