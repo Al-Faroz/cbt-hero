@@ -43,7 +43,7 @@ Navigasi tahap menggunakan guard:
 4. Service `PsychologyInstrumentService::saveScoringConfig()` menyimpan model dan penanda konfirmasi pada `config_json` dalam transaksi serta mencatat audit. Perubahan model tidak menghapus konfigurasi normalisasi yang sudah ada.
 5. Server-side guard pada `assignItem`, `createItem`, `reviseItem`, generator Template Word, dan upload DOCX menolak operasi sebelum model dikonfirmasi. Versi lama yang sudah memiliki butir atau staging tetap kompatibel.
 6. Perubahan model ditolak setelah butir ditugaskan atau dokumen berada pada staging (`SCORING_MODEL_LOCKED`); versi lama tidak diubah. Versi DRAFT baru menjadi jalur perubahan berikutnya.
-7. Selector model dikunci pada UI setelah ada butir atau import staging yang belum selesai. Upload baru ditahan selama masih ada staging aktif pada versi tersebut.
+7. Selector model dikunci pada UI setelah ada butir atau import staging yang belum selesai. Upload baru ditahan selama masih ada staging aktif pada versi tersebut. Upload DOCX mengunci baris versi dan memeriksa ulang status/model sebelum membuat staging, sehingga perubahan model dan upload paralel tidak saling mendahului. Tombol upload dipulihkan melalui state guard yang sama setelah request selesai.
 8. Manual Editor tidak menampilkan atau mengirim matriks opsi-dimensi saat model MANUAL; skor maksimum dan alokasi dimensi tetap tersedia sesuai kontrak manual.
 9. Kerangka matriks Manual Editor dibuat dengan nilai poin kosong. Penyusun wajib mengisi setiap nilai; aplikasi tidak mengisi angka nol atau menebak nilai psikometri. Reverse scoring hanya ditampilkan untuk MATRIX dan bukan MOST_LEAST.
 10. Tujuan/kegunaan instrumen diwajibkan pada UI dan service. Ringkasan menampilkan tujuan, kategori, model, bagian/petunjuk, planned count, dimensi, item type, dan slot butir yang belum diisi tanpa ID database.
@@ -72,15 +72,18 @@ Navigasi tahap menggunakan guard:
 | Delapan panel dan target navigasi tersedia pada source | PASS — source-level |
 | Endpoint scoring-config existing digunakan untuk model | PASS — source-level |
 | Server-side guard konfirmasi model pada item, template, dan upload | PASS — source-level + MariaDB acceptance |
+| Upload DOCX serial terhadap perubahan model dan staging aktif ganda | PASS — transaction row-lock + MariaDB acceptance |
 | Guard perubahan model setelah item ditugaskan atau staging aktif | PASS — source-level |
 | Guard matriks pada model MANUAL | PASS — source-level |
 | Matriks Manual Editor dimulai kosong dan tidak memberi nilai default | PASS — source-level + contract test |
 | Preflight memblokir import staging yang belum di-commit | PASS — source-level + contract test |
 | Publikasi memerlukan preflight PASS | PASS — source-level + contract test |
-| PHPUnit Batch 5H authoring contract | PASS — GitHub Actions checkpoint kode `926f7af` |
-| PHP lint 8.2 dan 8.3 | PASS — GitHub Actions checkpoint kode `926f7af` |
-| JavaScript syntax check | PASS — GitHub Actions checkpoint kode `926f7af` |
-| MariaDB 10.4 Batch 5F/5G runtime acceptance | PASS — GitHub Actions checkpoint kode `926f7af` |
+| PHPUnit Batch 5H authoring contract | PASS — GitHub Actions checkpoint kode `8e1087c` |
+| PHP lint 8.2 dan 8.3 | PASS — GitHub Actions checkpoint kode `8e1087c` |
+| JavaScript syntax check | PASS — GitHub Actions checkpoint kode `8e1087c` |
+| MariaDB 10.4 Batch 5F versioning/runtime | PASS — GitHub Actions checkpoint kode `8e1087c` |
+| MariaDB 10.4 Batch 5G ordered migrations/runtime | PASS — GitHub Actions checkpoint kode `8e1087c` |
+| Regression test urutan panel wizard dan upload staging lock | PASS — PHPUnit Batch 5H checkpoint kode `8e1087c` |
 | Browser/HTTP functional test | BELUM DIJALANKAN |
 | DOCX generator/parser MATRIX dan MANUAL end-to-end | BELUM DIJALANKAN |
 | Manual Editor vs Word normalized contract parity | BELUM DIBUKTIKAN |
@@ -98,4 +101,4 @@ Navigasi tahap menggunakan guard:
 - Buktikan Manual Editor dan Word import memakai normalized item contract serta domain validation/scoring contract yang sama.
 - Jalankan skenario acceptance operator/guru dan pemeriksaan responsive.
 
-**Status keseluruhan: PARTIAL.** Source-level, PHP/JS checks, unit contract tests, dan MariaDB integration checks sudah PASS pada checkpoint kode `926f7af`. Tahap B belum dinyatakan PASS karena browser/HTTP functional test, DOCX end-to-end MATRIX/MANUAL, parity Manual Editor vs Word, serta acceptance operator/guru dan responsive belum dilakukan.
+**Status keseluruhan: PARTIAL.** Source-level, PHP/JS checks, unit contract tests, dan MariaDB integration checks sudah PASS pada checkpoint kode `8e1087c`. Tahap B belum dinyatakan PASS karena browser/HTTP functional test, DOCX end-to-end MATRIX/MANUAL, parity Manual Editor vs Word, serta acceptance operator/guru dan responsive belum dilakukan.
