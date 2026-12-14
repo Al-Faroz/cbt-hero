@@ -4,7 +4,7 @@
     if (!app) return;
     const $ = id => document.getElementById(id);
     const base = app.dataset.api;
-    const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null, importJob: null, authoringStep: 'identity'};
+    const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null, importJob: null, hasStagedImports: false, authoringStep: 'identity'};
 
     const setAuthoringStep = step => {
         const allowed = ['identity', 'sections', 'dimensions', 'scoring', 'summary', 'template', 'import', 'preflight'];
@@ -169,7 +169,7 @@
         if (!select || !save) return;
         const sections = state.detail?.sections || [];
         const assignedItems = sections.reduce((total, section) => total + (section.items || []).length, 0);
-        const stagedImport = Boolean(state.importJob && state.importJob.status !== 'COMMITTED');
+        const stagedImport = state.hasStagedImports || Boolean(state.importJob && state.importJob.status !== 'COMMITTED');
         const modelLocked = assignedItems > 0 || stagedImport;
         const draft = Boolean(state.version && state.version.status === 'DRAFT' && !state.detail?.locked_at);
         select.value = state.version?.scoring_model || 'MATRIX';
@@ -196,6 +196,7 @@
 
     const renderImportJob = data => {
         state.importJob = data.job || null;
+        if (state.importJob?.status !== 'COMMITTED') state.hasStagedImports = true;
         const host = $('psychImportPreview'); host.replaceChildren();
         if (!state.importJob) return;
         const job = state.importJob;
@@ -221,8 +222,10 @@
         else if(job.status==='COMMITTED'){const done=document.createElement('span');done.className='text-success small fw-semibold';done.textContent='Import sudah di-commit.';host.append(done);}
     };
     const loadImportJobs = async versionId => {
-        $('psychImportPreview').replaceChildren(); state.importJob=null; if(!versionId)return;
-        const data=await api(base+'/versions/'+versionId+'/imports'); if(data.items?.length){const latest=data.items[0];renderImportJob(await api(base+'/versions/'+versionId+'/imports/'+latest.id));}
+        $('psychImportPreview').replaceChildren(); state.importJob=null; state.hasStagedImports=false; if(!versionId)return;
+        const data=await api(base+'/versions/'+versionId+'/imports');
+        state.hasStagedImports=(data.items||[]).some(job=>job.status!=='COMMITTED');
+        if(data.items?.length){const latest=data.items[0];renderImportJob(await api(base+'/versions/'+versionId+'/imports/'+latest.id));}
     };
     const loadKegiatan = async () => {
         const data = await api(base.replace('/psychology', '/jadwal') + '/options');
