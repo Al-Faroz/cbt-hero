@@ -21,7 +21,10 @@ class PsychologyImportService
     public function upload(int $versionId, ?UploadedFile $file, array $actor): array
     {
         $db = Database::connect();
-        $version = $db->table('psych_instrument_version')->where('id', $versionId)->get()->getRowArray();
+        $version = $db->table('psych_instrument_version AS v')
+            ->select('v.*, i.nama, i.category')
+            ->join('psych_instrument AS i', 'i.id = v.psych_instrument_id')
+            ->where('v.id', $versionId)->get()->getRowArray();
         if ($version === null) return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
         if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null)
             return $this->error(423, 'VERSION_LOCKED', 'Impor hanya tersedia untuk versi DRAFT yang belum terkunci.');
@@ -130,6 +133,7 @@ class PsychologyImportService
             ->where('psych_import_job_id', $jobId)->orderBy('row_no')->get()->getResultArray();
         foreach ($rows as &$row) {
             $row['payload'] = json_decode((string) $row['payload_json'], true) ?: [];
+            unset($row['payload']['__document_context']);
             $row['errors'] = json_decode((string) ($row['errors_json'] ?? ''), true) ?: [];
             unset($row['payload_json'], $row['errors_json']);
         }
@@ -143,21 +147,79 @@ class PsychologyImportService
         $job = $this->findJob($db, $versionId, $jobId);
         if ($job === null) return $this->error(404, 'NOT_FOUND', 'Job impor tidak ditemukan.');
         if ($job['status'] === 'COMMITTED') return $this->job($versionId, $jobId);
-        $version = $db->table('psych_instrument_version')->where('id', $versionId)->get()->getRowArray();
+        $version = $db->table('psych_instrument_version AS v')
+            ->select('v.*, i.nama, i.category')
+            ->join('psych_instrument AS i', 'i.id = v.psych_instrument_id')
+            ->where('v.id', $versionId)->get()->getRowArray();
         if ($version === null || $version['status'] !== 'DRAFT' || $version['locked_at'] !== null)
             return $this->error(423, 'VERSION_LOCKED', 'Versi tidak lagi dapat menerima impor.');
 
         $sections = $db->table('psych_section')->where('psych_instrument_version_id', $versionId)->get()->getResultArray();
         $sectionMap = [];
         foreach ($sections as $section) $sectionMap[$section['section_key']] = $section;
-        $dimensionRows = $db->table('psych_version_dimension AS v')->select('v.psych_dimension_id, d.code')
+        $dimensionRows = $db->table('psych_version_dimension AS v')->select('v.psych_dimension_id, v.dimension_code_snapshot, d.code')
             ->join('psych_dimension AS d', 'd.id = v.psych_dimension_id')->where('v.psych_instrument_version_id', $versionId)->get()->getResultArray();
         $dimensions = array_map('intval', array_column($dimensionRows, 'psych_dimension_id'));
         $dimensionCodeMap = [];
-        foreach ($dimensionRows as $dimensionRow) $dimensionCodeMap[strtoupper((string) $dimensionRow['code'])] = (int) $dimensionRow['psych_dimension_id'];
+        foreach ($dimensionRows as $dimensionRow) {
+            $dimensionCode = trim((string) ($dimensionRow['dimension_code_snapshot'] ?? ''));
+            if ($dimensionCode === '') $dimensionCode = (string) $dimensionRow['code'];
+            $dimensionCodeMap[strtoupper($dimensionCode)] = (int) $dimensionRow['psych_dimension_id'];
+        }
 
         $rows = $db->table('psych_import_staging_items')->where('psych_import_job_id', $jobId)
             ->orderBy('row_no')->get()->getResultArray();
+        $documentContext = null;
+        $sectionCounts = [];
+        foreach ($rows as $stagedRow) {
+            $stagedPayload = json_decode((string) $stagedRow['payload_json'], true);
+            if (!is_array($stagedPayload)) continue;
+            $sectionKey = trim((string) ($stagedPayload['section_key'] ?? ''));
+            if ($sectionKey !== '') $sectionCounts[$sectionKey] = ($sectionCounts[$sectionKey] ?? 0) + 1;
+            $context = $stagedPayload['__document_context'] ?? null;
+            if (is_array($context)) $documentContext ??= $context;
+        }
+        $documentErrors = [];
+        if (!is_array($documentContext)) {
+            $documentErrors[] = 'Identitas dan struktur dokumen Word tidak ditemukan; unduh ulang template dari versi tujuan.';
+        } else {
+            if (trim((string) ($documentContext['instrument'] ?? '')) !== trim((string) $version['nama'])
+                || trim((string) ($documentContext['category'] ?? '')) !== trim((string) $version['category'])
+                || (int) ($documentContext['version_no'] ?? 0) !== (int) $version['version_no']
+                || trim((string) ($documentContext['version_label'] ?? '')) !== trim((string) $version['version_label'])
+                || strtoupper((string) ($documentContext['scoring_model'] ?? '')) !== strtoupper((string) $version['scoring_model'])) {
+                $documentErrors[] = 'Identitas instrumen, kategori, versi, atau model penskoran DOCX tidak cocok dengan versi tujuan.';
+            }
+            $documentSections = $documentContext['sections'] ?? [];
+            if (!empty($documentContext['duplicate_sections'])) {
+                $documentErrors[] = 'DOCX memuat kode Bagian yang berulang: ' . implode(', ', $documentContext['duplicate_sections']) . '.';
+            }
+            if (!is_array($documentSections) || count($documentSections) !== count($sectionMap)) {
+                $documentErrors[] = 'Susunan Bagian pada DOCX tidak cocok dengan versi tujuan.';
+            } else {
+                foreach ($sectionMap as $sectionKey => $section) {
+                    $docSection = $documentSections[$sectionKey] ?? null;
+                    $metadata = json_decode((string) ($section['metadata_json'] ?? ''), true);
+                    $planned = max(1, min(self::MAX_ROWS, (int) (is_array($metadata) ? ($metadata['planned_item_count'] ?? 5) : 5)));
+                    $actualCount = (int) $db->table('psych_version_item')->where('psych_section_id', (int) $section['id'])->countAllResults();
+                    $planned = max($planned, $actualCount);
+                    $expectedType = $section['section_type'] === 'WRITTEN' ? 'TEXT' : strtoupper((string) $section['response_mode']);
+                    if (!is_array($docSection)
+                        || strtoupper((string) ($docSection['item_type'] ?? '')) !== $expectedType
+                        || (int) ($docSection['planned_count'] ?? 0) !== $planned) {
+                        $documentErrors[] = 'Informasi Bagian ' . (string) $section['name'] . ' pada DOCX tidak cocok dengan konfigurasi versi tujuan.';
+                    }
+                    if (($sectionCounts[$sectionKey] ?? 0) !== $planned) {
+                        $documentErrors[] = 'Jumlah slot pada Bagian ' . (string) $section['name'] . ' harus tepat ' . $planned . ' butir sesuai template; ditemukan ' . (int) ($sectionCounts[$sectionKey] ?? 0) . '.';
+                    }
+                }
+                foreach ($documentSections as $documentSectionKey => $_documentSection) {
+                    if (!isset($sectionMap[$documentSectionKey])) {
+                        $documentErrors[] = 'DOCX memuat Bagian yang tidak terdaftar pada versi tujuan: ' . $documentSectionKey . '.';
+                    }
+                }
+            }
+        }
         $seenKeys = []; $seenSequences = []; $valid = 0; $invalid = 0;
         $db->transBegin();
         try {
@@ -170,7 +232,8 @@ class PsychologyImportService
                 $payload = json_decode((string) $row['payload_json'], true);
                 if (is_array($payload)) {
                     foreach (['score_map' => 'dimension_code', 'dimension_map' => 'dimension_code'] as $mapKey => $codeKey) {
-                        foreach (($payload[$mapKey] ?? []) as &$mapping) {
+                        if (!isset($payload[$mapKey]) || !is_array($payload[$mapKey])) continue;
+                        foreach ($payload[$mapKey] as &$mapping) {
                             if (is_array($mapping) && isset($mapping[$codeKey])) {
                                 $mapping['dimension_id'] = $dimensionCodeMap[strtoupper((string) $mapping[$codeKey])] ?? 0;
                                 unset($mapping[$codeKey]);
@@ -179,7 +242,7 @@ class PsychologyImportService
                         unset($mapping);
                     }
                 }
-                $errors = [];
+                $errors = $documentErrors;
                 if (!is_array($payload)) $errors[] = 'Payload baris bukan object yang valid.';
                 else {
                     $sectionKey = trim((string) ($payload['section_key'] ?? ''));
@@ -195,29 +258,35 @@ class PsychologyImportService
                     if ($sequence === false || $sequence < 1) $errors[] = 'Sequence number harus bilangan bulat positif.';
                     elseif (isset($seenSequences[$sequence])) $errors[] = 'Sequence number duplikat dalam file.';
                     else $seenSequences[$sequence] = true;
-                    if (!is_numeric($payload['max_point'] ?? null) || (float) $payload['max_point'] < 0)
-                        $errors[] = 'Max point harus angka non-negatif.';
+                    if (!is_numeric($payload['max_point'] ?? null)
+                        || !is_finite((float) ($payload['max_point'] ?? NAN))
+                        || (float) $payload['max_point'] < 0)
+                        $errors[] = 'Skor maksimum harus angka terbatas dan tidak negatif.';
                     if (trim((string) ($payload['content_html'] ?? '')) === '') $errors[] = 'Konten item wajib diisi.';
                     if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'MOST_LEAST', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE', 'TEXT'], true))
                         $errors[] = 'Item type tidak didukung.';
                     $options = $payload['options'] ?? [];
                     $scoreMap = $payload['score_map'] ?? [];
                     $dimensionMap = $payload['dimension_map'] ?? [];
-                    if (!is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap))
-                        $errors[] = 'Options, score map, dan dimension map harus berupa array.';
+                    if (!is_array($options) || !is_array($scoreMap) || !is_array($dimensionMap)) {
+                        $errors[] = 'Pilihan jawaban, pedoman skor, dan alokasi dimensi harus memiliki format tabel yang benar.';
+                        $options = is_array($options) ? $options : [];
+                        $scoreMap = is_array($scoreMap) ? $scoreMap : [];
+                        $dimensionMap = is_array($dimensionMap) ? $dimensionMap : [];
+                    }
                     if ($section !== null) {
                         if ((int) ($payload['reverse_scoring'] ?? 0) === 1
-                            && !in_array((string) $section['response_mode'], ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
+                            && (string) $section['response_mode'] !== 'SINGLE_CHOICE') {
                             $errors[] = 'Reverse scoring tingkat item hanya didukung pada respons pilihan tunggal.';
                         }
                         if ($itemType === 'MOST_LEAST' && (int) ($payload['reverse_scoring'] ?? 0) === 1) {
                             $errors[] = 'MOST_LEAST tidak boleh menggunakan reverse_scoring tingkat item.';
                         }
                         if ($section['section_type'] === 'OBJECTIVE') {
-                            if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'MOST_LEAST'], true)
+                            if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'MOST_LEAST', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)
                                 || $itemType !== (string) $section['response_mode'])
                                 $errors[] = 'Item type harus sama dengan response mode section OBJECTIVE.';
-                            if (!$options) $errors[] = 'Section OBJECTIVE memerlukan opsi.';
+                            if (count($options) < 2) $errors[] = 'Butir objektif memerlukan minimal dua pilihan jawaban.';
                             if ($itemType === 'MOST_LEAST' && count($options) < 2) $errors[] = 'MOST_LEAST memerlukan minimal dua opsi.';
                             if ($itemType === 'MOST_LEAST' && (string) $version['scoring_model'] !== 'MATRIX') $errors[] = 'MOST_LEAST hanya didukung pada model scoring MATRIX.';
                             if ($itemType === 'TEXT') $errors[] = 'Item TEXT tidak sesuai untuk section OBJECTIVE.';
@@ -249,8 +318,8 @@ class PsychologyImportService
                                         break;
                                     }
                                     $tuple = $scoreKey . ':' . $dimensionId;
-                                    $tupleKey = $section['response_mode'] === 'MOST_LEAST' ? $tuple . ':' . $role : $tuple;
-                                    if (isset($matrixTuples[$tupleKey])) $errors[] = 'Matriks memiliki pasangan opsi/dimensi/peran duplikat.';
+                                    $tupleKey = $tuple;
+                                    if (isset($matrixTuples[$tupleKey])) $errors[] = 'Matriks memiliki pasangan opsi dan dimensi yang duplikat.';
                                     $matrixTuples[$tupleKey] = true;
                                     $matrixRules[$scoreKey][$dimensionId][$role] = $points;
                                     if ($role === 'SELECT') {
@@ -269,12 +338,13 @@ class PsychologyImportService
                                             continue;
                                         }
                                         if ($section['response_mode'] === 'MOST_LEAST') {
+                                            if (!isset($rules['MOST']) && !isset($rules['LEAST']) && !isset($rules['IGNORE'])) {
+                                                $errors[] = 'Setiap pasangan opsi dan dimensi MOST_LEAST wajib memiliki satu peran.';
+                                            }
                                             foreach (['MOST', 'LEAST'] as $role) {
-                                                if (!array_key_exists($role, $rules)) {
-                                                    $errors[] = 'MOST_LEAST memerlukan aturan MOST dan LEAST untuk setiap opsi/dimensi.';
-                                                    continue;
+                                                if (isset($rules[$role])) {
+                                                    $optionRoleTotals[$optionKey][$role] = (float) ($optionRoleTotals[$optionKey][$role] ?? 0) + (float) $rules[$role];
                                                 }
-                                                $optionRoleTotals[$optionKey][$role] = (float) ($optionRoleTotals[$optionKey][$role] ?? 0) + (float) $rules[$role];
                                             }
                                         } else {
                                             $role = isset($rules['SELECT']) ? 'SELECT' : (isset($rules['REVERSE']) ? 'REVERSE' : (isset($rules['IGNORE']) ? 'IGNORE' : ''));
@@ -287,6 +357,13 @@ class PsychologyImportService
                                                 if ($role === 'REVERSE') $points = max(0.0, (float) ($dimensionScaleMaxima[$dimensionId] ?? 0) - $points);
                                                 $optionTotals[$optionKey] += $points;
                                             }
+                                        }
+                                    }
+                                }
+                                if ($section['response_mode'] === 'MOST_LEAST') {
+                                    foreach (array_keys($optionKeys) as $optionKey) {
+                                        if (!isset($optionRoleTotals[$optionKey]['MOST']) || !isset($optionRoleTotals[$optionKey]['LEAST'])) {
+                                            $errors[] = 'Setiap pilihan MOST_LEAST harus memiliki minimal satu peran MOST dan satu peran LEAST pada matriks.';
                                         }
                                     }
                                 }
@@ -323,14 +400,18 @@ class PsychologyImportService
                     foreach ($dimensionMap as $mapping) {
                         $dimensionId = is_array($mapping) ? (int) ($mapping['dimension_id'] ?? 0) : 0;
                         if (!is_array($mapping) || !in_array($dimensionId, $dimensions, true)
-                            || !is_numeric($mapping['weight_percent'] ?? null) || (float) $mapping['weight_percent'] < 0
+                            || !is_numeric($mapping['weight_percent'] ?? null) || !is_finite((float) ($mapping['weight_percent'] ?? NAN))
+                            || (float) $mapping['weight_percent'] < 0
                             || isset($dimensionSeen[$dimensionId])) {
                             $errors[] = 'Alokasi dimensi tidak valid atau duplikat untuk versi ini.'; break;
                         }
                         $dimensionSeen[$dimensionId] = true;
                         $dimensionSum += (float) $mapping['weight_percent'];
                     }
-                    if ($dimensionMap && abs($dimensionSum - 100.0) > 0.001)
+                    if (count($dimensionSeen) !== count($dimensions)) {
+                        $errors[] = 'Alokasi Dimensi wajib memuat setiap dimensi versi tepat satu kali.';
+                    }
+                    if (abs($dimensionSum - 100.0) > 0.001)
                         $errors[] = 'Total bobot alokasi dimensi harus tepat 100%.';
                     $existing = $db->table('psych_item')->where('psych_instrument_id', (int) $version['psych_instrument_id'])
                         ->where('stable_key', $stableKey)->countAllResults();
@@ -339,6 +420,10 @@ class PsychologyImportService
                         ->where('sequence_no', (int) $sequence)->countAllResults();
                     if ($existingSequence > 0) $errors[] = 'Sequence number sudah digunakan pada versi ini.';
                 }
+                $errors = array_map(
+                    static fn(string $message): string => 'Baris Word ' . (int) $row['row_no'] . ': ' . $message,
+                    array_values(array_unique($errors))
+                );
                 $status = $errors ? 'INVALID' : 'VALID';
                 $errors ? $invalid++ : $valid++;
                 $db->table('psych_import_staging_items')->where('id', (int) $row['id'])->update([
@@ -367,16 +452,47 @@ class PsychologyImportService
     public function exclude(int $versionId, int $jobId, int $itemId, bool $exclude, array $actor): array
     {
         $db = Database::connect();
-        $job = $this->findJob($db, $versionId, $jobId);
-        if ($job === null || $job['status'] === 'COMMITTED')
-            return $this->error(404, 'NOT_FOUND', 'Job impor tidak ditemukan atau sudah commit.');
-        $version = $db->table('psych_instrument_version')->where('id', $versionId)->get()->getRowArray();
-        if ($version === null || $version['status'] !== 'DRAFT' || $version['locked_at'] !== null)
-            return $this->error(423, 'VERSION_LOCKED', 'Versi tidak lagi dapat mengubah staging impor.');
-        if ($db->table('psych_import_staging_items')->where('id', $itemId)->where('psych_import_job_id', $jobId)->countAllResults() < 1)
-            return $this->error(404, 'NOT_FOUND', 'Baris staging tidak ditemukan.');
-        $db->table('psych_import_staging_items')->where('id', $itemId)->where('psych_import_job_id', $jobId)
-            ->update(['excluded_at' => $exclude ? date('Y-m-d H:i:s') : null]);
+        $db->transBegin();
+        try {
+            // Use the same lock order as commit(): version → import job → staging row.
+            // This prevents exclude/restore from racing an atomic commit.
+            $version = $db->query(
+                'SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE',
+                [$versionId]
+            )->getRowArray();
+            $job = $db->query(
+                'SELECT * FROM psych_import_jobs WHERE id = ? AND psych_instrument_version_id = ? FOR UPDATE',
+                [$jobId, $versionId]
+            )->getRowArray();
+            if ($job === null || $version === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Job impor tidak ditemukan.');
+            }
+            if ($job['status'] === 'COMMITTED') {
+                $db->transRollback();
+                return $this->error(409, 'IMPORT_COMMITTED', 'Baris impor tidak dapat diubah setelah commit.');
+            }
+            if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
+                $db->transRollback();
+                return $this->error(423, 'VERSION_LOCKED', 'Versi tidak lagi dapat mengubah staging impor.');
+            }
+            $stagingRow = $db->query(
+                'SELECT id FROM psych_import_staging_items WHERE id = ? AND psych_import_job_id = ? FOR UPDATE',
+                [$itemId, $jobId]
+            )->getRowArray();
+            if ($stagingRow === null) {
+                $db->transRollback();
+                return $this->error(404, 'NOT_FOUND', 'Baris staging tidak ditemukan.');
+            }
+            $db->table('psych_import_staging_items')->where('id', $itemId)->where('psych_import_job_id', $jobId)
+                ->update(['excluded_at' => $exclude ? date('Y-m-d H:i:s') : null]);
+            if ($db->transStatus() === false || $db->transCommit() === false)
+                throw new RuntimeException('Perubahan status baris staging gagal.');
+        } catch (Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Psychology import row exclusion failed: {message}', ['message' => $e->getMessage()]);
+            return $this->error(409, 'STATE_CONFLICT', 'Status baris impor tidak dapat diubah.');
+        }
         (new AuditService())->log('MANAGER', (int) ($actor['user_id'] ?? 0),
             $exclude ? 'EXCLUDE_PSYCHOLOGY_IMPORT_ROW' : 'RESTORE_PSYCHOLOGY_IMPORT_ROW',
             'MASTER_UJIAN', 'Mengubah status baris impor Psikologi #' . $itemId,
@@ -417,14 +533,19 @@ class PsychologyImportService
 
             $sections = $db->table('psych_section')->where('psych_instrument_version_id', $versionId)->get()->getResultArray();
             $sectionMap = array_column($sections, null, 'section_key');
-            $dimensionRows = $db->table('psych_version_dimension AS v')->select('v.psych_dimension_id, d.code')
+            $dimensionRows = $db->table('psych_version_dimension AS v')->select('v.psych_dimension_id, v.dimension_code_snapshot, d.code')
                 ->join('psych_dimension AS d', 'd.id = v.psych_dimension_id')->where('v.psych_instrument_version_id', $versionId)->get()->getResultArray();
             $dimensionCodeMap = [];
-            foreach ($dimensionRows as $dimensionRow) $dimensionCodeMap[strtoupper((string) $dimensionRow['code'])] = (int) $dimensionRow['psych_dimension_id'];
+            foreach ($dimensionRows as $dimensionRow) {
+                $dimensionCode = trim((string) ($dimensionRow['dimension_code_snapshot'] ?? ''));
+                if ($dimensionCode === '') $dimensionCode = (string) $dimensionRow['code'];
+                $dimensionCodeMap[strtoupper($dimensionCode)] = (int) $dimensionRow['psych_dimension_id'];
+            }
             foreach ($rows as $row) {
                 $payload = json_decode((string) $row['payload_json'], true) ?: [];
                 foreach (['score_map' => 'dimension_code', 'dimension_map' => 'dimension_code'] as $mapKey => $codeKey) {
-                    foreach (($payload[$mapKey] ?? []) as &$mapping) {
+                    if (!isset($payload[$mapKey]) || !is_array($payload[$mapKey])) continue;
+                    foreach ($payload[$mapKey] as &$mapping) {
                         if (is_array($mapping) && isset($mapping[$codeKey])) {
                             $mapping['dimension_id'] = $dimensionCodeMap[strtoupper((string) $mapping[$codeKey])] ?? 0;
                             unset($mapping[$codeKey]);
@@ -506,9 +627,16 @@ class PsychologyImportService
                 ->where('psych_instrument_version_id', $versionId)->orderBy('sort_order', 'ASC')->orderBy('id', 'ASC')
                 ->get()->getResultArray();
             $dimensions = $db->table('psych_version_dimension AS v')
-                ->select('d.code, d.name')->join('psych_dimension AS d', 'd.id = v.psych_dimension_id')
+                ->select('v.dimension_code_snapshot, v.dimension_name_snapshot, d.code AS master_code, d.name AS master_name')
+                ->join('psych_dimension AS d', 'd.id = v.psych_dimension_id')
                 ->where('v.psych_instrument_version_id', $versionId)->orderBy('v.sort_order', 'ASC')
                 ->get()->getResultArray();
+            foreach ($dimensions as &$dimension) {
+                $dimension['code'] = trim((string) ($dimension['dimension_code_snapshot'] ?? '')) ?: (string) $dimension['master_code'];
+                $dimension['name'] = trim((string) ($dimension['dimension_name_snapshot'] ?? '')) ?: (string) $dimension['master_name'];
+                unset($dimension['dimension_code_snapshot'], $dimension['dimension_name_snapshot'], $dimension['master_code'], $dimension['master_name']);
+            }
+            unset($dimension);
             if (!$sections || !$dimensions)
                 return $this->error(422, 'AUTHORING_INCOMPLETE', 'Lengkapi minimal satu Bagian dan satu Dimensi sebelum mengunduh template.');
 
@@ -712,12 +840,36 @@ class PsychologyImportService
                 $entryName = (string) ($entry['name'] ?? '');
                 $total += (int) ($entry['size'] ?? 0);
                 if ($total > self::MAX_UNCOMPRESSED) throw new RuntimeException('Ukuran hasil ekstraksi melebihi batas.');
-                if (str_contains($entryName, '..') || str_contains($entryName, 'vbaProject'))
-                    throw new RuntimeException('Path traversal atau dokumen bermakro tidak didukung.');
-                if (str_ends_with($entryName, '.rels')) {
+                $normalizedEntry = strtolower(str_replace('\\', '/', $entryName));
+                if (str_contains($normalizedEntry, '..')
+                    || str_starts_with($normalizedEntry, '/')
+                    || preg_match('/^[a-z]:/i', $normalizedEntry)
+                    || str_contains($normalizedEntry, 'vbaproject')
+                    || str_contains($normalizedEntry, '/embeddings/')
+                    || str_contains($normalizedEntry, '/activex/')
+                    || str_starts_with($normalizedEntry, 'word/embeddings/')) {
+                    throw new RuntimeException('Path traversal, makro, atau objek tertanam tidak didukung.');
+                }
+                if (strtolower($entryName) === '[content_types].xml') {
+                    $contentTypes = $zip->getFromIndex($i);
+                    if (is_string($contentTypes) && preg_match('/macroEnabled|vbaProject|oleObject|activeX/i', $contentTypes)) {
+                        throw new RuntimeException('Dokumen bermakro atau berisi objek tertanam tidak didukung.');
+                    }
+                }
+                if (preg_match('~^word/(?!document\\.xml$).+\\.xml$~i', $entryName)) {
+                    $partXml = $zip->getFromIndex($i);
+                    if (is_string($partXml) && preg_match('/<(?:[A-Za-z0-9_]+:)?(?:blip|imagedata)\\b/i', $partXml)) {
+                        throw new RuntimeException('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan.');
+                    }
+                }
+                if (str_ends_with(strtolower($entryName), '.rels')) {
                     $rel = $zip->getFromIndex($i);
-                    if (is_string($rel) && preg_match("~TargetMode\s*=\s*['\"]External['\"]~i", $rel))
+                    if (is_string($rel) && (
+                        preg_match("~TargetMode\s*=\s*['\"]External['\"]~i", $rel)
+                        || preg_match("~Target\s*=\s*['\"](?:[a-z][a-z0-9+.-]*:|//)~i", $rel)
+                    )) {
                         throw new RuntimeException('Relasi eksternal Office tidak didukung.');
+                    }
                 }
             }
             if ($extension !== 'docx') throw new RuntimeException('Psikologi V1 hanya menerima dokumen Word DOCX.');
@@ -879,7 +1031,37 @@ class PsychologyImportService
             $rows[] = $cells;
             if (count($rows) > self::MAX_ROWS + 1) throw new RuntimeException('Maksimal 200 item per file.');
         }
-        return $this->rowsToPayload($rows, true);
+        $context = $this->parseDocxContext($xp);
+        $items = $this->rowsToPayload($rows, true);
+        foreach ($items as &$item) $item['payload']['__document_context'] = $context;
+        unset($item);
+        return $items;
+    }
+
+    private function parseDocxContext(DOMXPath $xp): array
+    {
+        $lines = [];
+        foreach ($xp->query('//*[local-name()="body"]/*[local-name()="p"]') as $paragraph) {
+            $text = '';
+            foreach ($xp->query('.//*[local-name()="t"]', $paragraph) as $part) $text .= $part->textContent;
+            $text = trim($text);
+            if ($text !== '') $lines[] = $text;
+        }
+        $context = ['instrument' => '', 'category' => '', 'version_label' => '', 'version_no' => 0,
+            'scoring_model' => '', 'sections' => [], 'duplicate_sections' => []];
+        foreach ($lines as $line) {
+            if (preg_match('/^Instrumen:\\s*(.+)$/u', $line, $m)) $context['instrument'] = trim($m[1]);
+            elseif (preg_match('/^Kategori:\\s*(.+)$/u', $line, $m)) $context['category'] = trim($m[1]);
+            elseif (preg_match('/^Versi:\\s*(.*?)\\s*\\(v(\\d+)\\)$/u', $line, $m)) {
+                $context['version_label'] = trim($m[1]); $context['version_no'] = (int) $m[2];
+            } elseif (preg_match('/^Model penskoran:\\s*(MATRIX|MANUAL)$/i', $line, $m)) {
+                $context['scoring_model'] = strtoupper($m[1]);
+            } elseif (preg_match('/^Kode bagian:\\s*([A-Za-z0-9._:-]{1,64})\\s*[—-]\\s*tipe respons:\\s*([A-Z_]+)\\s*[—-]\\s*rencana:\\s*(\\d+)\\s*butir\\.?$/iu', $line, $m)) {
+                if (isset($context['sections'][$m[1]])) $context['duplicate_sections'][] = $m[1];
+                $context['sections'][$m[1]] = ['item_type' => strtoupper($m[2]), 'planned_count' => (int) $m[3]];
+            }
+        }
+        return $context;
     }
 
     private function docxParagraphHtml(DOMElement $paragraph, DOMXPath $xp): string
@@ -968,57 +1150,6 @@ class PsychologyImportService
         }
     }
 
-    private function parseXlsx(ZipArchive $zip): array
-    {
-        $workbookXml = $zip->getFromName('xl/workbook.xml');
-        if ($workbookXml === false) throw new RuntimeException('Workbook Excel tidak ditemukan.');
-        $workbook = new DOMXPath($this->xmlDocument($workbookXml));
-        $sheets = $workbook->query('//*[local-name()="sheets"]/*[local-name()="sheet"]');
-        if ($sheets->length !== 1 || $sheets->item(0)->getAttribute('name') !== 'ITEMS')
-            throw new RuntimeException('Workbook harus memiliki satu sheet bernama ITEMS.');
-        $xml = $zip->getFromName('xl/worksheets/sheet1.xml');
-        if ($xml === false) throw new RuntimeException('Sheet pertama Excel tidak ditemukan.');
-        $shared = [];
-        $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
-        if ($sharedXml !== false) {
-            $sx = new DOMXPath($this->xmlDocument($sharedXml));
-            foreach ($sx->query('//*[local-name()="si"]') as $si) {
-                $value = '';
-                foreach ($sx->query('.//*[local-name()="t"]', $si) as $part) $value .= $part->textContent;
-                $shared[] = $value;
-            }
-        }
-        $xp = new DOMXPath($this->xmlDocument($xml));
-        $rows = [];
-        foreach ($xp->query('//*[local-name()="sheetData"]/*[local-name()="row"]') as $row) {
-            $cells = array_fill(0, count(self::HEADERS), '');
-            foreach ($xp->query('./*[local-name()="c"]', $row) as $cell) {
-                $ref = $cell->getAttribute('r');
-                if (!preg_match('/^([A-Z]+)[0-9]+$/D', $ref, $match)) continue;
-                if ($xp->query('./*[local-name()="f"]', $cell)->length) throw new RuntimeException('Formula Excel tidak boleh digunakan.');
-                $col = $this->columnIndex($match[1]) - 1;
-                if ($col < 0) continue;
-                if ($col >= count(self::HEADERS)) {
-                    $extraValue = (string) ($xp->query('./*[local-name()="v"]', $cell)->item(0)?->textContent ?? '');
-                    if (trim($extraValue) !== '') throw new RuntimeException('Kolom di luar header template tidak boleh berisi data.');
-                    continue;
-                }
-                $type = $cell->getAttribute('t');
-                $value = '';
-                if ($type === 's') {
-                    $index = (int) $xp->query('./*[local-name()="v"]', $cell)->item(0)?->textContent;
-                    $value = (string) ($shared[$index] ?? '');
-                } elseif ($type === 'inlineStr') {
-                    foreach ($xp->query('.//*[local-name()="t"]', $cell) as $part) $value .= $part->textContent;
-                } else $value = (string) ($xp->query('./*[local-name()="v"]', $cell)->item(0)?->textContent ?? '');
-                $cells[$col] = trim($value);
-            }
-            $rows[] = $cells;
-            if (count($rows) > self::MAX_ROWS + 1) throw new RuntimeException('Maksimal 200 item per file.');
-        }
-        return $this->rowsToPayload($rows);
-    }
-
     private function rowsToPayload(array $rows, bool $allowRichStatement = false): array
     {
         if (!$rows || count($rows[0]) !== count(self::HEADERS)
@@ -1076,13 +1207,6 @@ class PsychologyImportService
         if ($value === '') return '';
         $escaped = htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         return '<p>' . nl2br($escaped, false) . '</p>';
-    }
-
-    private function columnIndex(string $letters): int
-    {
-        $index = 0;
-        foreach (str_split($letters) as $letter) $index = ($index * 26) + ord($letter) - 64;
-        return $index;
     }
 
     private function xmlDocument(string $source): DOMDocument

@@ -40,7 +40,7 @@ final class PsychologyImportContractTest extends CIUnitTestCase
             ['Bagian','Kode Item','Tipe Respons','Urutan','Skor Maksimum','Pernyataan','Pilihan Jawaban','Pedoman Skor','Alokasi Dimensi'],
             ['A','ITEM_001','MOST_LEAST','1','2','Pilih pernyataan yang paling menggambarkan diri Anda.',
                 "A. Saya teliti\nB. Saya kreatif",
-                "A | KERJA | MOST | 1\nA | KERJA | LEAST | 0\nB | KERJA | MOST | 1\nB | KERJA | LEAST | 0",
+                "A | KERJA | MOST | 1\nB | KERJA | LEAST | -1",
                 "KERJA | 100"],
         ];
         $xmlRows = '';
@@ -111,6 +111,126 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         self::assertStringContainsString('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan.', $source);
         self::assertStringContainsString('discardMediaIds($mediaIds)', $source);
         self::assertStringContainsString('importImage($bytes', $source);
+    }
+
+
+    public function testDocxContextCapturesTargetVersionAndPlannedSectionStructure(): void
+    {
+        $xml = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+            . '<w:p><w:r><w:t>Instrumen: Inventori Belajar</w:t></w:r></w:p>'
+            . '<w:p><w:r><w:t>Kategori: Gaya dan Kebiasaan Belajar</w:t></w:r></w:p>'
+            . '<w:p><w:r><w:t>Versi: Uji (v3)</w:t></w:r></w:p>'
+            . '<w:p><w:r><w:t>Model penskoran: MATRIX</w:t></w:r></w:p>'
+            . '<w:p><w:r><w:t>Kode bagian: BELAJAR — tipe respons: LIKERT — rencana: 12 butir.</w:t></w:r></w:p>'
+            . '</w:body></w:document>';
+        $document = new DOMDocument();
+        self::assertTrue($document->loadXML($xml));
+        $method = new ReflectionMethod(PsychologyImportService::class, 'parseDocxContext');
+        $method->setAccessible(true);
+        $context = $method->invoke(new PsychologyImportService(), new DOMXPath($document));
+
+        self::assertSame('Inventori Belajar', $context['instrument']);
+        self::assertSame('Gaya dan Kebiasaan Belajar', $context['category']);
+        self::assertSame('Uji', $context['version_label']);
+        self::assertSame(3, $context['version_no']);
+        self::assertSame('MATRIX', $context['scoring_model']);
+        self::assertSame(['item_type' => 'LIKERT', 'planned_count' => 12], $context['sections']['BELAJAR']);
+    }
+
+    public function testImportValidationEnforcesCompleteDimensionAllocationAndUniqueMostLeastTuple(): void
+    {
+        $source = file_get_contents(APPPATH . 'Services/PsychologyImportService.php');
+        self::assertIsString($source);
+        self::assertStringContainsString('count($dimensionSeen) !== count($dimensions)', $source);
+        self::assertStringContainsString('abs($dimensionSum - 100.0) > 0.001', $source);
+        self::assertStringContainsString('$tupleKey = $tuple;', $source);
+        self::assertStringContainsString("['MOST', 'LEAST', 'IGNORE']", $source);
+        self::assertStringContainsString('Jumlah slot pada Bagian ', $source);
+        self::assertStringContainsString('Identitas instrumen, kategori, versi, atau model penskoran DOCX tidak cocok', $source);
+        $excludeStart = strpos($source, 'public function exclude(');
+        $commitStart = strpos($source, 'public function commit(', $excludeStart);
+        self::assertNotFalse($excludeStart);
+        self::assertNotFalse($commitStart);
+        $excludeSource = substr($source, $excludeStart, $commitStart - $excludeStart);
+        self::assertStringContainsString('psych_instrument_version WHERE id = ? FOR UPDATE', $excludeSource);
+        self::assertStringContainsString('psych_import_jobs WHERE id = ? AND psych_instrument_version_id = ? FOR UPDATE', $excludeSource);
+        self::assertStringContainsString('psych_import_staging_items WHERE id = ? AND psych_import_job_id = ? FOR UPDATE', $excludeSource);
+    }
+
+
+    public function testDocxImporterRejectsMacroEnabledAndEmbeddedPackageContent(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'psych-docx-macro-');
+        self::assertNotFalse($path);
+        $zip = new ZipArchive();
+        try {
+            self::assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+            $zip->addFromString('[Content_Types].xml',
+                '<Types><Override PartName="/word/document.xml" ContentType="application/vnd.ms-word.document.macroEnabled.main+xml"/></Types>');
+            $zip->addFromString('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>');
+            $zip->close();
+            $mediaIds = [];
+            $method = new ReflectionMethod(PsychologyImportService::class, 'parseOffice');
+            $method->setAccessible(true);
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Dokumen bermakro atau berisi objek tertanam tidak didukung.');
+            $method->invokeArgs(new PsychologyImportService(), [$path, 'docx', [], &$mediaIds]);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+
+    public function testDocxImporterRejectsImagesInHeaderAndOtherNonStatementParts(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'psych-docx-header-image-');
+        self::assertNotFalse($path);
+        $zip = new ZipArchive();
+        try {
+            self::assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+            $zip->addFromString('word/header1.xml',
+                '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><w:p><a:blip/></w:p></w:hdr>');
+            $zip->close();
+            $mediaIds = [];
+            $method = new ReflectionMethod(PsychologyImportService::class, 'parseOffice');
+            $method->setAccessible(true);
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan.');
+            $method->invokeArgs(new PsychologyImportService(), [$path, 'docx', [], &$mediaIds]);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+
+    public function testDocxImporterRejectsExternalRelationshipUriWithoutTargetMode(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'psych-docx-external-rel-');
+        self::assertNotFalse($path);
+        $zip = new ZipArchive();
+        try {
+            self::assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+            $zip->addFromString('word/_rels/document.xml.rels',
+                '<Relationships><Relationship Id="rId1" Type="hyperlink" Target="https://example.invalid/resource"/></Relationships>');
+            $zip->close();
+            $mediaIds = [];
+            $method = new ReflectionMethod(PsychologyImportService::class, 'parseOffice');
+            $method->setAccessible(true);
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Relasi eksternal Office tidak didukung.');
+            $method->invokeArgs(new PsychologyImportService(), [$path, 'docx', [], &$mediaIds]);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function testPsychologyImporterHasNoExcelParserPath(): void
+    {
+        $source = file_get_contents(APPPATH . 'Services/PsychologyImportService.php');
+        self::assertIsString($source);
+        self::assertStringNotContainsString('parseXlsx', $source);
+        self::assertStringNotContainsString('columnIndex(', $source);
     }
 
     private function parseDocxFixtureWithImageInCell(int $imageCell): array
