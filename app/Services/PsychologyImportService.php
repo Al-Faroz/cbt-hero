@@ -267,14 +267,14 @@ class PsychologyImportService
                     }
                     if ($section !== null) {
                         if ((int) ($payload['reverse_scoring'] ?? 0) === 1
-                            && !in_array((string) $section['response_mode'], ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
+                            && (string) $section['response_mode'] !== 'SINGLE_CHOICE') {
                             $errors[] = 'Reverse scoring tingkat item hanya didukung pada respons pilihan tunggal.';
                         }
                         if ($itemType === 'MOST_LEAST' && (int) ($payload['reverse_scoring'] ?? 0) === 1) {
                             $errors[] = 'MOST_LEAST tidak boleh menggunakan reverse_scoring tingkat item.';
                         }
                         if ($section['section_type'] === 'OBJECTIVE') {
-                            if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'MOST_LEAST'], true)
+                            if (!in_array($itemType, ['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'MOST_LEAST', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)
                                 || $itemType !== (string) $section['response_mode'])
                                 $errors[] = 'Item type harus sama dengan response mode section OBJECTIVE.';
                             if (count($options) < 2) $errors[] = 'Butir objektif memerlukan minimal dua pilihan jawaban.';
@@ -348,6 +348,13 @@ class PsychologyImportService
                                                 if ($role === 'REVERSE') $points = max(0.0, (float) ($dimensionScaleMaxima[$dimensionId] ?? 0) - $points);
                                                 $optionTotals[$optionKey] += $points;
                                             }
+                                        }
+                                    }
+                                }
+                                if ($section['response_mode'] === 'MOST_LEAST') {
+                                    foreach (array_keys($optionKeys) as $optionKey) {
+                                        if (!isset($optionRoleTotals[$optionKey]['MOST']) || !isset($optionRoleTotals[$optionKey]['LEAST'])) {
+                                            $errors[] = 'Setiap pilihan MOST_LEAST harus memiliki minimal satu peran MOST dan satu peran LEAST pada matriks.';
                                         }
                                     }
                                 }
