@@ -1,0 +1,123 @@
+<?php
+
+use App\\Services\\PsychologyItemContractValidator;
+use CodeIgniter\\Test\\CIUnitTestCase;
+
+final class PsychologyItemContractValidatorTest extends CIUnitTestCase
+{
+    private function section(string $mode = 'SINGLE_CHOICE', string $type = 'OBJECTIVE'): array
+    {
+        return ['response_mode' => $mode, 'section_type' => $type];
+    }
+
+    private function payload(array $overrides = []): array
+    {
+        return array_replace([
+            'item_type' => 'SINGLE_CHOICE',
+            'max_point' => 2,
+            'reverse_scoring' => false,
+            'options' => [
+                ['option_key' => 'A', 'content_html' => 'Pilihan A'],
+                ['option_key' => 'B', 'content_html' => 'Pilihan B'],
+            ],
+            'score_map' => [
+                ['option_key' => 'A', 'dimension_id' => 10, 'response_role' => 'SELECT', 'points' => 1],
+                ['option_key' => 'A', 'dimension_id' => 11, 'response_role' => 'SELECT', 'points' => 1],
+                ['option_key' => 'B', 'dimension_id' => 10, 'response_role' => 'REVERSE', 'points' => 0],
+                ['option_key' => 'B', 'dimension_id' => 11, 'response_role' => 'IGNORE', 'points' => 0],
+            ],
+            'dimension_map' => [
+                ['dimension_id' => 10, 'weight_percent' => 50],
+                ['dimension_id' => 11, 'weight_percent' => 50],
+            ],
+        ], $overrides);
+    }
+
+    public function testMatrixRequiresCompleteUniqueOptionDimensionTuplesAndAllocation(): void
+    {
+        self::assertSame([], PsychologyItemContractValidator::validate(
+            $this->payload(), $this->section(), [10, 11], 'MATRIX'
+        ));
+
+        $missing = $this->payload();
+        array_pop($missing['score_map']);
+        self::assertContains(
+            'Matriks harus memuat tepat satu baris untuk setiap kombinasi opsi × dimensi.',
+            PsychologyItemContractValidator::validate($missing, $this->section(), [10, 11], 'MATRIX')
+        );
+
+        $duplicate = $this->payload();
+        $duplicate['score_map'][] = $duplicate['score_map'][0];
+        self::assertContains(
+            'Kombinasi opsi × dimensi pada matriks tidak boleh duplikat.',
+            PsychologyItemContractValidator::validate($duplicate, $this->section(), [10, 11], 'MATRIX')
+        );
+
+        $incompleteAllocation = $this->payload();
+        array_pop($incompleteAllocation['dimension_map']);
+        self::assertContains(
+            'Alokasi harus mencakup setiap dimensi versi tepat satu kali.',
+            PsychologyItemContractValidator::validate($incompleteAllocation, $this->section(), [10, 11], 'MATRIX')
+        );
+    }
+
+    public function testManualModelRejectsMatrixButRequiresFullDimensionAllocation(): void
+    {
+        $payload = $this->payload(['score_map' => []]);
+        self::assertSame([], PsychologyItemContractValidator::validate(
+            $payload, $this->section(), [10, 11], 'MANUAL'
+        ));
+
+        $withMatrix = $this->payload();
+        self::assertContains(
+            'Model MANUAL tidak menggunakan matriks skor MATRIX.',
+            PsychologyItemContractValidator::validate($withMatrix, $this->section(), [10, 11], 'MANUAL')
+        );
+    }
+
+    public function testMostLeastKeepsExplicitNegativeLeastPointsWithoutReverseScoring(): void
+    {
+        $payload = $this->payload([
+            'item_type' => 'MOST_LEAST',
+            'reverse_scoring' => false,
+            'score_map' => [
+                ['option_key' => 'A', 'dimension_id' => 10, 'response_role' => 'MOST', 'points' => 2],
+                ['option_key' => 'A', 'dimension_id' => 11, 'response_role' => 'IGNORE', 'points' => 0],
+                ['option_key' => 'B', 'dimension_id' => 10, 'response_role' => 'LEAST', 'points' => -1],
+                ['option_key' => 'B', 'dimension_id' => 11, 'response_role' => 'MOST', 'points' => 1],
+            ],
+        ]);
+        self::assertSame([], PsychologyItemContractValidator::validate(
+            $payload, $this->section('MOST_LEAST'), [10, 11], 'MATRIX'
+        ));
+
+        $payload['reverse_scoring'] = true;
+        self::assertContains(
+            'MOST_LEAST tidak boleh menggunakan reverse scoring tingkat item.',
+            PsychologyItemContractValidator::validate($payload, $this->section('MOST_LEAST'), [10, 11], 'MATRIX')
+        );
+    }
+
+    public function testReverseScoringIsRestrictedToSingleChoice(): void
+    {
+        $payload = $this->payload(['reverse_scoring' => true]);
+        self::assertContains(
+            'Reverse scoring tingkat item hanya didukung pada respons pilihan tunggal.',
+            PsychologyItemContractValidator::validate($payload, $this->section('LIKERT'), [10, 11], 'MATRIX')
+        );
+    }
+
+    public function testWrittenManualItemDoesNotRequireOptionsOrMatrixButNeedsAllocation(): void
+    {
+        $payload = [
+            'item_type' => 'TEXT', 'max_point' => 10, 'reverse_scoring' => false,
+            'options' => [], 'score_map' => [],
+            'dimension_map' => [
+                ['dimension_id' => 10, 'weight_percent' => 100],
+            ],
+        ];
+        self::assertSame([], PsychologyItemContractValidator::validate(
+            $payload, $this->section('TEXT', 'WRITTEN'), [10], 'MANUAL'
+        ));
+    }
+}
