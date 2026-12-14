@@ -312,9 +312,6 @@ class PsychologyImportService
                                             (float) ($dimensionScaleMaxima[$dimensionId] ?? 0), $points
                                         );
                                     }
-                                    if ($section['response_mode'] === 'MOST_LEAST' && in_array($role, ['MOST', 'LEAST'], true)) {
-                                        $optionRoleTotals[$scoreKey][$role] = (float) ($optionRoleTotals[$scoreKey][$role] ?? 0) + $points;
-                                    }
                                 }
                                 $optionTotals = []; $optionRoleTotals = [];
                                 foreach (array_keys($optionKeys) as $optionKey) {
@@ -328,6 +325,11 @@ class PsychologyImportService
                                         if ($section['response_mode'] === 'MOST_LEAST') {
                                             if (!isset($rules['MOST']) && !isset($rules['LEAST']) && !isset($rules['IGNORE'])) {
                                                 $errors[] = 'Setiap pasangan opsi dan dimensi MOST_LEAST wajib memiliki satu peran.';
+                                            }
+                                            foreach (['MOST', 'LEAST'] as $role) {
+                                                if (isset($rules[$role])) {
+                                                    $optionRoleTotals[$optionKey][$role] = (float) ($optionRoleTotals[$optionKey][$role] ?? 0) + (float) $rules[$role];
+                                                }
                                             }
                                         } else {
                                             $role = isset($rules['SELECT']) ? 'SELECT' : (isset($rules['REVERSE']) ? 'REVERSE' : (isset($rules['IGNORE']) ? 'IGNORE' : ''));
