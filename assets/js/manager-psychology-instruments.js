@@ -7,15 +7,23 @@
     const state = {kegiatan: [], instruments: [], instrument: null, version: null, detail: null, importJob: null, authoringStep: 'identity'};
 
     const setAuthoringStep = step => {
-        const allowed = ['identity', 'structure', 'items', 'import'];
+        const allowed = ['identity', 'sections', 'dimensions', 'scoring', 'summary', 'template', 'import', 'preflight'];
         let active = allowed.includes(step) ? step : 'identity';
-        if (active !== 'identity' && (!state.instrument || !state.version)) {
-            feedback('Buat atau pilih instrumen dan versinya terlebih dahulu.');
+        const hasInstrumentVersion = Boolean(state.instrument && state.version);
+        const sections = state.detail?.sections || [];
+        const dimensions = state.detail?.dimensions || [];
+        if (active !== 'identity' && !hasInstrumentVersion) {
+            feedback('Buat atau pilih instrumen beserta versinya terlebih dahulu.');
             active = 'identity';
-        } else if (['items', 'import'].includes(active)
-            && (!(state.detail?.sections || []).length || !(state.detail?.dimensions || []).length)) {
-            feedback('Tambahkan minimal satu Bagian dan satu Dimensi pada langkah Struktur terlebih dahulu.');
-            active = 'structure';
+        } else if (['dimensions', 'scoring', 'summary', 'template', 'import'].includes(active) && !sections.length) {
+            feedback('Tambahkan minimal satu Bagian terlebih dahulu.');
+            active = 'sections';
+        } else if (['scoring', 'summary', 'template', 'import'].includes(active) && !dimensions.length) {
+            feedback('Tambahkan minimal satu Dimensi Pengukuran terlebih dahulu.');
+            active = 'dimensions';
+        } else if (['template', 'import'].includes(active) && !state.version?.scoring_model) {
+            feedback('Simpan model penskoran terlebih dahulu.');
+            active = 'scoring';
         }
         state.authoringStep = active;
         app.querySelectorAll('[data-psych-step-panel]').forEach(panel => {
@@ -62,7 +70,6 @@
             $('psychCategory').value = 'PERSONALITY';
             $('psychNotes').value = '';
         }
-        $('psychScoringModel').disabled = selected;
         const submit = $('psychIdentitySubmit');
         submit.textContent = selected ? 'Simpan Identitas' : 'Buat Instrumen';
         submit.disabled = selected && (!state.version || state.version.status !== 'DRAFT');
@@ -137,11 +144,14 @@
 
     const syncItemSectionMode = () => {
         const objective = selectedItemSectionType() === 'OBJECTIVE';
+        const matrixScoring = objective && state.version?.scoring_model !== 'MANUAL';
         $('psychOptionEditor').closest('.border').hidden = !objective;
-        $('psychScoreEditor').closest('.border').hidden = !objective;
+        $('psychScoreEditor').closest('.border').hidden = !matrixScoring;
         $('psychAddOption').disabled = !objective || !state.version || state.version.status !== 'DRAFT';
         if (!objective) {
             $('psychItemOptions').value = '[]';
+            $('psychItemScoreMap').value = '[]';
+        } else if (!matrixScoring) {
             $('psychItemScoreMap').value = '[]';
         } else if (!readOptions().length) {
             $('psychItemOptions').value = '[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]';
@@ -153,6 +163,21 @@
         if (state.version.status !== 'DRAFT') throw new Error('Versi tidak lagi DRAFT. Buat versi baru untuk perubahan.');
         return Number(state.version.id);
     };
+    const syncScoringModelControls = () => {
+        const select = $('psychScoringModel');
+        const save = $('psychSaveScoringModel');
+        if (!select || !save) return;
+        const sections = state.detail?.sections || [];
+        const assignedItems = sections.reduce((total, section) => total + (section.items || []).length, 0);
+        const draft = Boolean(state.version && state.version.status === 'DRAFT' && !state.detail?.locked_at);
+        select.value = state.version?.scoring_model || 'MATRIX';
+        select.disabled = !draft || assignedItems > 0;
+        save.disabled = !draft || assignedItems > 0;
+        $('psychScoringModelHelp').textContent = assignedItems > 0
+            ? 'Model dikunci karena butir sudah disusun. Perubahan model memerlukan versi DRAFT baru sebelum butir dibuat.'
+            : 'Pilih MATRIX atau MANUAL sebelum mulai menyusun butir. Nilai matriks tetap ditentukan penyusun instrumen.';
+    };
+
     const toggleEditor = () => {
         const enabled = Boolean(state.version && state.version.status === 'DRAFT');
         for (const id of ['psychSectionForm','psychDimensionForm','psychItemForm','psychNormForm'])
@@ -255,12 +280,15 @@
         if (!id) return;
         const detail = await api(base + '/versions/' + id);
         state.detail = detail;
-        state.version = {id: detail.id, status: detail.status, version_label: detail.version_label};
+        state.version = {id: detail.id, status: detail.status, version_label: detail.version_label,
+            scoring_model: String(detail.scoring_model || state.instrument?.scoring_model || 'MATRIX').toUpperCase()};
+        $('psychScoringModel').value = state.version.scoring_model;
         syncIdentityForm();
         $('psychVersionStatus').textContent = 'Status ' + detail.status + ' · ' + detail.version_label
             + (detail.locked_at ? ' · Terkunci sejak ' + detail.locked_at : '');
         renderDetail();
         toggleEditor();
+        syncScoringModelControls();
         await loadImportJobs(Number(id));
     };
 
@@ -422,11 +450,13 @@
         const readiness = document.createElement('div');
         readiness.className = 'alert alert-light border small mb-3';
         const categoryLabels = {PERSONALITY:'Kepribadian',INTEREST:'Minat',ATTITUDE:'Sikap',MOTIVATION:'Motivasi',LEARNING_STYLE:'Gaya dan Kebiasaan Belajar'};
-        const scoringLabel = state.instrument?.scoring_model === 'MANUAL' ? 'Manual' : 'Matriks';
+        const scoringLabel = state.version?.scoring_model === 'MANUAL' ? 'Manual' : 'Matriks';
+        const structureReady = sections.length > 0 && dims.length > 0;
         readiness.textContent = (state.instrument?.nama || 'Instrumen') + ' · '
             + (categoryLabels[state.instrument?.category] || 'Kategori belum diatur') + ' · Penskoran ' + scoringLabel
             + ' · ' + sections.length + ' bagian · ' + dims.length + ' dimensi · '
-            + plannedTotal + ' butir direncanakan · ' + enteredTotal + ' butir sudah tersedia.';
+            + plannedTotal + ' butir direncanakan · ' + enteredTotal + ' butir tersedia · '
+            + (structureReady ? 'Struktur minimum lengkap' : 'Struktur belum lengkap');
         wrapper.append(readiness);
         for (const section of sections) {
             const card = document.createElement('div');
@@ -436,7 +466,9 @@
             title.textContent = section.sort_order + '. ' + section.name + ' · ' + section.section_type + ' · ' + section.response_mode;
             const sub = document.createElement('div');
             sub.className = 'small text-secondary';
-            sub.textContent = (section.items || []).length + ' dari ' + plannedCount(section) + ' butir direncanakan';
+            const instructions = String(section.instructions_html || '').replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim();
+            sub.textContent = (section.items || []).length + ' dari ' + plannedCount(section) + ' butir direncanakan'
+                + (instructions ? ' · Petunjuk: ' + instructions : '');
             const list = document.createElement('ol');
             list.className = 'small mb-0 mt-2';
             for (const item of section.items || []) {
@@ -614,7 +646,7 @@
             }
             const data = await api(base + '/kegiatan/' + currentKegiatanId() + '/instruments', 'POST', {
                 ...payload,
-                scoring_model: $('psychScoringModel').value,
+                scoring_model: 'MATRIX',
             });
             $('psychName').value = ''; $('psychNotes').value = '';
             await loadInstruments();
@@ -772,6 +804,22 @@
             feedback(editing
                 ? 'Revisi item #' + data.psych_item_revision_id + ' tersimpan; revisi sebelumnya tetap ada.'
                 : 'Item #' + data.psych_item_id + ' berhasil ditambahkan.');
+        } catch (error) { feedback(error.message, true); }
+    });
+
+    $('psychScoringModelForm').addEventListener('submit', async event => {
+        event.preventDefault();
+        try {
+            const versionId = requireVersion();
+            const model = $('psychScoringModel').value.toUpperCase();
+            const formula = $('psychNormalizationFormula').value;
+            const result = await api(base + '/versions/' + versionId + '/scoring-config', 'PUT', {
+                scoring_model: model,
+                scoring: {normalization: {formula}},
+            });
+            await selectVersion(versionId);
+            syncItemSectionMode();
+            feedback('Model penskoran ' + (result.scoring_model === 'MANUAL' ? 'MANUAL' : 'MATRIX') + ' disimpan untuk versi ini.');
         } catch (error) { feedback(error.message, true); }
     });
 
