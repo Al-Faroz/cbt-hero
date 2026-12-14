@@ -228,7 +228,8 @@ class PsychologyImportService
                 $payload = json_decode((string) $row['payload_json'], true);
                 if (is_array($payload)) {
                     foreach (['score_map' => 'dimension_code', 'dimension_map' => 'dimension_code'] as $mapKey => $codeKey) {
-                        foreach (($payload[$mapKey] ?? []) as &$mapping) {
+                        if (!isset($payload[$mapKey]) || !is_array($payload[$mapKey])) continue;
+                        foreach ($payload[$mapKey] as &$mapping) {
                             if (is_array($mapping) && isset($mapping[$codeKey])) {
                                 $mapping['dimension_id'] = $dimensionCodeMap[strtoupper((string) $mapping[$codeKey])] ?? 0;
                                 unset($mapping[$codeKey]);
@@ -504,7 +505,8 @@ class PsychologyImportService
             foreach ($rows as $row) {
                 $payload = json_decode((string) $row['payload_json'], true) ?: [];
                 foreach (['score_map' => 'dimension_code', 'dimension_map' => 'dimension_code'] as $mapKey => $codeKey) {
-                    foreach (($payload[$mapKey] ?? []) as &$mapping) {
+                    if (!isset($payload[$mapKey]) || !is_array($payload[$mapKey])) continue;
+                    foreach ($payload[$mapKey] as &$mapping) {
                         if (is_array($mapping) && isset($mapping[$codeKey])) {
                             $mapping['dimension_id'] = $dimensionCodeMap[strtoupper((string) $mapping[$codeKey])] ?? 0;
                             unset($mapping[$codeKey]);
