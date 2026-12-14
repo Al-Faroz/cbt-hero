@@ -304,7 +304,7 @@ class PsychologyImportService
                                     }
                                     $tuple = $scoreKey . ':' . $dimensionId;
                                     $tupleKey = $tuple;
-                                    if (isset($matrixTuples[$tupleKey])) $errors[] = 'Matriks memiliki pasangan opsi/dimensi/peran duplikat.';
+                                    if (isset($matrixTuples[$tupleKey])) $errors[] = 'Matriks memiliki pasangan opsi dan dimensi yang duplikat.';
                                     $matrixTuples[$tupleKey] = true;
                                     $matrixRules[$scoreKey][$dimensionId][$role] = $points;
                                     if ($role === 'SELECT') {
@@ -771,7 +771,7 @@ class PsychologyImportService
                 $entryName = (string) ($entry['name'] ?? '');
                 $total += (int) ($entry['size'] ?? 0);
                 if ($total > self::MAX_UNCOMPRESSED) throw new RuntimeException('Ukuran hasil ekstraksi melebihi batas.');
-                $normalizedEntry = strtolower(str_replace('\\\\', '/', $entryName));
+                $normalizedEntry = strtolower(str_replace('\\', '/', $entryName));
                 if (str_contains($normalizedEntry, '..')
                     || str_contains($normalizedEntry, 'vbaproject')
                     || str_contains($normalizedEntry, '/embeddings/')
