@@ -193,7 +193,7 @@
         $('psychNewVersion').disabled = !state.instrument;
         $('psychVersion').disabled = !state.instrument;
         $('psychImportUpload').disabled = !state.version || state.version.status !== 'DRAFT' || Boolean(state.detail?.locked_at)
-            || !state.scoringModelConfirmed;
+            || !state.scoringModelConfirmed || state.hasStagedImports;
         const canDownloadTemplate = Boolean(state.version && state.version.status === 'DRAFT' && !state.detail?.locked_at
             && state.scoringModelConfirmed
             && (state.detail?.sections || []).length > 0 && (state.detail?.dimensions || []).length > 0);
