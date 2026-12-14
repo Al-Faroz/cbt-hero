@@ -237,6 +237,7 @@
         $('psychImportPreview').replaceChildren(); state.importJob=null; state.hasStagedImports=false; if(!versionId)return;
         const data=await api(base+'/versions/'+versionId+'/imports');
         state.hasStagedImports=(data.items||[]).some(job=>job.status!=='COMMITTED');
+        if (state.hasStagedImports) state.scoringModelConfirmed = true;
         if(data.items?.length){const latest=data.items[0];renderImportJob(await api(base+'/versions/'+versionId+'/imports/'+latest.id));}
     };
     const loadKegiatan = async () => {
