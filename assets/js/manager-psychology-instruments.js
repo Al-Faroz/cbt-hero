@@ -361,7 +361,8 @@
             $('psychItemScoreMap').value = '[]'; return;
         }
         const mostLeast = selectedItemResponseMode() === 'MOST_LEAST';
-        const allowedRoles = mostLeast ? ['', 'MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
+        const allowedRoles = mostLeast ? ['', 'MOST', 'LEAST', 'IGNORE']
+            : (selectedItemResponseMode() === 'SINGLE_CHOICE' ? ['SELECT', 'REVERSE', 'IGNORE'] : ['SELECT', 'IGNORE']);
         let rows = readScoreMap().filter(row =>
             options.some(option => String(option.option_key || '').trim().toUpperCase() === String(row.option_key || '').trim().toUpperCase())
             && dimensions.some(dim => Number(dim.id) === Number(row.dimension_id))
@@ -409,7 +410,9 @@
                     [['MOST','Sesuai (MOST)'],['LEAST','Tidak Sesuai (LEAST)'],['IGNORE','Abaikan (IGNORE)']]
                         .forEach(([value,labelText]) => role.add(new Option(labelText,value)));
                 } else {
-                    [['SELECT','Dipilih'],['REVERSE','Reverse'],['IGNORE','Abaikan']]
+                    (selectedItemResponseMode() === 'SINGLE_CHOICE'
+                        ? [['SELECT','Dipilih'],['REVERSE','Reverse'],['IGNORE','Abaikan']]
+                        : [['SELECT','Dipilih'],['IGNORE','Abaikan']])
                         .forEach(([value,labelText]) => role.add(new Option(labelText,value)));
                 }
                 role.value = score?.response_role || (mostLeast ? '' : 'SELECT');
