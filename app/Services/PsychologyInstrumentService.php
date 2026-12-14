@@ -955,6 +955,12 @@ class PsychologyInstrumentService
             ->orderBy('vi.sequence_no', 'ASC')->get()->getResultArray();
         $errors = [];
         $warnings = [];
+        $pendingImportJobs = (int) $db->table('psych_import_jobs')
+            ->where('psych_instrument_version_id', $versionId)
+            ->where('status <>', 'COMMITTED')->countAllResults();
+        if ($pendingImportJobs > 0) {
+            $errors[] = 'Masih ada dokumen impor pada staging yang belum di-commit. Selesaikan atau keluarkan seluruh staging sebelum publikasi.';
+        }
         if (!$sections) $errors[] = 'Instrumen belum memiliki section.';
         if (!$items) $errors[] = 'Instrumen belum memiliki item.';
         foreach ($sections as $section) {
