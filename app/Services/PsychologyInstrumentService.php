@@ -895,6 +895,10 @@ class PsychologyInstrumentService
                 $config['scoring']['normalization'] = ['formula' => $formula, 'scale_min' => 0, 'scale_max' => 100];
             }
 
+            if ($requestedModel !== null) {
+                $config['scoring'] = is_array($config['scoring'] ?? null) ? $config['scoring'] : [];
+                $config['scoring']['model_confirmed'] = true;
+            }
             $updates = [
                 'config_json' => $config ? json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null,
                 'fingerprint' => null,
@@ -1042,6 +1046,10 @@ class PsychologyInstrumentService
             }
         }
         $versionConfig = json_decode((string) ($version['config_json'] ?? ''), true);
+        $modelConfirmed = ($versionConfig['scoring']['model_confirmed'] ?? false) === true || count($items) > 0;
+        if (!$modelConfirmed) {
+            $errors[] = 'Pilih dan simpan model penskoran pada tahap Konfigurasi Penskoran sebelum melanjutkan.';
+        }
         $normalizationFormula = strtoupper((string) ($versionConfig['scoring']['normalization']['formula'] ?? ''));
         if ($normalizationFormula !== '' && $normalizationFormula !== 'PERCENT_OF_MAX') {
             $errors[] = 'Formula normalisasi scoring tidak didukung.';
