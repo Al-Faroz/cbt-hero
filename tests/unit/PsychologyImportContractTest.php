@@ -173,6 +173,28 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         }
     }
 
+
+    public function testDocxImporterRejectsImagesInHeaderAndOtherNonStatementParts(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'psych-docx-header-image-');
+        self::assertNotFalse($path);
+        $zip = new ZipArchive();
+        try {
+            self::assertTrue($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+            $zip->addFromString('word/header1.xml',
+                '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><w:p><a:blip/></w:p></w:hdr>');
+            $zip->close();
+            $mediaIds = [];
+            $method = new ReflectionMethod(PsychologyImportService::class, 'parseOffice');
+            $method->setAccessible(true);
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan.');
+            $method->invokeArgs(new PsychologyImportService(), [$path, 'docx', [], &$mediaIds]);
+        } finally {
+            @unlink($path);
+        }
+    }
+
     public function testPsychologyImporterHasNoExcelParserPath(): void
     {
         $source = file_get_contents(APPPATH . 'Services/PsychologyImportService.php');
