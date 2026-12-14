@@ -847,10 +847,8 @@
         try {
             const versionId = requireVersion();
             const model = $('psychScoringModel').value.toUpperCase();
-            const formula = $('psychNormalizationFormula').value;
             const result = await api(base + '/versions/' + versionId + '/scoring-config', 'PUT', {
                 scoring_model: model,
-                scoring: {normalization: {formula}},
             });
             await selectVersion(versionId);
             syncItemSectionMode();
