@@ -18,8 +18,10 @@ Tahap: D — Parser, staging, validasi, preview, dan commit DOCX-only
 3. **Alokasi dimensi dapat kosong/tidak lengkap.** Validasi sekarang mewajibkan seluruh dimensi versi tercantum tepat satu kali, tanpa duplikasi, bobot finite dan non-negatif, serta total tepat 100%. Berlaku untuk MATRIX dan MANUAL.
 4. **Kontrak tuple MOST_LEAST keliru.** Implementasi sebelumnya mengizinkan satu pasangan opsi-dimensi muncul beberapa kali dengan role berbeda dan mewajibkan MOST serta LEAST pada setiap tuple. Sekarang setiap pasangan opsi-dimensi hanya boleh muncul sekali dengan salah satu role MOST, LEAST, atau IGNORE. Nilai LEAST negatif tetap dipertahankan dan agregasi skor tetap langsung MOST + LEAST tanpa komplemen.
 5. **Validasi payload tidak tahan terhadap tipe data salah.** Array pilihan, pedoman skor, dan alokasi dimensi dinormalisasi aman sebelum iterasi; skor maksimum dan bobot diperiksa finite.
-6. **Paket Office berisiko.** Pemeriksaan ZIP diperketat untuk path traversal, makro, content type macro-enabled, ActiveX/objek tertanam, relasi eksternal, dan gambar pada header/footer/part Word selain area Pernyataan. Parser Excel internal yang tidak dipakai di jalur Psikologi dihapus; Bank Soal Akademik tidak disentuh.
+6. **Paket Office berisiko.** Pemeriksaan ZIP diperketat untuk path traversal, makro, content type macro-enabled, ActiveX/objek tertanam, relasi eksternal, dan gambar pada header/footer/part Word selain area Pernyataan. Relasi URI eksternal tanpa atribut TargetMode dan path ZIP absolut juga ditolak. Parser Excel internal yang tidak dipakai di jalur Psikologi dihapus; Bank Soal Akademik tidak disentuh.
 7. **Pesan kesalahan kurang menunjuk lokasi.** Setiap error validasi staging sekarang menyebut nomor baris Word, disertai alasan domain/field.
+8. **Race exclude/restore terhadap commit.** Exclude/restore sekarang mengunci versi, job, dan baris staging dengan urutan lock yang sama seperti commit, sehingga perubahan tidak dapat menyusul setelah job selesai di-commit.
+9. **Kode dimensi harus mengikuti snapshot versi.** Template, validasi, dan commit sekarang memakai kode dimensi snapshot versi (dengan fallback untuk data legacy), bukan kode master yang dapat berubah.
 
 ## Batas yang dipertahankan
 
@@ -40,6 +42,7 @@ Tahap: D — Parser, staging, validasi, preview, dan commit DOCX-only
 - Kontrak alokasi dimensi lengkap dan total 100%.
 - Kontrak tuple MOST_LEAST unik.
 - Penegasan tidak ada parser Excel Psikologi.
+- Kontrak urutan lock exclude/restore agar tidak berlomba dengan commit.
 - Fixture MOST_LEAST diperbarui agar satu tuple opsi-dimensi memiliki satu role.
 - MariaDB integration test untuk MATRIX valid/duplicate tuple, MANUAL tanpa MATRIX, MOST_LEAST dengan LEAST negatif, mismatch identitas, dan alokasi dimensi kosong.
 
