@@ -646,6 +646,11 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             }
             self::assertTrue($result['ok'], json_encode($result, JSON_UNESCAPED_UNICODE));
             self::assertGreaterThan(0, $jobId);
+            $duplicateUpload = (new \App\Services\PsychologyImportService())->upload(
+                $versionId, $uploaded, ['user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'phpunit']
+            );
+            self::assertFalse($duplicateUpload['ok']);
+            self::assertSame('IMPORT_STAGING_EXISTS', $duplicateUpload['code']);
             $lockedModel = (new \App\Services\PsychologyInstrumentService())->saveScoringConfig(
                 $versionId, ['scoring_model' => 'MATRIX'], ['user_id' => 0]
             );
