@@ -114,9 +114,9 @@ final class PsychologyRouteAuthorizationTest extends CIUnitTestCase
     {
         $routes = file_get_contents(APPPATH . 'Config/Routes.php');
         self::assertIsString($routes);
-        $participantStart = strpos($routes, "\$routes->group('api'");
-        self::assertNotFalse($participantStart);
-        $participantRoutes = substr($routes, $participantStart);
+        $participantEnd = strpos($routes, 'MANAGER REALM');
+        self::assertNotFalse($participantEnd);
+        $participantRoutes = substr($routes, 0, $participantEnd);
         self::assertStringNotContainsString("psychology/jadwal/", $participantRoutes);
         self::assertStringNotContainsString("psychology/results/", $participantRoutes);
 
