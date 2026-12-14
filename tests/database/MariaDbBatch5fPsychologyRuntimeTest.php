@@ -732,16 +732,18 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'scoring_model' => 'MATRIX',
             ]);
             $versionId = (int) $db->insertID();
-            $db->table('psych_dimension')->insert([
-                'psych_instrument_id' => $instrumentId,
-                'code' => 'DIM_' . $suffix,
-                'name' => 'Dimensi MOST_LEAST ' . $suffix,
+            $db->table('psych_dimension')->insertBatch([
+                ['psych_instrument_id' => $instrumentId, 'code' => 'DIM_A_' . $suffix, 'name' => 'Dimensi A MOST_LEAST ' . $suffix],
+                ['psych_instrument_id' => $instrumentId, 'code' => 'DIM_B_' . $suffix, 'name' => 'Dimensi B MOST_LEAST ' . $suffix],
             ]);
-            $dimensionId = (int) $db->insertID();
-            $db->table('psych_version_dimension')->insert([
-                'psych_instrument_version_id' => $versionId,
-                'psych_dimension_id' => $dimensionId,
-                'sort_order' => 1,
+            $dimensionIds = array_map('intval', array_column(
+                $db->table('psych_dimension')->select('id')->where('psych_instrument_id', $instrumentId)->orderBy('id', 'ASC')->get()->getResultArray(),
+                'id'
+            ));
+            [$dimensionAId, $dimensionBId] = $dimensionIds;
+            $db->table('psych_version_dimension')->insertBatch([
+                ['psych_instrument_version_id' => $versionId, 'psych_dimension_id' => $dimensionAId, 'sort_order' => 1],
+                ['psych_instrument_version_id' => $versionId, 'psych_dimension_id' => $dimensionBId, 'sort_order' => 2],
             ]);
             $db->table('psych_section')->insert([
                 'psych_instrument_version_id' => $versionId,
@@ -761,7 +763,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'item_type' => 'MOST_LEAST',
                 'content_html' => '<p>Uji guard konfirmasi model.</p>',
                 'sequence_no' => 1,
-                'max_point' => 2,
+                'max_point' => 1,
                 'reverse_scoring' => false,
                 'options' => [
                     ['option_key' => 'A', 'content_html' => 'Pernyataan A'],
@@ -789,12 +791,15 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                     ['option_key' => 'B', 'content_html' => 'Pernyataan B'],
                 ],
                 'score_map' => [
-                    ['option_key' => 'A', 'dimension_id' => $dimensionId, 'response_role' => 'MOST', 'points' => 2],
-                    ['option_key' => 'A', 'dimension_id' => $dimensionId, 'response_role' => 'LEAST', 'points' => -1],
-                    ['option_key' => 'B', 'dimension_id' => $dimensionId, 'response_role' => 'MOST', 'points' => 1],
-                    ['option_key' => 'B', 'dimension_id' => $dimensionId, 'response_role' => 'LEAST', 'points' => 0],
+                    ['option_key' => 'A', 'dimension_id' => $dimensionAId, 'response_role' => 'MOST', 'points' => 2],
+                    ['option_key' => 'A', 'dimension_id' => $dimensionBId, 'response_role' => 'LEAST', 'points' => -1],
+                    ['option_key' => 'B', 'dimension_id' => $dimensionAId, 'response_role' => 'LEAST', 'points' => -1],
+                    ['option_key' => 'B', 'dimension_id' => $dimensionBId, 'response_role' => 'MOST', 'points' => 1],
                 ],
-                'dimension_map' => [],
+                'dimension_map' => [
+                    ['dimension_id' => $dimensionAId, 'weight_percent' => 50],
+                    ['dimension_id' => $dimensionBId, 'weight_percent' => 50],
+                ],
             ], ['user_id' => 0]);
             self::assertTrue($created['ok'], $created['message'] ?? 'Item MOST_LEAST harus dapat dibuat.');
             $lockedModel = $service->saveScoringConfig($versionId, ['scoring_model' => 'MANUAL'], ['user_id' => 0]);
