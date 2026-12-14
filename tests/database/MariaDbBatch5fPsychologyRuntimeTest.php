@@ -16,7 +16,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
         }
 
         $db = Database::connect('tests');
-        $db->transBegin();
+        // Keep committed fixture data for the multi-transaction end-to-end lifecycle.
 
         try {
             $suffix = bin2hex(random_bytes(6));
@@ -498,7 +498,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $this->assertFalse($operatorFinalize['ok']);
             $this->assertSame('FORBIDDEN', $operatorFinalize['code']);
         } finally {
-            $db->transRollback();
+            // Disposable MariaDB CI database; committed fixture rows use unique suffixes.
         }
     }
     public function testVersionAwareWordTemplateUsesDraftSectionsDimensionsAndPlannedCounts(): void
