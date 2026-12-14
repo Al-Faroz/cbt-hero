@@ -796,13 +796,20 @@ class PsychologyImportService
                 if (str_contains($normalizedEntry, '..')
                     || str_contains($normalizedEntry, 'vbaproject')
                     || str_contains($normalizedEntry, '/embeddings/')
+                    || str_contains($normalizedEntry, '/activex/')
                     || str_starts_with($normalizedEntry, 'word/embeddings/')) {
                     throw new RuntimeException('Path traversal, makro, atau objek tertanam tidak didukung.');
                 }
                 if (strtolower($entryName) === '[content_types].xml') {
                     $contentTypes = $zip->getFromIndex($i);
-                    if (is_string($contentTypes) && preg_match('/macroEnabled|vbaProject|oleObject/i', $contentTypes)) {
+                    if (is_string($contentTypes) && preg_match('/macroEnabled|vbaProject|oleObject|activeX/i', $contentTypes)) {
                         throw new RuntimeException('Dokumen bermakro atau berisi objek tertanam tidak didukung.');
+                    }
+                }
+                if (preg_match('~^word/(?!document\\.xml$).+\\.xml$~i', $entryName)) {
+                    $partXml = $zip->getFromIndex($i);
+                    if (is_string($partXml) && preg_match('/<(?:[A-Za-z0-9_]+:)?(?:blip|imagedata)\\b/i', $partXml)) {
+                        throw new RuntimeException('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan.');
                     }
                 }
                 if (str_ends_with(strtolower($entryName), '.rels')) {
