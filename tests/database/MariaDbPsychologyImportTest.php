@@ -32,7 +32,7 @@ final class MariaDbPsychologyImportTest extends CIUnitTestCase
             $db->table('psych_instrument')->insert([
                 'kegiatan_id' => (int) $db->insertID(),
                 'nama' => 'Instrumen Import ' . $suffix,
-                'category' => 'LEARNING_HABITS',
+                'category' => 'LEARNING_STYLE',
                 'status' => 'DRAFT',
                 'scoring_model' => 'MATRIX',
             ]);
