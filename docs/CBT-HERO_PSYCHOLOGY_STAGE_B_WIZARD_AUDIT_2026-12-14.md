@@ -94,7 +94,7 @@ Navigasi tahap menggunakan guard:
 ## 6. Temuan tersisa sebelum Tahap B dapat dinyatakan PASS
 
 - PHPUnit full unit suite PASS pada PHP 8.2 dan 8.3: 45 tests, 371 assertions. Regression contracts PASS pada kedua versi PHP.
-- MariaDB 10.4 Batch 5F dan 5G PASS pada checkpoint aplikasi `8b5514a`; workflow ulang pada commit CI `c62a10b` sedang menyelesaikan verifikasi migrasi/runtime.
+- MariaDB 10.4 Batch 5F versioning/runtime dan Batch 5G ordered migrations/runtime PASS pada workflow CI commit `c62a10b`.
 - Uji navigasi delapan tahap pada browser, termasuk guard dan perpindahan maju/mundur.
 - Uji perubahan MATRIX ↔ MANUAL sebelum butir dibuat dan penolakan perubahan setelah butir dibuat.
 - Uji bahwa model MANUAL tidak menampilkan/mengirim matriks pada Manual Editor dan DOCX.
