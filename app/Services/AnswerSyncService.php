@@ -20,7 +20,6 @@ class AnswerSyncService
         try {
             $ownership = new AttemptOwnershipService();
             $attempt = $ownership->owned($db, $participantId, $attemptId, true);
-            if (!$db->transStatus()) throw new \RuntimeException('SYNC_STAGE_OWNED DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());
             if ($attempt === null) {
                 $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Attempt tidak ditemukan.');
             }
@@ -56,7 +55,6 @@ class AnswerSyncService
                     ->join('psych_item_revision AS pir', 'pir.id = pai.psych_item_revision_id')
                     ->where('pai.prepared_assignment_id', (int) $attempt['prepared_assignment_id'])
                     ->whereIn('pai.id', $itemIds)->get()->getResultArray() : [];
-                if (!$db->transStatus()) throw new \RuntimeException('SYNC_STAGE_ITEMS DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());
                 foreach ($itemRows as &$psychItem) {
                     $meta = json_decode((string) ($psychItem['metadata_json'] ?? ''), true);
                     $psychItem['question_type'] = is_array($meta) ? (string) ($meta['runtime_question_type'] ?? '') : '';
@@ -111,10 +109,7 @@ class AnswerSyncService
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('error', 'Answer Sync gagal: {message}', ['message' => $e->getMessage()]);
-            $message = ENVIRONMENT === 'testing'
-                ? $e->getMessage() . ' DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery()
-                : 'Jawaban belum dapat disinkronkan. Coba kembali.';
-            return $this->error(409, 'SYNC_FAILED', $message);
+            return $this->error(409, 'SYNC_FAILED', 'Jawaban belum dapat disinkronkan. Coba kembali.');
         }
     }
 
@@ -151,7 +146,6 @@ class AnswerSyncService
             ->where('attempt_id', (int) $attempt['id'])
             ->where('mutation_id', $mutationId)
             ->get()->getRowArray();
-        if (!$db->transStatus()) throw new \RuntimeException('SYNC_STAGE_LEDGER DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());
         $payloadHash = $this->mutationPayloadHash(
             $itemId,
             $clientRevision,
@@ -183,7 +177,6 @@ class AnswerSyncService
 
         $existing = $db->table('attempt_response')->where('attempt_id', (int) $attempt['id'])
             ->where('prepared_assignment_item_id', $itemId)->get()->getRowArray();
-        if (!$db->transStatus()) throw new \RuntimeException('SYNC_STAGE_EXISTING DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());
         if ($existing !== null
             && (int) $existing['client_revision'] === 0
             && $existing['answer_payload'] === null
@@ -266,7 +259,6 @@ class AnswerSyncService
         } else {
             $db->table('attempt_response')->where('id', (int) $existing['id'])->update($values);
         }
-        if (!$db->transStatus()) throw new \RuntimeException('SYNC_STAGE_RESPONSE_WRITE DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());
 
         $db->table('attempt_answer_mutations')->insert([
             'attempt_id' => (int) $attempt['id'],
@@ -276,7 +268,6 @@ class AnswerSyncService
             'server_revision' => $serverRevision,
             'payload_hash' => $payloadHash,
         ]);
-        if (!$db->transStatus()) throw new \RuntimeException('SYNC_STAGE_LEDGER_WRITE DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());
 
         $baseAck['accepted'] = true;
         $baseAck['server_revision'] = $serverRevision;
