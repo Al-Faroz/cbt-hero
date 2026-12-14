@@ -41,6 +41,7 @@ Tahap: D — Parser, staging, validasi, preview, dan commit DOCX-only
 - Kontrak tuple MOST_LEAST unik.
 - Penegasan tidak ada parser Excel Psikologi.
 - Fixture MOST_LEAST diperbarui agar satu tuple opsi-dimensi memiliki satu role.
+- MariaDB integration test untuk MATRIX valid/duplicate tuple, MANUAL tanpa MATRIX, MOST_LEAST dengan LEAST negatif, mismatch identitas, dan alokasi dimensi kosong.
 
 ## Status verifikasi
 
