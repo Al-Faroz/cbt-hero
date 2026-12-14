@@ -184,6 +184,7 @@ class AnswerSyncService
 
         $existing = $db->table('attempt_response')->where('attempt_id', (int) $attempt['id'])
             ->where('prepared_assignment_item_id', $itemId)->get()->getRowArray();
+        if (!$db->transStatus()) throw new \RuntimeException('SYNC_STAGE_EXISTING DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());
         if ($existing !== null
             && (int) $existing['client_revision'] === 0
             && $existing['answer_payload'] === null
