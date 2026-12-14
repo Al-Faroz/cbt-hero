@@ -146,7 +146,10 @@ class PsychologyImportService
         $job = $this->findJob($db, $versionId, $jobId);
         if ($job === null) return $this->error(404, 'NOT_FOUND', 'Job impor tidak ditemukan.');
         if ($job['status'] === 'COMMITTED') return $this->job($versionId, $jobId);
-        $version = $db->table('psych_instrument_version')->where('id', $versionId)->get()->getRowArray();
+        $version = $db->table('psych_instrument_version AS v')
+            ->select('v.*, i.nama, i.category')
+            ->join('psych_instrument AS i', 'i.id = v.psych_instrument_id')
+            ->where('v.id', $versionId)->get()->getRowArray();
         if ($version === null || $version['status'] !== 'DRAFT' || $version['locked_at'] !== null)
             return $this->error(423, 'VERSION_LOCKED', 'Versi tidak lagi dapat menerima impor.');
 
@@ -198,8 +201,8 @@ class PsychologyImportService
                         || (int) ($docSection['planned_count'] ?? 0) !== $planned) {
                         $documentErrors[] = 'Informasi Bagian ' . (string) $section['name'] . ' pada DOCX tidak cocok dengan konfigurasi versi tujuan.';
                     }
-                    if (($sectionCounts[$sectionKey] ?? 0) > $planned) {
-                        $documentErrors[] = 'Jumlah butir pada Bagian ' . (string) $section['name'] . ' melebihi rencana ' . $planned . ' butir.';
+                    if (($sectionCounts[$sectionKey] ?? 0) !== $planned) {
+                        $documentErrors[] = 'Jumlah slot pada Bagian ' . (string) $section['name'] . ' harus tepat ' . $planned . ' butir sesuai template; ditemukan ' . (int) ($sectionCounts[$sectionKey] ?? 0) . '.';
                     }
                 }
                 foreach ($documentSections as $documentSectionKey => $_documentSection) {
