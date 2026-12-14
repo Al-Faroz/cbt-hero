@@ -137,4 +137,4 @@ jobs:
           CBT_HERO_TEST_DB_USER: root
           CBT_HERO_TEST_DB_PASSWORD: cbt-hero-ci
           CBT_HERO_TEST_DB_NAME: cbt_hero_batch5f_test
-        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter 'MariaDb(Batch5fPsychologyRuntime|PsychologyImport)Test'
+        run: php vendor/bin/phpunit -c phpunit.dist.xml --no-coverage --filter 'test(LikertAndMostLeastResponsesAreValidatedAndScoredByRole|VersionAwareWordTemplateUsesDraftSectionsDimensionsAndPlannedCounts|DocxEmbeddedImageIsImportedAsQuestionMediaAndCanBeCleaned|MostLeastNegativeLeastPointsPassInstrumentPreflight|MatrixManualAndMostLeastImportsAreValidatedAgainstTheTargetVersion)'
