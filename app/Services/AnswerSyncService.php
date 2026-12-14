@@ -109,7 +109,9 @@ class AnswerSyncService
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('error', 'Answer Sync gagal: {message}', ['message' => $e->getMessage()]);
-            $message = ENVIRONMENT === 'testing' ? $e->getMessage() : 'Jawaban belum dapat disinkronkan. Coba kembali.';
+            $message = ENVIRONMENT === 'testing'
+                ? $e->getMessage() . ' DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery()
+                : 'Jawaban belum dapat disinkronkan. Coba kembali.';
             return $this->error(409, 'SYNC_FAILED', $message);
         }
     }
