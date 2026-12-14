@@ -139,6 +139,85 @@
                 </div>
                 </div>
 
+            <div class="row g-3" data-psych-step-panel="scoring">
+                <div class="col-12">
+                    <section class="manager-section-card" id="psychScoringPanel">
+                        <div class="card-body">
+                            <h2 class="fs-6 mb-2">Model Penskoran</h2>
+                            <p class="small text-secondary mb-2">MATRIX: pilihan respons memiliki nilai pada dimensi sesuai matriks yang ditetapkan penyusun. MANUAL: penilaian dilakukan oleh penilai berwenang sesuai kontrak manual scoring.</p>
+                            <form id="psychScoringModelForm" class="row g-2 align-items-end mb-3">
+                                <div class="col-md-8">
+                                    <label class="cbt-form-label" for="psychScoringModel">Pilih Model</label>
+                                    <select class="form-select" id="psychScoringModel" required>
+                                        <option value="MATRIX">MATRIX — penskoran berdasarkan matriks</option>
+                                        <option value="MANUAL">MANUAL — dinilai penilai berwenang</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4"><button class="btn btn-outline-primary w-100" type="submit" id="psychSaveScoringModel">Simpan Model</button></div>
+                            </form>
+                            <div class="small text-secondary mb-3" id="psychScoringModelHelp">Pilih model sebelum mulai menyusun butir.</div>
+                            <h2 class="fs-6 mb-2">Normalisasi Skor</h2>
+                            <p class="small text-secondary">Normalisasi opsional dan terpisah dari norma kategori. PERCENT_OF_MAX mengubah skor mentah menjadi skala 0–100 berdasarkan maksimum teoritis instrumen/dimensi.</p>
+                            <form id="psychScoringConfigForm" class="row g-2 align-items-end">
+                                <div class="col-md-6">
+                                    <label class="cbt-form-label" for="psychNormalizationFormula">Formula</label>
+                                    <select class="form-select" id="psychNormalizationFormula">
+                                        <option value="">Tidak digunakan</option>
+                                        <option value="PERCENT_OF_MAX">Persentase dari skor maksimum (0–100)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <button class="btn btn-outline-primary" type="submit" id="psychSaveScoringConfig">Simpan Kebijakan Penskoran</button>
+                                </div>
+                            </form>
+                            <div class="small text-secondary mt-2">Kebijakan tersimpan pada versi instrumen dan menjadi bagian fingerprint. Hanya dapat diubah selama versi DRAFT dan belum terkunci.</div>
+                        </div>
+                    </section>
+                </div>
+                <div class="col-12">
+                    <section class="manager-section-card">
+                        <div class="card-body">
+                            <h2 class="fs-6 mb-3">Norma Versi</h2>
+                            <p class="small text-secondary">Gunakan kunci populasi yang konsisten (huruf/angka/titik/garis bawah). Kosong berarti norma umum. Penerapan norma tetap mengikuti kecocokan populasi yang dibekukan saat Preparation.</p>
+                            <form id="psychNormForm" class="row g-2">
+                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormDimension">Dimensi</label><select class="form-select" id="psychNormDimension"><option value="">Total</option></select></div>
+                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormGroup">Kunci Populasi</label><input class="form-control" id="psychNormGroup" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" placeholder="MISAL: KELAS_7"></div>
+                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormMin">Skor Minimum</label><input class="form-control" id="psychNormMin" type="number" step="0.01"></div>
+                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormMax">Skor Maksimum</label><input class="form-control" id="psychNormMax" type="number" step="0.01"></div>
+                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormCategory">Kategori</label><input class="form-control" id="psychNormCategory" required></div>
+                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormOrder">Urutan</label><input class="form-control" id="psychNormOrder" type="number" min="0" value="1"></div>
+                                <div class="col-12"><label class="cbt-form-label" for="psychNormInterpretation">Interpretasi</label><textarea class="form-control" id="psychNormInterpretation" rows="2"></textarea></div>
+                                <div class="col-12"><button class="btn btn-outline-primary" type="submit">Tambah Norma</button></div>
+                            </form>
+                        </div>
+                    </section>
+                </div>
+                <div class="col-12">
+                    <button class="btn btn-cbt-primary" type="button" data-psych-step-target="summary">Lanjut ke Ringkasan</button>
+                </div>
+            </div>
+
+            <section class="manager-section-card mt-3" data-psych-step-panel="summary">
+                <div class="card-body">
+                    <h2 class="fs-6 mb-3">Ringkasan Instrumen</h2>
+                    <div id="psychVersionDetail" class="small text-secondary">Pilih versi instrumen untuk melihat ringkasan.</div>
+                    <button class="btn btn-cbt-primary mt-3" type="button" data-psych-step-target="template">Lanjut ke Template Word</button>
+                </div>
+            </section>
+            <section class="manager-section-card mb-3" id="psychTemplatePanel" data-psych-step-panel="template">
+                <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+                    <div><h3 class="h6 mb-1">Template Word</h3>
+                        <p class="small text-secondary mb-2">Unduh template dari versi DRAFT terpilih. Kerangka mengikuti Bagian, Dimensi, model penskoran, dan jumlah butir yang direncanakan.</p>
+                        <a href="#" id="psychDownloadTemplate" aria-disabled="true">Unduh Template Word sesuai Versi</a>
+                        <details class="small mt-2"><summary>Panduan pedoman skor dan alokasi dimensi</summary>
+                            <p class="mb-1">Pedoman skor: isi tabel pada setiap butir, satu baris untuk setiap kombinasi opsi dan dimensi. Untuk MOST_LEAST gunakan peran MOST, LEAST, atau IGNORE; poin LEAST boleh negatif.</p>
+                            <p class="mb-1">Alokasi dimensi: isi bobot pada tabel dimensi yang disediakan. Total bobot seluruh dimensi harus 100%.</p>
+                            <p class="mb-0">Gambar pernyataan: JPG/PNG/WebP, maksimal 20 gambar, 5 MB per gambar dan 10 MB total hasil ekstraksi. Batas dokumen Word 5 MB tetap berlaku.</p>
+                        </details>
+                    </div><span class="badge text-bg-warning">Maks. 200 butir / DOCX 5 MB</span>
+                <button class="btn btn-cbt-primary mt-3" type="button" data-psych-step-target="import">Lanjut ke Isi & Impor Butir</button>
+                </div>
+                </section>
             <div class="row g-3" data-psych-step-panel="import">
                 <div class="col-12">
                     <section class="manager-section-card" id="psychItemsPanel">
@@ -214,78 +293,6 @@
                     </section>
                 </div>
                 </div>
-            <div class="row g-3" data-psych-step-panel="scoring">
-                <div class="col-12">
-                    <section class="manager-section-card" id="psychScoringPanel">
-                        <div class="card-body">
-                            <h2 class="fs-6 mb-2">Model Penskoran</h2>
-                            <p class="small text-secondary mb-2">MATRIX: pilihan respons memiliki nilai pada dimensi sesuai matriks yang ditetapkan penyusun. MANUAL: penilaian dilakukan oleh penilai berwenang sesuai kontrak manual scoring.</p>
-                            <form id="psychScoringModelForm" class="row g-2 align-items-end mb-3">
-                                <div class="col-md-8">
-                                    <label class="cbt-form-label" for="psychScoringModel">Pilih Model</label>
-                                    <select class="form-select" id="psychScoringModel" required>
-                                        <option value="MATRIX">MATRIX — penskoran berdasarkan matriks</option>
-                                        <option value="MANUAL">MANUAL — dinilai penilai berwenang</option>
-                                    </select>
-                                </div>
-                                <div class="col-md-4"><button class="btn btn-outline-primary w-100" type="submit" id="psychSaveScoringModel">Simpan Model</button></div>
-                            </form>
-                            <div class="small text-secondary mb-3" id="psychScoringModelHelp">Pilih model sebelum mulai menyusun butir.</div>
-                            <h2 class="fs-6 mb-2">Normalisasi Skor</h2>
-                            <p class="small text-secondary">Normalisasi opsional dan terpisah dari norma kategori. PERCENT_OF_MAX mengubah skor mentah menjadi skala 0–100 berdasarkan maksimum teoritis instrumen/dimensi.</p>
-                            <form id="psychScoringConfigForm" class="row g-2 align-items-end">
-                                <div class="col-md-6">
-                                    <label class="cbt-form-label" for="psychNormalizationFormula">Formula</label>
-                                    <select class="form-select" id="psychNormalizationFormula">
-                                        <option value="">Tidak digunakan</option>
-                                        <option value="PERCENT_OF_MAX">Persentase dari skor maksimum (0–100)</option>
-                                    </select>
-                                </div>
-                                <div class="col-md-6">
-                                    <button class="btn btn-outline-primary" type="submit" id="psychSaveScoringConfig">Simpan Kebijakan Penskoran</button>
-                                </div>
-                            </form>
-                            <div class="small text-secondary mt-2">Kebijakan tersimpan pada versi instrumen dan menjadi bagian fingerprint. Hanya dapat diubah selama versi DRAFT dan belum terkunci.</div>
-                        </div>
-                    </section>
-                </div>
-                <div class="col-12">
-                    <section class="manager-section-card">
-                        <div class="card-body">
-                            <h2 class="fs-6 mb-3">Norma Versi</h2>
-                            <p class="small text-secondary">Gunakan kunci populasi yang konsisten (huruf/angka/titik/garis bawah). Kosong berarti norma umum. Penerapan norma tetap mengikuti kecocokan populasi yang dibekukan saat Preparation.</p>
-                            <form id="psychNormForm" class="row g-2">
-                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormDimension">Dimensi</label><select class="form-select" id="psychNormDimension"><option value="">Total</option></select></div>
-                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormGroup">Kunci Populasi</label><input class="form-control" id="psychNormGroup" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" placeholder="MISAL: KELAS_7"></div>
-                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormMin">Skor Minimum</label><input class="form-control" id="psychNormMin" type="number" step="0.01"></div>
-                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormMax">Skor Maksimum</label><input class="form-control" id="psychNormMax" type="number" step="0.01"></div>
-                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormCategory">Kategori</label><input class="form-control" id="psychNormCategory" required></div>
-                                <div class="col-md-2"><label class="cbt-form-label" for="psychNormOrder">Urutan</label><input class="form-control" id="psychNormOrder" type="number" min="0" value="1"></div>
-                                <div class="col-12"><label class="cbt-form-label" for="psychNormInterpretation">Interpretasi</label><textarea class="form-control" id="psychNormInterpretation" rows="2"></textarea></div>
-                                <div class="col-12"><button class="btn btn-outline-primary" type="submit">Tambah Norma</button></div>
-                            </form>
-                        </div>
-                    </section>
-                </div>
-                <div class="col-12">
-                    <button class="btn btn-cbt-primary" type="button" data-psych-step-target="summary">Lanjut ke Ringkasan</button>
-                </div>
-            </div>
-
-            <section class="manager-section-card mb-3" id="psychTemplatePanel" data-psych-step-panel="template">
-                <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
-                    <div><h3 class="h6 mb-1">Template Word</h3>
-                        <p class="small text-secondary mb-2">Unduh template dari versi DRAFT terpilih. Kerangka mengikuti Bagian, Dimensi, model penskoran, dan jumlah butir yang direncanakan.</p>
-                        <a href="#" id="psychDownloadTemplate" aria-disabled="true">Unduh Template Word sesuai Versi</a>
-                        <details class="small mt-2"><summary>Panduan pedoman skor dan alokasi dimensi</summary>
-                            <p class="mb-1">Pedoman skor: isi tabel pada setiap butir, satu baris untuk setiap kombinasi opsi dan dimensi. Untuk MOST_LEAST gunakan peran MOST, LEAST, atau IGNORE; poin LEAST boleh negatif.</p>
-                            <p class="mb-1">Alokasi dimensi: isi bobot pada tabel dimensi yang disediakan. Total bobot seluruh dimensi harus 100%.</p>
-                            <p class="mb-0">Gambar pernyataan: JPG/PNG/WebP, maksimal 20 gambar, 5 MB per gambar dan 10 MB total hasil ekstraksi. Batas dokumen Word 5 MB tetap berlaku.</p>
-                        </details>
-                    </div><span class="badge text-bg-warning">Maks. 200 butir / DOCX 5 MB</span>
-                <button class="btn btn-cbt-primary mt-3" type="button" data-psych-step-target="import">Lanjut ke Isi & Impor Butir</button>
-                </div>
-                </section>
             <section class="manager-section-card mb-3" id="psychImportPanel" data-psych-step-panel="import">
                 <div class="card-body">
                     <h3 class="h6 mb-1">Impor Butir dari Word</h3>
@@ -310,13 +317,6 @@
                         <button class="btn btn-cbt-primary" type="button" id="psychPublish" disabled>Publikasikan Versi</button>
                     </div>
                     <div id="psychPreflightResult" class="small mt-3" aria-live="polite"></div>
-                </div>
-            </section>
-            <section class="manager-section-card mt-3" data-psych-step-panel="summary">
-                <div class="card-body">
-                    <h2 class="fs-6 mb-3">Ringkasan Instrumen</h2>
-                    <div id="psychVersionDetail" class="small text-secondary">Pilih versi instrumen untuk melihat ringkasan.</div>
-                    <button class="btn btn-cbt-primary mt-3" type="button" data-psych-step-target="template">Lanjut ke Template Word</button>
                 </div>
             </section>
         </div>
