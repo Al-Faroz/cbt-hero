@@ -43,4 +43,17 @@ Unit contract tests ditambahkan untuk:
 - item TEXT/MANUAL tanpa opsi dan matrix dengan alokasi dimensi lengkap;
 - kontrak UI MOST_LEAST satu role eksplisit per tuple.
 
-Status verifikasi source, PHPUnit, JavaScript syntax, MariaDB integration, dan CI dicatat terpisah setelah workflow PR selesai. Browser/operator acceptance belum diklaim.
+## Hasil CI PR #39
+
+Commit head: `928731ef11af584ba4d969c13bbc16ef61a7210b`
+
+- PHP 8.2 lint + JavaScript syntax + regression tests: PASS.
+- PHP 8.3 lint + JavaScript syntax + regression tests: PASS.
+- PHPUnit Psychology unit acceptance PHP 8.2: PASS (32 tests, 166 assertions).
+- PHPUnit Psychology unit acceptance PHP 8.3: PASS (32 tests, 166 assertions).
+- Batch 5G regression + full unit suite PHP 8.2: PASS (60 tests, 435 assertions).
+- Batch 5G regression + full unit suite PHP 8.3: PASS (60 tests, 435 assertions).
+- MariaDB 10.4 Psychology versioning migration/runtime: PASS.
+- MariaDB 10.4 ordered migrations + Psychology runtime acceptance: PASS, termasuk MOST_LEAST negative LEAST preflight.
+
+Browser/operator acceptance belum dilakukan dan tidak diklaim.
