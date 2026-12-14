@@ -48,7 +48,7 @@ final class PsychologyReportExportContractTest extends CIUnitTestCase
 
     public function testExportAuditDescriptionMatchesTheActualOutputFormat(): void
     {
-        $service = new App\\Services\\PsychologyResultService();
+        $service = new \\App\\Services\\PsychologyResultService();
         $method = new ReflectionMethod($service, 'exportActionDescription');
         self::assertSame('Mengekspor CSV', $method->invoke($service, 'CSV'));
         self::assertSame('Mengekspor Excel (XLSX)', $method->invoke($service, 'XLSX'));
@@ -59,7 +59,7 @@ final class PsychologyReportExportContractTest extends CIUnitTestCase
     {
         $source = file_get_contents(APPPATH . 'Services/PsychologyResultService.php');
         self::assertIsString($source);
-        self::assertStringContainsString("->where('op.root_jadwal_id', $jadwalId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')", $source);
+        self::assertStringContainsString("->where('op.root_jadwal_id', \$jadwalId)->where('a.status', 'FINISHED')->where('rs.result_type', 'PSYCHOLOGY')", $source);
         self::assertStringContainsString('PSYCHOLOGY_VERSION_MISMATCH', $source);
         self::assertStringContainsString('psych_dimension_result', $source);
         self::assertStringContainsString('total_normalized_score', $source);
