@@ -1,7 +1,7 @@
 <?php
 
-use App\\Services\\PsychologyItemContractValidator;
-use CodeIgniter\\Test\\CIUnitTestCase;
+use App\Services\PsychologyItemContractValidator;
+use CodeIgniter\Test\CIUnitTestCase;
 
 final class PsychologyItemContractValidatorTest extends CIUnitTestCase
 {
