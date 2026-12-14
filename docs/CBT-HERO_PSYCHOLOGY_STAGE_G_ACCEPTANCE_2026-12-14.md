@@ -63,6 +63,10 @@ CI berhasil menjalankan rangkaian automated acceptance pada MariaDB disposable. 
 
 Pada pengujian awal ditemukan workflow Batch 5F tidak menerapkan migration 6D payload_hash. Urutan disposable migration diperbaiki menjadi Schema → 6D idempotency ledger → 6D payload hash → 5F versioning → 5G → 5H → 5I. Tidak ada perubahan schema produksi.
 
+Hasil akhir CI diverifikasi ulang setelah diagnostic sementara dihapus:
+- Head PR final: `bc9f1ccfded3f4c9fa13e1a5c67f44e86b0c5f63` — seluruh 6 checks PASS.
+- PR #41 merged ke `main`: `6f6dba6c94c580dc895699a33da6fad130204126`.
+
 ## 4. Matriks automated acceptance
 
 | ID | Skenario | Bukti | Status |
@@ -131,8 +135,8 @@ Gunakan data uji yang tidak berisi data psikologis sensitif peserta nyata. Catat
 
 ## 8. Status penerimaan
 
-- Source/security hardening: PASS automated; menunggu rerun CI pada commit akhir setelah penghapusan diagnostic sementara.
-- Automated runtime E2E: PASS pada MariaDB 10.4 disposable.
+- Source/security hardening: PASS automated dan sudah merged melalui PR #41.
+- Automated runtime E2E: PASS pada MariaDB 10.4 disposable; CI final seluruh 6 checks PASS.
 - Browser/HTTP manual acceptance: BELUM DIJALANKAN.
 - Operator/guru usability acceptance: BELUM DIJALANKAN.
 - Full Stage G: **NOT YET PASS** sampai browser dan operator/guru menyelesaikan checklist BG-01–BG-22.
