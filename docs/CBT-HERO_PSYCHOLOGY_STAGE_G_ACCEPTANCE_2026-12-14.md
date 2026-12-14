@@ -50,11 +50,24 @@ Automated test memeriksa:
 - route peserta tidak mendaftarkan endpoint hasil Psikologi;
 - Live Scoring publik tidak membaca snapshot dimensi Psikologi.
 
-## 3. Matriks automated acceptance
+## 3. Hasil automated CI
+
+CI berhasil menjalankan rangkaian automated acceptance pada MariaDB disposable. Bukti run pada commit `05aa7d4658fee0783115f94b1c8b95e8661da0f8`:
+
+- PHP 8.2 dan PHP 8.3 lint + JavaScript syntax: PASS.
+- Psychology route authorization/norm/unit acceptance: PASS, masing-masing 34 tests / 192 assertions pada PHP 8.2 dan PHP 8.3.
+- Full unit regression: PASS, masing-masing 64 tests / 471 assertions pada PHP 8.2 dan PHP 8.3.
+- Batch 5G integration contracts: PASS, masing-masing 51 tests / 426 assertions pada PHP 8.2 dan PHP 8.3.
+- MariaDB 10.4 runtime lifecycle: PASS, 4 tests / 144 assertions.
+- MariaDB 10.4 versioning/import acceptance: PASS, 5 tests / 166 assertions.
+
+Pada pengujian awal ditemukan workflow Batch 5F tidak menerapkan migration 6D payload_hash. Urutan disposable migration diperbaiki menjadi Schema → 6D idempotency ledger → 6D payload hash → 5F versioning → 5G → 5H → 5I. Tidak ada perubahan schema produksi.
+
+## 4. Matriks automated acceptance
 
 | ID | Skenario | Bukti | Status |
 |---|---|---|---|
-| AG-01 | Preparation membekukan versi dan assignment | MariaDB service test | Menunggu CI branch |
+| AG-01 | Preparation membekukan versi dan assignment | MariaDB service test | PASS |
 | AG-02 | START melalui shared Attempt service | MariaDB service test | Menunggu CI branch |
 | AG-03 | Bootstrap menampilkan MOST_LEAST dan opsi | MariaDB service test | Menunggu CI branch |
 | AG-04 | Answer Sync ACK dan menyimpan {most, least} | MariaDB service test | Menunggu CI branch |
@@ -65,7 +78,7 @@ Automated test memeriksa:
 | AG-09 | Tidak ada hasil Psikologi di realm peserta/Public Live Scoring | Unit route/source regression | Menunggu CI branch |
 | AG-10 | Role permission ditegakkan pada service dan route | Unit + MariaDB | Menunggu CI branch |
 
-## 4. Checklist browser operator/guru — wajib dijalankan pada aplikasi hidup
+## 5. Checklist browser operator/guru — wajib dijalankan pada aplikasi hidup
 
 Gunakan data uji yang tidak berisi data psikologis sensitif peserta nyata. Catat browser/versi, viewport, role, waktu, hasil, screenshot/error, jumlah koreksi, dan pertanyaan operator.
 
@@ -94,7 +107,7 @@ Gunakan data uji yang tidak berisi data psikologis sensitif peserta nyata. Catat
 | BG-21 | Buka wizard, preview, editor, dan laporan pada viewport Android 360×800 | Tidak ada page overflow; kontrol dapat digunakan | BELUM DIUJI |
 | BG-22 | Periksa Public Live Scoring dan halaman selesai Peserta | Hasil Psikologi tidak muncul | BELUM DIUJI |
 
-## 5. Lembar catatan operator/guru
+## 6. Lembar catatan operator/guru
 
 | Data yang dicatat | Isian |
 |---|---|
@@ -109,19 +122,19 @@ Gunakan data uji yang tidak berisi data psikologis sensitif peserta nyata. Catat
 | Titik alur yang perlu perbaikan | Belum dicatat |
 | Keputusan penerimaan operator | BELUM DIUJI |
 
-## 6. Dump database dan keselamatan data
+## 7. Dump database dan keselamatan data
 
 - Tidak ada perubahan schema/migrasi pada Tahap G.
 - CI memakai database MariaDB disposable yang dibangun dari schema dan migrasi berurutan pada workflow; dump produksi tidak diperlukan untuk automated acceptance.
 - Jangan jalankan test destructive pada database lokal/produksi. Gunakan database uji terpisah dan data dummy.
 - Acceptance browser lokal dapat memakai data dummy yang dibuat melalui UI; jangan mengunggah data psikologis peserta nyata ke lingkungan uji.
 
-## 7. Status penerimaan
+## 8. Status penerimaan
 
-- Source/security hardening: diimplementasikan pada branch Tahap G; menunggu CI.
-- Automated runtime E2E: ditambahkan pada MariaDB disposable; menunggu CI.
+- Source/security hardening: PASS automated; menunggu rerun CI pada commit akhir setelah penghapusan diagnostic sementara.
+- Automated runtime E2E: PASS pada MariaDB 10.4 disposable.
 - Browser/HTTP manual acceptance: BELUM DIJALANKAN.
 - Operator/guru usability acceptance: BELUM DIJALANKAN.
-- Full Stage G: **NOT YET PASS** sampai seluruh gerbang di atas dibuktikan.
+- Full Stage G: **NOT YET PASS** sampai browser dan operator/guru menyelesaikan checklist BG-01–BG-22.
 
 Tidak ada klaim bahwa aplikasi lokal pengguna telah dijalankan atau bahwa operator/guru telah menguji alur. Tidak ada dump SQL produksi yang diminta karena pekerjaan automated saat ini tidak memerlukannya.
