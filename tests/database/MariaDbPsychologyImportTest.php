@@ -47,11 +47,13 @@ final class MariaDbPsychologyImportTest extends CIUnitTestCase
 
             $matrixVersion = $this->createVersion($db, $instrumentId, 1, 'v1', 'MATRIX', [$dimensionIds['DIM_A']]);
             $versionDimensions = $db->table('psych_version_dimension AS vd')
-                ->select('vd.psych_dimension_id, d.code')
+                ->select('vd.psych_dimension_id, vd.dimension_code_snapshot, d.code AS master_code')
                 ->join('psych_dimension AS d', 'd.id = vd.psych_dimension_id')
                 ->where('vd.psych_instrument_version_id', $matrixVersion)->get()->getResultArray();
             $this->assertCount(1, $versionDimensions);
-            $this->assertSame('DIM_A', $versionDimensions[0]['code']);
+            $this->assertSame('DIM_A', $versionDimensions[0]['dimension_code_snapshot']);
+            $db->table('psych_dimension')->where('id', $dimensionIds['DIM_A'])->update(['code' => 'DIM_A_RENAMED']);
+            $this->assertSame('DIM_A_RENAMED', $db->table('psych_dimension')->where('id', $dimensionIds['DIM_A'])->get()->getRowArray()['code']);
             $singlePayload = $this->singleChoicePayload('OBJ', 'ITEM_VALID', $dimensionRows[0]['code'], 1.0);
             $this->assertValidated($this->createJob($db, $matrixVersion, $singlePayload), 1);
 
@@ -98,9 +100,9 @@ final class MariaDbPsychologyImportTest extends CIUnitTestCase
                     ['option_key' => 'B', 'content_html' => '<p>Opsi B</p>'],
                 ],
                 'score_map' => [
-                    ['option_key' => 'A', 'dimension_code' => 'DIM_A', 'response_role' => 'MOST', 'points' => 2],
+                    ['option_key' => 'A', 'dimension_code' => 'DIM_A_RENAMED', 'response_role' => 'MOST', 'points' => 2],
                     ['option_key' => 'A', 'dimension_code' => 'DIM_B', 'response_role' => 'LEAST', 'points' => -1],
-                    ['option_key' => 'B', 'dimension_code' => 'DIM_A', 'response_role' => 'LEAST', 'points' => -1],
+                    ['option_key' => 'B', 'dimension_code' => 'DIM_A_RENAMED', 'response_role' => 'LEAST', 'points' => -1],
                     ['option_key' => 'B', 'dimension_code' => 'DIM_B', 'response_role' => 'MOST', 'points' => 2],
                 ],
                 'dimension_map' => [
@@ -113,7 +115,7 @@ final class MariaDbPsychologyImportTest extends CIUnitTestCase
             $manualVersion = $this->createVersion(
                 $db, $instrumentId, 3, 'v3', 'MANUAL', [$dimensionIds['DIM_A']], 'MANUAL'
             );
-            $manualPayload = $this->singleChoicePayload('MANUAL', 'ITEM_MANUAL', 'DIM_A', 1.0);
+            $manualPayload = $this->singleChoicePayload('MANUAL', 'ITEM_MANUAL', 'DIM_A_RENAMED', 1.0);
             $manualPayload['score_map'] = [];
             $this->assertValidated($this->createJob($db, $manualVersion, $manualPayload), 1);
         } finally {
