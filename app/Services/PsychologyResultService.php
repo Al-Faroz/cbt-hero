@@ -8,6 +8,9 @@ class PsychologyResultService
 {
     public function index(int $jadwalId, array $actor): array
     {
+        if (!(new PermissionService())->hasPermission((string) ($actor['role'] ?? ''), PermissionService::PSYCHOLOGY_RESULTS_VIEW)) {
+            return $this->error(403, 'FORBIDDEN', 'Anda tidak memiliki izin melihat hasil Psikologi.');
+        }
         if ($jadwalId < 1) return $this->error(422, 'JADWAL_REQUIRED', 'Pilih Jadwal Psikologi.');
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
@@ -132,6 +135,9 @@ class PsychologyResultService
 
     public function exportCsv(int $jadwalId, array $actor, string $format = 'CSV'): array
     {
+        if (!(new PermissionService())->hasPermission((string) ($actor['role'] ?? ''), PermissionService::PSYCHOLOGY_EXPORT)) {
+            return $this->error(403, 'FORBIDDEN', 'Anda tidak memiliki izin mengekspor hasil Psikologi.');
+        }
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
             ->select('j.id, j.kegiatan_id, j.psych_instrument_version_id, pi.nama AS instrument_name, v.version_label')
@@ -281,6 +287,9 @@ class PsychologyResultService
 
     public function pendingScoring(int $jadwalId, array $actor): array
     {
+        if (!(new PermissionService())->hasPermission((string) ($actor['role'] ?? ''), PermissionService::PSYCHOLOGY_SCORING)) {
+            return $this->error(403, 'FORBIDDEN', 'Anda tidak memiliki izin mengelola penilaian Psikologi.');
+        }
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
             ->select('j.id, j.results_finalized_at, j.psych_instrument_version_id, pi.nama AS instrument_name')
@@ -345,6 +354,9 @@ class PsychologyResultService
 
     public function detail(int $snapshotId, array $actor): array
     {
+        if (!(new PermissionService())->hasPermission((string) ($actor['role'] ?? ''), PermissionService::PSYCHOLOGY_RESPONSES_VIEW)) {
+            return $this->error(403, 'FORBIDDEN', 'Anda tidak memiliki izin melihat detail respons Psikologi.');
+        }
         $db = Database::connect();
         $header = $db->table('result_snapshot AS rs')
             ->select('rs.*, a.nomor_peserta_snapshot, a.nama_snapshot, a.rombel_snapshot, '
@@ -403,6 +415,9 @@ class PsychologyResultService
 
     public function auditHistory(int $jadwalId, array $actor): array
     {
+        if (!(new PermissionService())->hasPermission((string) ($actor['role'] ?? ''), PermissionService::PSYCHOLOGY_AUDIT_VIEW)) {
+            return $this->error(403, 'FORBIDDEN', 'Anda tidak memiliki izin melihat audit Psikologi.');
+        }
         if ($jadwalId < 1) return $this->error(422, 'JADWAL_REQUIRED', 'Pilih Jadwal Psikologi.');
         $db = Database::connect();
         $schedule = $db->table('jadwal AS j')
