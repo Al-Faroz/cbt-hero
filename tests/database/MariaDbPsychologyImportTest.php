@@ -106,7 +106,7 @@ final class MariaDbPsychologyImportTest extends CIUnitTestCase
                     ['option_key' => 'B', 'dimension_code' => 'DIM_B', 'response_role' => 'MOST', 'points' => 2],
                 ],
                 'dimension_map' => [
-                    ['dimension_code' => 'DIM_A', 'weight_percent' => 50],
+                    ['dimension_code' => 'DIM_A_RENAMED', 'weight_percent' => 50],
                     ['dimension_code' => 'DIM_B', 'weight_percent' => 50],
                 ],
             ];
