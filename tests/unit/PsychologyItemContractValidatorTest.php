@@ -79,6 +79,7 @@ final class PsychologyItemContractValidatorTest extends CIUnitTestCase
     {
         $payload = $this->payload([
             'item_type' => 'MOST_LEAST',
+            'max_point' => 1,
             'reverse_scoring' => false,
             'score_map' => [
                 ['option_key' => 'A', 'dimension_id' => 10, 'response_role' => 'MOST', 'points' => 2],
@@ -120,4 +121,14 @@ final class PsychologyItemContractValidatorTest extends CIUnitTestCase
             $payload, $this->section('TEXT', 'WRITTEN'), [10], 'MANUAL'
         ));
     }
+
+    public function testManualEditorMostLeastUsesOneExplicitRolePerOptionDimensionTuple(): void
+    {
+        $source = file_get_contents(FCPATH . 'assets/js/manager-psychology-instruments.js');
+        self::assertIsString($source);
+        self::assertStringContainsString("['MOST','Sesuai (MOST)'],['LEAST','Tidak Sesuai (LEAST)'],['IGNORE','Abaikan (IGNORE)']", $source);
+        self::assertStringNotContainsString("const requiredRoles = mostLeast ? ['MOST', 'LEAST']", $source);
+        self::assertStringContainsString("mostLeast ? '' : 'SELECT'", $source);
+    }
+
 }
