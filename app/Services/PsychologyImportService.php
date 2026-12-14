@@ -133,6 +133,7 @@ class PsychologyImportService
             ->where('psych_import_job_id', $jobId)->orderBy('row_no')->get()->getResultArray();
         foreach ($rows as &$row) {
             $row['payload'] = json_decode((string) $row['payload_json'], true) ?: [];
+            unset($row['payload']['__document_context']);
             $row['errors'] = json_decode((string) ($row['errors_json'] ?? ''), true) ?: [];
             unset($row['payload_json'], $row['errors_json']);
         }
@@ -186,6 +187,9 @@ class PsychologyImportService
                 $documentErrors[] = 'Identitas instrumen, kategori, versi, atau model penskoran DOCX tidak cocok dengan versi tujuan.';
             }
             $documentSections = $documentContext['sections'] ?? [];
+            if (!empty($documentContext['duplicate_sections'])) {
+                $documentErrors[] = 'DOCX memuat kode Bagian yang berulang: ' . implode(', ', $documentContext['duplicate_sections']) . '.';
+            }
             if (!is_array($documentSections) || count($documentSections) !== count($sectionMap)) {
                 $documentErrors[] = 'Susunan Bagian pada DOCX tidak cocok dengan versi tujuan.';
             } else {
@@ -983,7 +987,7 @@ class PsychologyImportService
             if ($text !== '') $lines[] = $text;
         }
         $context = ['instrument' => '', 'category' => '', 'version_label' => '', 'version_no' => 0,
-            'scoring_model' => '', 'sections' => []];
+            'scoring_model' => '', 'sections' => [], 'duplicate_sections' => []];
         foreach ($lines as $line) {
             if (preg_match('/^Instrumen:\\s*(.+)$/u', $line, $m)) $context['instrument'] = trim($m[1]);
             elseif (preg_match('/^Kategori:\\s*(.+)$/u', $line, $m)) $context['category'] = trim($m[1]);
@@ -992,6 +996,7 @@ class PsychologyImportService
             } elseif (preg_match('/^Model penskoran:\\s*(MATRIX|MANUAL)$/i', $line, $m)) {
                 $context['scoring_model'] = strtoupper($m[1]);
             } elseif (preg_match('/^Kode bagian:\\s*([A-Za-z0-9._:-]{1,64})\\s*[—-]\\s*tipe respons:\\s*([A-Z_]+)\\s*[—-]\\s*rencana:\\s*(\\d+)\\s*butir\\.?$/iu', $line, $m)) {
+                if (isset($context['sections'][$m[1]])) $context['duplicate_sections'][] = $m[1];
                 $context['sections'][$m[1]] = ['item_type' => strtoupper($m[2]), 'planned_count' => (int) $m[3]];
             }
         }
