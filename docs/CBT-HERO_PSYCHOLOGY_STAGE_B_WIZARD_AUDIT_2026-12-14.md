@@ -78,12 +78,12 @@ Navigasi tahap menggunakan guard:
 | Matriks Manual Editor dimulai kosong dan tidak memberi nilai default | PASS — source-level + contract test |
 | Preflight memblokir import staging yang belum di-commit | PASS — source-level + contract test |
 | Publikasi memerlukan preflight PASS | PASS — source-level + contract test |
-| PHPUnit Batch 5H authoring contract | PASS — GitHub Actions checkpoint kode `8e1087c` |
-| PHP lint 8.2 dan 8.3 | PASS — GitHub Actions checkpoint kode `8e1087c` |
-| JavaScript syntax check | PASS — GitHub Actions checkpoint kode `8e1087c` |
-| MariaDB 10.4 Batch 5F versioning/runtime | PASS — GitHub Actions checkpoint kode `8e1087c` |
-| MariaDB 10.4 Batch 5G ordered migrations/runtime | PASS — GitHub Actions checkpoint kode `8e1087c` |
-| Regression test urutan panel wizard dan upload staging lock | PASS — PHPUnit Batch 5H checkpoint kode `8e1087c` |
+| PHPUnit Batch 5H authoring contract | PASS — GitHub Actions checkpoint kode `8b5514a` |
+| PHP lint 8.2 dan 8.3 | PASS — GitHub Actions checkpoint kode `8b5514a` |
+| JavaScript syntax check | PASS — GitHub Actions checkpoint kode `8b5514a` |
+| MariaDB 10.4 Batch 5F versioning/runtime | PASS — GitHub Actions checkpoint kode `8b5514a` |
+| MariaDB 10.4 Batch 5G ordered migrations/runtime | PASS — GitHub Actions checkpoint kode `8b5514a` |
+| Regression test urutan panel wizard dan upload staging lock | PASS — PHPUnit Batch 5H checkpoint kode `8b5514a` |
 | Browser/HTTP functional test | BELUM DIJALANKAN |
 | DOCX generator/parser MATRIX dan MANUAL end-to-end | BELUM DIJALANKAN |
 | Manual Editor vs Word normalized contract parity | BELUM DIBUKTIKAN |
@@ -92,8 +92,7 @@ Navigasi tahap menggunakan guard:
 
 ## 6. Temuan tersisa sebelum Tahap B dapat dinyatakan PASS
 
-- Jalankan ulang PHPUnit setelah semua commit rekonsiliasi ini; hasil 43/43 dari commit terdahulu tidak dapat dipakai sebagai bukti untuk source terbaru.
-- Jalankan PHP lint dan JavaScript syntax check.
+- Pengujian PHP lint, JavaScript syntax, PHPUnit contract, dan MariaDB runtime sudah dijalankan ulang pada HEAD `8b5514a`; seluruh workflow terkait PASS.
 - Uji navigasi delapan tahap pada browser, termasuk guard dan perpindahan maju/mundur.
 - Uji perubahan MATRIX ↔ MANUAL sebelum butir dibuat dan penolakan perubahan setelah butir dibuat.
 - Uji bahwa model MANUAL tidak menampilkan/mengirim matriks pada Manual Editor dan DOCX.
@@ -101,4 +100,4 @@ Navigasi tahap menggunakan guard:
 - Buktikan Manual Editor dan Word import memakai normalized item contract serta domain validation/scoring contract yang sama.
 - Jalankan skenario acceptance operator/guru dan pemeriksaan responsive.
 
-**Status keseluruhan: PARTIAL.** Source-level, PHP/JS checks, unit contract tests, dan MariaDB integration checks sudah PASS pada checkpoint kode `8e1087c`. Tahap B belum dinyatakan PASS karena browser/HTTP functional test, DOCX end-to-end MATRIX/MANUAL, parity Manual Editor vs Word, serta acceptance operator/guru dan responsive belum dilakukan.
+**Status keseluruhan: PARTIAL.** Source-level, PHP/JS checks, unit contract tests, dan MariaDB integration checks sudah PASS pada checkpoint kode `8b5514a`. Tahap B belum dinyatakan PASS karena browser/HTTP functional test, DOCX end-to-end MATRIX/MANUAL, parity Manual Editor vs Word, serta acceptance operator/guru dan responsive belum dilakukan.
