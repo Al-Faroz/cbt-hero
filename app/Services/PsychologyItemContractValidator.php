@@ -40,6 +40,9 @@ final class PsychologyItemContractValidator
         if ($itemType === 'MOST_LEAST' && $reverse === true) {
             $errors[] = 'MOST_LEAST tidak boleh menggunakan reverse scoring tingkat item.';
         }
+        if ($itemType === 'MOST_LEAST' && $model !== 'MATRIX') {
+            $errors[] = 'MOST_LEAST hanya didukung pada model penskoran MATRIX.';
+        }
 
         $optionKeys = [];
         foreach ($options as $option) {
