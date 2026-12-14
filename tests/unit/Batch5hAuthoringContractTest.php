@@ -175,6 +175,8 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString("$" . "requestedModel", $service);
         self::assertStringContainsString('SCORING_MODEL_LOCKED', $service);
         self::assertStringContainsString('assignedItems', $service);
+        self::assertStringContainsString('activeImportJobs', $service);
+        self::assertStringContainsString('hasStagedImports', $script);
         self::assertStringContainsString("state.version?.scoring_model === 'MANUAL'", $script);
         self::assertStringContainsString('Model MANUAL tidak menggunakan matriks', $script);
         self::assertStringContainsString('psychScoringModelForm', $view);
