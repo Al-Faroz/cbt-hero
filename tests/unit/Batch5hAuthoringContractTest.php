@@ -182,6 +182,9 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('psychScoringModelForm', $view);
         self::assertStringContainsString("scoring_model: 'MATRIX'", $script);
         self::assertStringContainsString('psychReverseScoringField', $view);
+        self::assertStringContainsString("points:''", $script);
+        self::assertStringContainsString("score?.points ?? ''", $script);
+        self::assertStringContainsString('tidak ada nilai psikometri yang diisi otomatis', $view);
         self::assertStringContainsString('pendingImportJobs', $service);
         self::assertStringContainsString('staging yang belum di-commit', $service);
         self::assertStringContainsString('state.preflightPassed', $script);
