@@ -38,6 +38,23 @@ class ReportExportService
         return $this->report($kind, $query);
     }
 
+    public function xlsxDocument(array $report): array
+    {
+        if (!extension_loaded('zip')) {
+            return $this->error(500, 'SERVER_MISCONFIGURED', 'Ekstensi PHP zip diperlukan untuk export Excel.');
+        }
+        try {
+            $bytes = $this->package($report);
+        } catch (Throwable $e) {
+            log_message('error', 'Export XLSX gagal: {message}', ['message' => $e->getMessage()]);
+            return $this->error(500, 'EXPORT_FAILED', 'File Excel belum dapat dibuat.');
+        }
+        $slug = preg_replace('/[^A-Za-z0-9_-]+/', '_', strtolower((string) ($report['slug'] ?? 'laporan'))) ?: 'laporan';
+        return ['ok' => true, 'status' => 200, 'data' => [
+            'content' => $bytes, 'filename' => trim($slug, '_') . '.xlsx',
+        ]];
+    }
+
     private function report(string $kind, array $query): array
     {
         return match (strtolower($kind)) {
