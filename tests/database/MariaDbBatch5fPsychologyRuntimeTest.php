@@ -460,6 +460,11 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 ],
             ]);
 
+            $configured = (new \App\Services\PsychologyInstrumentService())->saveScoringConfig(
+                $versionId, ['scoring_model' => 'MATRIX'], ['user_id' => 0]
+            );
+            self::assertTrue($configured['ok'], json_encode($configured, JSON_UNESCAPED_UNICODE));
+
             $result = (new \App\Services\PsychologyImportService())->templateForVersion($versionId);
             self::assertTrue($result['ok']);
             self::assertSame('template_import_instrumen_psikologi_v1.docx', $result['data']['filename']);
@@ -585,6 +590,11 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'response_mode' => 'TEXT', 'sort_order' => 1,
                 'metadata_json' => json_encode(['planned_item_count' => 1]),
             ]);
+
+            $configured = (new \App\Services\PsychologyInstrumentService())->saveScoringConfig(
+                $versionId, ['scoring_model' => 'MANUAL'], ['user_id' => 0]
+            );
+            self::assertTrue($configured['ok'], json_encode($configured, JSON_UNESCAPED_UNICODE));
 
             $uploaded = new class(
                 $path,
@@ -720,6 +730,11 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'metadata_json' => json_encode(['planned_item_count' => 1]),
             ]);
             $sectionId = (int) $db->insertID();
+
+            $configured = (new \App\Services\PsychologyInstrumentService())->saveScoringConfig(
+                $versionId, ['scoring_model' => 'MATRIX'], ['user_id' => 0]
+            );
+            self::assertTrue($configured['ok'], json_encode($configured, JSON_UNESCAPED_UNICODE));
 
             $created = (new \App\Services\PsychologyInstrumentService())->createItem($versionId, [
                 'section_id' => $sectionId,
