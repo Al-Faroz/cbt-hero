@@ -176,7 +176,8 @@ class ResultFinalizationService
         } catch (Throwable $e) {
             $db->transRollback();
             log_message('error', 'Finalisasi hasil gagal: {message}', ['message' => $e->getMessage()]);
-            return $this->error(409, 'STATE_CONFLICT', 'Finalisasi hasil belum dapat diselesaikan.');
+            $message = ENVIRONMENT === 'testing' ? $e->getMessage() : 'Finalisasi hasil belum dapat diselesaikan.';
+            return $this->error(409, 'STATE_CONFLICT', $message);
         }
     }
 
