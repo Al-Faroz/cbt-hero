@@ -20,9 +20,9 @@ Branch: `feat/psychology-manual-editor-parity-stage-e`
 - `PsychologyImportService::validate` juga memanggil validator yang sama setelah kode dimensi DOCX dipetakan ke ID dimensi versi.
 - MATRIX memerlukan tepat satu baris untuk setiap kombinasi opsi × dimensi; tuple duplikat ditolak.
 - MANUAL menolak score matrix dan tetap mewajibkan alokasi seluruh dimensi dengan total 100%.
-- MOST_LEAST memakai satu role eksplisit per tuple: MOST, LEAST, atau IGNORE. Poin LEAST negatif tetap sah; tidak ada clamp atau komplemen.
+- MOST_LEAST memakai satu role eksplisit per tuple: MOST, LEAST, atau IGNORE. Sesuai guard Answer Sync yang sudah ada, setiap opsi tetap harus memiliki role MOST dan LEAST pada dimensi yang berbeda; tidak ada dua role pada tuple yang sama. Poin LEAST negatif tetap sah; tidak ada clamp atau komplemen.
 - Skor maksimum MATRIX diverifikasi terhadap maksimum teoretis, termasuk aturan MOST_LEAST dan reverse scoring yang telah berlaku.
-- Reverse scoring tingkat item hanya diperbolehkan pada SINGLE_CHOICE; MOST_LEAST tidak boleh menggunakannya.
+- Reverse scoring tingkat item hanya diperbolehkan pada SINGLE_CHOICE; MOST_LEAST tidak boleh menggunakannya. Role REVERSE pada matriks dibatasi pada SINGLE_CHOICE agar tidak melampaui guard Answer Sync yang ada; tipe V1 yang tersedia di UI tidak menawarkan SINGLE_CHOICE.
 - Editor MOST_LEAST menampilkan satu pilihan role per tuple dan tidak lagi membuat dua tuple role untuk opsi-dimensi yang sama.
 - Petunjuk UI menjelaskan alokasi dimensi wajib untuk MATRIX dan MANUAL.
 
