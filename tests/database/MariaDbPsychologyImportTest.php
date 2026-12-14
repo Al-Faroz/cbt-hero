@@ -213,7 +213,7 @@ final class MariaDbPsychologyImportTest extends CIUnitTestCase
     {
         $result = (new PsychologyImportService())->validate($this->versionForJob($jobId), $jobId);
         $this->assertTrue($result['ok']);
-        $this->assertSame('VALIDATED', $result['data']['job']['status']);
+        $this->assertSame('VALIDATED', $result['data']['job']['status'], json_encode($result['data']['items'][0]['errors'] ?? [], JSON_UNESCAPED_UNICODE));
         $this->assertSame($expectedRows, (int) $result['data']['job']['valid_rows']);
         $this->assertSame(0, (int) $result['data']['job']['invalid_rows']);
     }
