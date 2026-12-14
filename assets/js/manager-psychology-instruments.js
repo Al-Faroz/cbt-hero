@@ -169,12 +169,14 @@
         if (!select || !save) return;
         const sections = state.detail?.sections || [];
         const assignedItems = sections.reduce((total, section) => total + (section.items || []).length, 0);
+        const stagedImport = Boolean(state.importJob && state.importJob.status !== 'COMMITTED');
+        const modelLocked = assignedItems > 0 || stagedImport;
         const draft = Boolean(state.version && state.version.status === 'DRAFT' && !state.detail?.locked_at);
         select.value = state.version?.scoring_model || 'MATRIX';
-        select.disabled = !draft || assignedItems > 0;
-        save.disabled = !draft || assignedItems > 0;
-        $('psychScoringModelHelp').textContent = assignedItems > 0
-            ? 'Model dikunci karena butir sudah disusun. Perubahan model memerlukan versi DRAFT baru sebelum butir dibuat.'
+        select.disabled = !draft || modelLocked;
+        save.disabled = !draft || modelLocked;
+        $('psychScoringModelHelp').textContent = modelLocked
+            ? 'Model dikunci karena butir sudah disusun atau dokumen sudah masuk staging. Selesaikan impor atau buat versi DRAFT baru untuk mengganti model.'
             : 'Pilih MATRIX atau MANUAL sebelum mulai menyusun butir. Nilai matriks tetap ditentukan penyusun instrumen.';
     };
 
@@ -288,8 +290,8 @@
             + (detail.locked_at ? ' · Terkunci sejak ' + detail.locked_at : '');
         renderDetail();
         toggleEditor();
-        syncScoringModelControls();
         await loadImportJobs(Number(id));
+        syncScoringModelControls();
     };
 
     const readOptions = () => parseJson('psychItemOptions');
