@@ -39,17 +39,18 @@ Navigasi tahap menggunakan guard:
 
 1. Navigasi empat tahap awal diganti menjadi delapan tahap normatif.
 2. Bagian dan Dimensi dipisahkan menjadi panel dan urutan navigasi tersendiri.
-3. Model penskoran dipindahkan dari Identitas ke tahap Penskoran; instrumen baru dibuat dengan default teknis MATRIX yang belum berisi nilai, lalu operator memilih MATRIX/MANUAL pada tahap 4 sebelum butir disusun.
-4. Service `PsychologyInstrumentService::saveScoringConfig()` menerima perubahan model MATRIX/MANUAL dalam transaksi dan mencatat audit. Perubahan model tidak menghapus konfigurasi normalisasi yang sudah ada.
-5. Perubahan model ditolak setelah butir ditugaskan atau dokumen berada pada staging (`SCORING_MODEL_LOCKED`); versi lama tidak diubah. Versi DRAFT baru menjadi jalur perubahan berikutnya.
-6. Selector model dikunci pada UI setelah ada butir atau import staging yang belum selesai.
-7. Manual Editor tidak menampilkan atau mengirim matriks opsi-dimensi saat model MANUAL; skor maksimum dan alokasi dimensi tetap tersedia sesuai kontrak manual.
-8. Kerangka matriks Manual Editor dibuat dengan nilai poin kosong. Penyusun wajib mengisi setiap nilai; aplikasi tidak mengisi angka nol atau menebak nilai psikometri. Reverse scoring hanya ditampilkan untuk MATRIX dan bukan MOST_LEAST.
-9. Tujuan/kegunaan instrumen diwajibkan pada UI dan service. Ringkasan menampilkan tujuan, kategori, model, bagian/petunjuk, planned count, dimensi, item type, dan slot butir yang belum diisi tanpa ID database.
-10. Ringkasan, Template Word, Impor Butir, serta Preflight/Publikasi dipisahkan menjadi tahap 5–8.
-11. Preflight menolak publikasi jika masih ada import staging belum di-commit. Tombol publikasi baru aktif setelah preflight lulus dan state preflight direset setelah perubahan versi atau upload staging.
-12. Poster A4 diperbarui mengikuti delapan tahap.
-13. Unit contract tests diperbarui untuk memeriksa delapan tahap, konfigurasi scoring, model MANUAL, nilai matriks kosong, staging, dan preflight.
+3. Model penskoran dipindahkan dari Identitas ke tahap Penskoran. MATRIX saat pembuatan hanya nilai awal teknis; operator wajib menyimpan pilihan MATRIX/MANUAL secara eksplisit sebelum Ringkasan, Template, impor, atau penyusunan butir.
+4. Service `PsychologyInstrumentService::saveScoringConfig()` menyimpan model dan penanda konfirmasi pada `config_json` dalam transaksi serta mencatat audit. Perubahan model tidak menghapus konfigurasi normalisasi yang sudah ada.
+5. Server-side guard pada `assignItem`, `createItem`, `reviseItem`, generator Template Word, dan upload DOCX menolak operasi sebelum model dikonfirmasi. Versi lama yang sudah memiliki butir atau staging tetap kompatibel.
+6. Perubahan model ditolak setelah butir ditugaskan atau dokumen berada pada staging (`SCORING_MODEL_LOCKED`); versi lama tidak diubah. Versi DRAFT baru menjadi jalur perubahan berikutnya.
+7. Selector model dikunci pada UI setelah ada butir atau import staging yang belum selesai. Upload baru ditahan selama masih ada staging aktif pada versi tersebut.
+8. Manual Editor tidak menampilkan atau mengirim matriks opsi-dimensi saat model MANUAL; skor maksimum dan alokasi dimensi tetap tersedia sesuai kontrak manual.
+9. Kerangka matriks Manual Editor dibuat dengan nilai poin kosong. Penyusun wajib mengisi setiap nilai; aplikasi tidak mengisi angka nol atau menebak nilai psikometri. Reverse scoring hanya ditampilkan untuk MATRIX dan bukan MOST_LEAST.
+10. Tujuan/kegunaan instrumen diwajibkan pada UI dan service. Ringkasan menampilkan tujuan, kategori, model, bagian/petunjuk, planned count, dimensi, item type, dan slot butir yang belum diisi tanpa ID database.
+11. Ringkasan, Template Word, Impor Butir, serta Preflight/Publikasi dipisahkan menjadi tahap 5–8.
+12. Preflight menolak staging yang belum di-commit. Tombol publikasi baru aktif setelah preflight lulus dan state preflight direset setelah perubahan versi atau upload staging.
+13. Poster A4 diperbarui mengikuti delapan tahap.
+14. Unit contract tests dan MariaDB acceptance diperbarui untuk mengonfirmasi model sebelum template, impor, atau penyusunan butir.
 
 ## 4. Batas dan hal yang tidak diubah
 
@@ -70,13 +71,16 @@ Navigasi tahap menggunakan guard:
 | Struktur markup view diperiksa secara statis (tag pembuka/penutup) | PASS |
 | Delapan panel dan target navigasi tersedia pada source | PASS — source-level |
 | Endpoint scoring-config existing digunakan untuk model | PASS — source-level |
-| Guard perubahan model setelah item ditugaskan | PASS — source-level |
+| Server-side guard konfirmasi model pada item, template, dan upload | PASS — source-level + MariaDB acceptance |
+| Guard perubahan model setelah item ditugaskan atau staging aktif | PASS — source-level |
 | Guard matriks pada model MANUAL | PASS — source-level |
-| Matriks Manual Editor dimulai kosong dan tidak memberi nilai default | PASS — source-level |
-| Preflight memblokir import staging yang belum di-commit | PASS — source-level |
-| Publikasi memerlukan preflight PASS | PASS — source-level |
-| PHPUnit setelah perubahan lanjutan | CI 5G PASS pada checkpoint sebelumnya; wajib cek ulang HEAD terbaru |
-| PHP lint dan JS syntax check setelah perubahan lanjutan | BELUM DIJALANKAN |
+| Matriks Manual Editor dimulai kosong dan tidak memberi nilai default | PASS — source-level + contract test |
+| Preflight memblokir import staging yang belum di-commit | PASS — source-level + contract test |
+| Publikasi memerlukan preflight PASS | PASS — source-level + contract test |
+| PHPUnit Batch 5H authoring contract | PASS — GitHub Actions checkpoint kode `926f7af` |
+| PHP lint 8.2 dan 8.3 | PASS — GitHub Actions checkpoint kode `926f7af` |
+| JavaScript syntax check | PASS — GitHub Actions checkpoint kode `926f7af` |
+| MariaDB 10.4 Batch 5F/5G runtime acceptance | PASS — GitHub Actions checkpoint kode `926f7af` |
 | Browser/HTTP functional test | BELUM DIJALANKAN |
 | DOCX generator/parser MATRIX dan MANUAL end-to-end | BELUM DIJALANKAN |
 | Manual Editor vs Word normalized contract parity | BELUM DIBUKTIKAN |
@@ -94,4 +98,4 @@ Navigasi tahap menggunakan guard:
 - Buktikan Manual Editor dan Word import memakai normalized item contract serta domain validation/scoring contract yang sama.
 - Jalankan skenario acceptance operator/guru dan pemeriksaan responsive.
 
-**Status keseluruhan: PARTIAL.** Source telah direkonsiliasi pada struktur delapan tahap dan konfigurasi model penskoran. Tahap B belum dinyatakan PASS sampai pemeriksaan runtime, kontrak import/editor, dan acceptance yang tercantum di atas selesai.
+**Status keseluruhan: PARTIAL.** Source-level, PHP/JS checks, unit contract tests, dan MariaDB integration checks sudah PASS pada checkpoint kode `926f7af`. Tahap B belum dinyatakan PASS karena browser/HTTP functional test, DOCX end-to-end MATRIX/MANUAL, parity Manual Editor vs Word, serta acceptance operator/guru dan responsive belum dilakukan.
