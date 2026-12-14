@@ -154,4 +154,21 @@ final class PsychologyItemContractValidatorTest extends CIUnitTestCase
         self::assertStringContainsString('PsychologyItemContractValidator::validate', $importer);
     }
 
+
+    public function testReverseMatrixRoleIsNotOfferedForV1ResponseModes(): void
+    {
+        $payload = $this->payload([
+            'item_type' => 'SELECT_ONE',
+            'score_map' => [
+                ['option_key' => 'A', 'dimension_id' => 10, 'response_role' => 'REVERSE', 'points' => 1],
+                ['option_key' => 'A', 'dimension_id' => 11, 'response_role' => 'SELECT', 'points' => 1],
+                ['option_key' => 'B', 'dimension_id' => 10, 'response_role' => 'SELECT', 'points' => 0],
+                ['option_key' => 'B', 'dimension_id' => 11, 'response_role' => 'IGNORE', 'points' => 0],
+            ],
+        ]);
+        self::assertNotEmpty(PsychologyItemContractValidator::validate(
+            $payload, $this->section('SELECT_ONE'), [10, 11], 'MATRIX'
+        ));
+    }
+
 }
