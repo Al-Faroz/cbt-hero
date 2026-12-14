@@ -784,7 +784,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'item_type' => 'MOST_LEAST',
                 'content_html' => '<p>Pilih pernyataan yang paling dan tidak paling sesuai.</p>',
                 'sequence_no' => 1,
-                'max_point' => 2,
+                'max_point' => 1,
                 'reverse_scoring' => false,
                 'options' => [
                     ['option_key' => 'A', 'content_html' => 'Pernyataan A'],
