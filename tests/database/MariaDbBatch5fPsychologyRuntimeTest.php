@@ -430,8 +430,27 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $this->assertFalse($finished['data']['show_result']);
             $this->assertNull($finished['data']['final_score']);
 
+            // Persist real manager principals because result operations/audit rows
+            // carry foreign keys to manager_users.
+            $db->table('manager_users')->insert([
+                'username' => 'psych_admin_' . strtolower($suffix),
+                'nama' => 'Psychology E2E Admin ' . $suffix,
+                'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+                'role' => 'ADMIN',
+                'status' => 'ACTIVE',
+            ]);
+            $adminUserId = (int) $db->insertID();
+            $db->table('manager_users')->insert([
+                'username' => 'psych_operator_' . strtolower($suffix),
+                'nama' => 'Psychology E2E Operator ' . $suffix,
+                'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+                'role' => 'OPERATOR',
+                'status' => 'ACTIVE',
+            ]);
+            $operatorUserId = (int) $db->insertID();
+
             // Manager finalization creates the immutable official result pointer.
-            $managerActor = ['user_id' => 1, 'role' => 'ADMIN', 'ip' => '127.0.0.1', 'agent' => 'CI Psychology E2E'];
+            $managerActor = ['user_id' => $adminUserId, 'role' => 'ADMIN', 'ip' => '127.0.0.1', 'agent' => 'CI Psychology E2E'];
             $finalized = (new \App\Services\ResultFinalizationService())->finalize(
                 $preparationJadwalId,
                 'psych-result-finalize-' . $suffix,
@@ -472,7 +491,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
 
             // Operator may see aggregate results, but not identifiable rows,
             // response detail, export, or finalization privileges.
-            $operatorActor = ['user_id' => 2, 'role' => 'OPERATOR', 'ip' => '127.0.0.1', 'agent' => 'CI Psychology E2E'];
+            $operatorActor = ['user_id' => $operatorUserId, 'role' => 'OPERATOR', 'ip' => '127.0.0.1', 'agent' => 'CI Psychology E2E'];
             $operatorList = $resultService->index($preparationJadwalId, $operatorActor);
             $this->assertTrue($operatorList['ok']);
             $this->assertSame([], $operatorList['data']['items']);
