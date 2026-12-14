@@ -10,7 +10,7 @@
         const allowed = ['identity', 'structure', 'items', 'import'];
         let active = allowed.includes(step) ? step : 'identity';
         if (active !== 'identity' && (!state.instrument || !state.version)) {
-            feedback('Buat atau pilih instrumen beserta versi DRAFT terlebih dahulu.');
+            feedback('Buat atau pilih instrumen dan versinya terlebih dahulu.');
             active = 'identity';
         } else if (['items', 'import'].includes(active)
             && (!(state.detail?.sections || []).length || !(state.detail?.dimensions || []).length)) {
