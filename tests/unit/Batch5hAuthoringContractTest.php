@@ -191,6 +191,8 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('isScoringModelConfirmed', $service);
         self::assertStringContainsString('SCORING_MODEL_NOT_CONFIRMED', $service);
         self::assertStringContainsString('model_confirmed', $import);
+        self::assertStringContainsString('SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE', $import);
+        self::assertStringContainsString('IMPORT_STAGING_EXISTS', $import);
         self::assertStringContainsString('scoringModelConfirmed', $script);
         self::assertStringContainsString('SCORING_MODEL_LOCKED', $service);
         self::assertStringContainsString('assignedItems', $service);
