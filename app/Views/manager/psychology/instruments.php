@@ -78,7 +78,7 @@
             </section>
 
             <div class="row g-3" id="psychStructurePanel">
-                <div class="col-lg-6" data-psych-step-panel="sections">
+                <div class="col-12" data-psych-step-panel="sections">
                     <section class="manager-section-card h-100">
                         <div class="card-body">
                             <h2 class="fs-6 mb-3">Bagian Instrumen</h2>
@@ -118,7 +118,7 @@
                         </div>
                     </section>
                 </div>
-                <div class="col-lg-6" data-psych-step-panel="dimensions">
+                <div class="col-12" data-psych-step-panel="dimensions">
                     <section class="manager-section-card h-100">
                         <div class="card-body">
                             <h2 class="fs-6 mb-3">Dimensi</h2>
