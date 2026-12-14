@@ -413,6 +413,17 @@ class PsychologyImportService
                     }
                     if (abs($dimensionSum - 100.0) > 0.001)
                         $errors[] = 'Total bobot alokasi dimensi harus tepat 100%.';
+                    if ($section !== null) {
+                        $contractErrors = PsychologyItemContractValidator::validate([
+                            'item_type' => $itemType,
+                            'max_point' => $payload['max_point'] ?? null,
+                            'reverse_scoring' => (bool) ($payload['reverse_scoring'] ?? false),
+                            'options' => $options,
+                            'score_map' => $scoreMap,
+                            'dimension_map' => $dimensionMap,
+                        ], $section, $dimensions, (string) $version['scoring_model']);
+                        foreach ($contractErrors as $contractError) $errors[] = $contractError;
+                    }
                     $existing = $db->table('psych_item')->where('psych_instrument_id', (int) $version['psych_instrument_id'])
                         ->where('stable_key', $stableKey)->countAllResults();
                     if ($existing > 0) $errors[] = 'Stable key sudah digunakan pada instrumen ini.';

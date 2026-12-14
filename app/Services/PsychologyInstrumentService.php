@@ -500,7 +500,8 @@ class PsychologyInstrumentService
         $itemType = strtoupper(trim($this->scalar($payload['item_type'] ?? '')));
         $content = $this->scalar($payload['content_html'] ?? '');
         $sequence = $this->positive($payload['sequence_no'] ?? null);
-        $maxPoint = is_numeric($payload['max_point'] ?? null) ? (float) $payload['max_point'] : 1.0;
+        $maxPoint = $payload['max_point'] ?? null;
+        if (is_numeric($maxPoint)) $maxPoint = (float) $maxPoint;
         $reverse = $payload['reverse_scoring'] ?? false;
         $options = $payload['options'] ?? [];
         $scoreMap = $payload['score_map'] ?? [];
@@ -532,6 +533,19 @@ class PsychologyInstrumentService
             $expectedItemType = (string) $section['response_mode'];
             if ($itemType !== $expectedItemType) {
                 $db->transRollback(); return $this->error(422, 'ITEM_TYPE_MISMATCH', 'Tipe item harus sama dengan tipe respons section.');
+            }
+            $dimensionIds = array_map('intval', array_column(
+                $db->table('psych_version_dimension')->select('psych_dimension_id')
+                    ->where('psych_instrument_version_id', $versionId)->get()->getResultArray(),
+                'psych_dimension_id'
+            ));
+            $contractErrors = PsychologyItemContractValidator::validate([
+                'item_type' => $itemType, 'options' => $options, 'score_map' => $scoreMap,
+                'dimension_map' => $dimensionMap, 'reverse_scoring' => $reverse, 'max_point' => $maxPoint,
+            ], $section, $dimensionIds, (string) $version['scoring_model']);
+            if ($contractErrors) {
+                $db->transRollback();
+                return $this->error(422, 'ITEM_CONTRACT_INVALID', implode(' ', $contractErrors));
             }
             if ($section['section_type'] === 'OBJECTIVE' && count($options) < 2) {
                 $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Item objektif memerlukan minimal dua opsi respons.');
@@ -622,7 +636,8 @@ class PsychologyInstrumentService
         $sequence = $this->positive($payload['sequence_no'] ?? null);
         $content = $this->scalar($payload['content_html'] ?? '');
         $itemType = strtoupper(trim($this->scalar($payload['item_type'] ?? '')));
-        $maxPoint = is_numeric($payload['max_point'] ?? null) ? (float) $payload['max_point'] : 1.0;
+        $maxPoint = $payload['max_point'] ?? null;
+        if (is_numeric($maxPoint)) $maxPoint = (float) $maxPoint;
         $reverse = $payload['reverse_scoring'] ?? false;
         $options = $payload['options'] ?? [];
         $scoreMap = $payload['score_map'] ?? [];
@@ -657,6 +672,19 @@ class PsychologyInstrumentService
             $expectedItemType = (string) $section['response_mode'];
             if ($itemType !== $expectedItemType) {
                 $db->transRollback(); return $this->error(422, 'ITEM_TYPE_MISMATCH', 'Tipe item harus sama dengan tipe respons section.');
+            }
+            $dimensionIds = array_map('intval', array_column(
+                $db->table('psych_version_dimension')->select('psych_dimension_id')
+                    ->where('psych_instrument_version_id', $versionId)->get()->getResultArray(),
+                'psych_dimension_id'
+            ));
+            $contractErrors = PsychologyItemContractValidator::validate([
+                'item_type' => $itemType, 'options' => $options, 'score_map' => $scoreMap,
+                'dimension_map' => $dimensionMap, 'reverse_scoring' => $reverse, 'max_point' => $maxPoint,
+            ], $section, $dimensionIds, (string) $version['scoring_model']);
+            if ($contractErrors) {
+                $db->transRollback();
+                return $this->error(422, 'ITEM_CONTRACT_INVALID', implode(' ', $contractErrors));
             }
             if ($section['section_type'] === 'OBJECTIVE' && count($options) < 2) {
                 $db->transRollback(); return $this->error(422, 'OPTIONS_REQUIRED', 'Item objektif memerlukan minimal dua opsi respons.');

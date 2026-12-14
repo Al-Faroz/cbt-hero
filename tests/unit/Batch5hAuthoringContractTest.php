@@ -263,12 +263,12 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('($points < 0 && !($section[\'response_mode\'] === \'MOST_LEAST\' && $role === \'LEAST\'))', $import);
     }
 
-    public function testMostLeastManualEditorShowsSeparateMostAndLeastPointInputs(): void
+    public function testMostLeastManualEditorUsesOneExplicitRolePerTuple(): void
     {
         $script = $this->source('../assets/js/manager-psychology-instruments.js');
-        self::assertStringContainsString("const requiredRoles = mostLeast ? ['MOST', 'LEAST'] : [];", $script);
-        self::assertStringContainsString('Poin Sesuai (MOST)', $script);
-        self::assertStringContainsString('Poin Tidak Sesuai (LEAST)', $script);
+        self::assertStringNotContainsString("const requiredRoles = mostLeast ? ['MOST', 'LEAST'] : [];", $script);
+        self::assertStringContainsString("['MOST','Sesuai (MOST)'],['LEAST','Tidak Sesuai (LEAST)'],['IGNORE','Abaikan (IGNORE)']", $script);
+        self::assertStringContainsString("mostLeast ? '' : 'SELECT'", $script);
     }
 
 }

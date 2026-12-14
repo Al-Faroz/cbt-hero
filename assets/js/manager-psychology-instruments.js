@@ -148,7 +148,8 @@
         const itemResponseMode = selectedItemResponseMode();
         $('psychOptionEditor').closest('.border').hidden = !objective;
         $('psychScoreEditor').closest('.border').hidden = !matrixScoring;
-        $('psychReverseScoringField').hidden = !matrixScoring || itemResponseMode === 'MOST_LEAST';
+        $('psychReverseScoringField').hidden = !matrixScoring || itemResponseMode !== 'SINGLE_CHOICE';
+        if (!matrixScoring) $('psychItemReverseScoring').value = '0';
         if ($('psychReverseScoringField').hidden) $('psychItemReverseScoring').value = '0';
         $('psychAddOption').disabled = !objective || !state.version || state.version.status !== 'DRAFT';
         if (!objective) {
@@ -350,7 +351,7 @@
         const host = $('psychScoreEditor'); if (!host) return;
         host.replaceChildren();
         if (state.version?.scoring_model === 'MANUAL') {
-            host.textContent = 'Model MANUAL tidak menggunakan matriks opsi-dimensi. Gunakan skor maksimum dan alokasi dimensi yang relevan.';
+            host.textContent = 'Model MANUAL tidak menggunakan matriks opsi-dimensi. Tetapkan skor maksimum dan alokasi seluruh dimensi.';
             $('psychItemScoreMap').value = '[]';
             return;
         }
@@ -361,26 +362,24 @@
             $('psychItemScoreMap').value = '[]'; return;
         }
         const mostLeast = selectedItemResponseMode() === 'MOST_LEAST';
-        const requiredRoles = mostLeast ? ['MOST', 'LEAST'] : [];
-        const allowedRoles = mostLeast ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
+        if (mostLeast) {
+            const hint = document.createElement('div');
+            hint.className = 'small text-secondary mb-2';
+            hint.textContent = 'Satu role untuk setiap pasangan opsi × dimensi. Setiap opsi harus memiliki minimal satu MOST dan satu LEAST pada dimensi yang berbeda.';
+            host.append(hint);
+        }
+        const allowedRoles = mostLeast ? ['', 'MOST', 'LEAST', 'IGNORE']
+            : (selectedItemResponseMode() === 'SINGLE_CHOICE' ? ['SELECT', 'REVERSE', 'IGNORE'] : ['SELECT', 'IGNORE']);
         let rows = readScoreMap().filter(row =>
             options.some(option => String(option.option_key || '').trim().toUpperCase() === String(row.option_key || '').trim().toUpperCase())
             && dimensions.some(dim => Number(dim.id) === Number(row.dimension_id))
-            && allowedRoles.includes(String(row.response_role || (mostLeast ? '' : 'SELECT')).toUpperCase())
+            && allowedRoles.includes(String(row.response_role ?? (mostLeast ? '' : 'SELECT')).toUpperCase())
         );
         for (const option of options) for (const dim of dimensions) {
             const key = String(option.option_key || '').trim().toUpperCase();
-            if (mostLeast) {
-                for (const role of requiredRoles) {
-                    if (!rows.some(row => String(row.option_key || '').toUpperCase() === key
-                        && Number(row.dimension_id) === Number(dim.id)
-                        && String(row.response_role || '').toUpperCase() === role)) {
-                        rows.push({option_key:key,dimension_id:Number(dim.id),points:'',response_role:role});
-                    }
-                }
-            } else if (!rows.some(row => String(row.option_key || '').toUpperCase() === key
+            if (!rows.some(row => String(row.option_key || '').toUpperCase() === key
                 && Number(row.dimension_id) === Number(dim.id))) {
-                rows.push({option_key:key,dimension_id:Number(dim.id),points:'',response_role:'SELECT'});
+                rows.push({option_key:key,dimension_id:Number(dim.id),points:'',response_role:mostLeast ? '' : 'SELECT'});
             }
         }
         $('psychItemScoreMap').value = JSON.stringify(rows);
@@ -391,54 +390,49 @@
             group.append(heading);
             dimensions.forEach(dim => {
                 const key = String(option.option_key || '').trim().toUpperCase();
+                const score = rows.find(item => String(item.option_key || '').toUpperCase() === key
+                    && Number(item.dimension_id) === Number(dim.id));
                 const row = document.createElement('div'); row.className = 'row g-2 align-items-center mb-2';
                 const label = document.createElement('div'); label.className = 'col-md-3 small';
                 label.textContent = dim.code + ' · ' + dim.name;
                 row.append(label);
+                const pointsWrap = document.createElement('div'); pointsWrap.className = mostLeast ? 'col-6 col-md-4' : 'col-6 col-md-3';
+                const pointsLabel = document.createElement('label'); pointsLabel.className = 'form-label small';
+                pointsLabel.textContent = 'Poin';
+                const points = document.createElement('input'); points.type = 'number'; points.step = '0.01';
+                points.className = 'form-control form-control-sm'; points.value = score?.points ?? ''; points.required = true;
+                points.setAttribute('aria-label','Poin ' + option.option_key + ' · ' + dim.name);
+                points.addEventListener('input', () => {
+                    score.points = points.value === '' ? '' : Number(points.value);
+                    $('psychItemScoreMap').value = JSON.stringify(rows);
+                });
+                pointsWrap.append(pointsLabel, points); row.append(pointsWrap);
+                const roleWrap = document.createElement('div'); roleWrap.className = mostLeast ? 'col-6 col-md-5' : 'col-6 col-md-6';
+                const roleLabel = document.createElement('label'); roleLabel.className = 'form-label small';
+                roleLabel.textContent = 'Peran';
+                const role = document.createElement('select'); role.className = 'form-select form-select-sm';
+                role.required = true; role.setAttribute('aria-label','Peran skor ' + option.option_key + ' · ' + dim.name);
                 if (mostLeast) {
-                    for (const roleName of requiredRoles) {
-                        const score = rows.find(item => String(item.option_key || '').toUpperCase() === key
-                            && Number(item.dimension_id) === Number(dim.id)
-                            && String(item.response_role || '').toUpperCase() === roleName);
-                        const wrap = document.createElement('div'); wrap.className = 'col-6 col-md-4';
-                        const roleLabel = document.createElement('label'); roleLabel.className = 'form-label small';
-                        roleLabel.textContent = roleName === 'MOST' ? 'Poin Sesuai (MOST)' : 'Poin Tidak Sesuai (LEAST)';
-                        const points = document.createElement('input'); points.type = 'number'; points.step = '0.01';
-                        points.className = 'form-control form-control-sm'; points.value = score?.points ?? ''; points.required = true;
-                        points.setAttribute('aria-label', roleLabel.textContent + ' ' + dim.name);
-                        points.addEventListener('input', () => {
-                            score.points = points.value === '' ? '' : Number(points.value);
-                            $('psychItemScoreMap').value = JSON.stringify(rows);
-                        });
-                        wrap.append(roleLabel,points); row.append(wrap);
-                    }
+                    role.add(new Option('Pilih peran', ''));
+                    [['MOST','Sesuai (MOST)'],['LEAST','Tidak Sesuai (LEAST)'],['IGNORE','Abaikan (IGNORE)']]
+                        .forEach(([value,labelText]) => role.add(new Option(labelText,value)));
                 } else {
-                    const score = rows.find(item => String(item.option_key || '').toUpperCase() === key
-                        && Number(item.dimension_id) === Number(dim.id));
-                    const pointsWrap = document.createElement('div'); pointsWrap.className = 'col-6 col-md-3';
-                    const points = document.createElement('input'); points.type = 'number'; points.step = '0.01';
-                    points.className = 'form-control form-control-sm'; points.value = score?.points ?? ''; points.required = true;
-                    points.setAttribute('aria-label','Poin ' + dim.name);
-                    points.addEventListener('input', () => {
-                        score.points = points.value === '' ? '' : Number(points.value);
-                        $('psychItemScoreMap').value = JSON.stringify(rows);
-                    });
-                    pointsWrap.append(points);
-                    const roleWrap = document.createElement('div'); roleWrap.className = 'col-6 col-md-6';
-                    const role = document.createElement('select'); role.className = 'form-select form-select-sm';
-                    role.setAttribute('aria-label','Peran skor ' + dim.name);
-                    [['SELECT','Dipilih'],['REVERSE','Reverse'],['IGNORE','Abaikan']].forEach(([value,labelText]) => role.add(new Option(labelText,value)));
-                    role.value = score?.response_role || 'SELECT';
-                    role.addEventListener('change', () => {
-                        score.response_role = role.value;
-                        $('psychItemScoreMap').value = JSON.stringify(rows);
-                    });
-                    roleWrap.append(role); row.append(pointsWrap,roleWrap);
+                    (selectedItemResponseMode() === 'SINGLE_CHOICE'
+                        ? [['SELECT','Dipilih'],['REVERSE','Reverse'],['IGNORE','Abaikan']]
+                        : [['SELECT','Dipilih'],['IGNORE','Abaikan']])
+                        .forEach(([value,labelText]) => role.add(new Option(labelText,value)));
                 }
+                role.value = score?.response_role || (mostLeast ? '' : 'SELECT');
+                role.addEventListener('change', () => {
+                    score.response_role = role.value;
+                    $('psychItemScoreMap').value = JSON.stringify(rows);
+                });
+                roleWrap.append(roleLabel, role); row.append(roleWrap);
                 group.append(row);
             });
             host.append(group);
         });
+        $('psychItemScoreMap').value = JSON.stringify(rows);
     };
     const syncDimensionMapEditor = () => {
         const host = $('psychDimensionMapEditor'); if (!host) return;
