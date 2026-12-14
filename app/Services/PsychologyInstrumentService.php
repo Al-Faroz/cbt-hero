@@ -358,6 +358,18 @@ class PsychologyInstrumentService
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
                 $db->transRollback(); return $this->error(423, 'VERSION_LOCKED', 'Versi sudah dipublikasikan atau digunakan Preparation.');
             }
+            if (!$this->isScoringModelConfirmed($db, $version)) {
+                $db->transRollback();
+                return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum menyusun butir.');
+            }
+            if (!$this->isScoringModelConfirmed($db, $version)) {
+                $db->transRollback();
+                return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum menyusun butir.');
+            }
+            if (!$this->isScoringModelConfirmed($db, $version)) {
+                $db->transRollback();
+                return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum menyusun butir.');
+            }
 
             $existing = null;
             if ($sectionId !== null) {
@@ -1295,6 +1307,14 @@ class PsychologyInstrumentService
             'sections' => $sections, 'items' => $items, 'item_dimension_map' => $itemDimensionMap,
             'media' => $mediaRefs, 'dimensions' => $dimensions, 'norms' => $norms,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    private function isScoringModelConfirmed($db, array $version): bool
+    {
+        $config = json_decode((string) ($version['config_json'] ?? ''), true);
+        if (($config['scoring']['model_confirmed'] ?? false) === true) return true;
+        return (int) $db->table('psych_version_item')
+            ->where('psych_instrument_version_id', (int) $version['id'])->countAllResults() > 0;
     }
 
     private function isValidScoringPoints(
