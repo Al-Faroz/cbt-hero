@@ -808,6 +808,38 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $preflight = $service->preflight($versionId);
             self::assertTrue($preflight['data']['pass'], implode(' | ', $preflight['data']['errors'] ?? []));
             self::assertSame([], $preflight['data']['errors']);
+
+            self::assertArrayHasKey('warnings', $preflight['data']);
+            $versionItem = $db->table('psych_version_item')
+                ->where('psych_instrument_version_id', $versionId)->get()->getRowArray();
+            self::assertNotNull($versionItem);
+            $matrixRow = $db->table('psych_scoring_matrix')
+                ->where('psych_item_revision_id', (int) $versionItem['psych_item_revision_id'])
+                ->orderBy('id', 'ASC')->get()->getRowArray();
+            self::assertNotNull($matrixRow);
+            $db->table('psych_scoring_matrix')->where('id', (int) $matrixRow['id'])->delete();
+            $missingTuple = $service->preflight($versionId);
+            self::assertFalse($missingTuple['data']['pass']);
+            self::assertStringContainsString(
+                'tepat satu baris untuk setiap kombinasi opsi',
+                implode(' ', $missingTuple['data']['errors'])
+            );
+            $db->table('psych_scoring_matrix')->insert($matrixRow);
+
+            $allocation = $db->table('psych_version_item_dimension')
+                ->where('psych_version_item_id', (int) $versionItem['id'])
+                ->orderBy('psych_dimension_id', 'ASC')->get()->getRowArray();
+            self::assertNotNull($allocation);
+            $db->table('psych_version_item_dimension')->where('id', (int) $allocation['id'])->delete();
+            $missingAllocation = $service->preflight($versionId);
+            self::assertFalse($missingAllocation['data']['pass']);
+            self::assertStringContainsString(
+                'Alokasi harus mencakup setiap dimensi versi tepat satu kali',
+                implode(' ', $missingAllocation['data']['errors'])
+            );
+            $db->table('psych_version_item_dimension')->insert($allocation);
+            $restored = $service->preflight($versionId);
+            self::assertTrue($restored['data']['pass'], implode(' | ', $restored['data']['errors'] ?? []));
         } finally {
             $db->transRollback();
         }
