@@ -404,7 +404,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 $clientUuid,
                 $generation
             );
-            $this->assertTrue($sync['ok']);
+            $this->assertTrue($sync['ok'], json_encode($sync, JSON_UNESCAPED_UNICODE));
             $this->assertTrue($sync['data']['acks'][0]['accepted']);
             $this->assertSame(1, (int) $sync['data']['server_sync_revision']);
             $storedResponse = $db->table('attempt_response')
