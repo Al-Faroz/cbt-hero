@@ -266,6 +266,7 @@ class AnswerSyncService
         } else {
             $db->table('attempt_response')->where('id', (int) $existing['id'])->update($values);
         }
+        if (!$db->transStatus()) throw new \RuntimeException('SYNC_STAGE_RESPONSE_WRITE DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());
 
         $db->table('attempt_answer_mutations')->insert([
             'attempt_id' => (int) $attempt['id'],
@@ -275,6 +276,7 @@ class AnswerSyncService
             'server_revision' => $serverRevision,
             'payload_hash' => $payloadHash,
         ]);
+        if (!$db->transStatus()) throw new \RuntimeException('SYNC_STAGE_LEDGER_WRITE DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());
 
         $baseAck['accepted'] = true;
         $baseAck['server_revision'] = $serverRevision;
