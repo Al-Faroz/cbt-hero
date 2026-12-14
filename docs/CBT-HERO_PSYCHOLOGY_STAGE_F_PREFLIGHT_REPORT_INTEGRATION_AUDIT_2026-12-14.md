@@ -68,6 +68,18 @@ Tahap F mengikuti Master v1.6 §39.3–39.5 dan Authoring Redesign Spec §4.8, �
 - MariaDB 10.4 acceptance pada preflight: tuple MATRIX hilang ditolak; alokasi dimensi tidak lengkap ditolak; data valid setelah dipulihkan lulus.
 - CI PHP 8.2/8.3 lint, JS syntax, unit/regression, dan migration/runtime harus PASS sebelum merge.
 
+## Hasil CI PR #40
+
+Commit head terverifikasi: `ed9ef6cb9ad207564413084e7a98c0c8b5b8e516`
+
+- PHP 8.2 lint + JS syntax + Batch 5G integration contracts: PASS.
+- PHP 8.3 lint + JS syntax + Batch 5G integration contracts: PASS.
+- Full unit regression PHP 8.2: PASS (62 tests, 446 assertions).
+- Psychology unit acceptance PHP 8.2: PASS (32 tests, 167 assertions).
+- Psychology unit acceptance PHP 8.3: PASS (32 tests, 167 assertions).
+- MariaDB 10.4 ordered migrations + Psychology runtime: PASS (4 tests, 105 assertions), termasuk uji tuple dan alokasi dimensi pada Preflight.
+- MariaDB 10.4 versioning + import staging migrations: PASS (5 tests, 127 assertions).
+
 ## Status
 
-Source implementation Tahap F dikerjakan pada satu branch dari `main`. Acceptance browser/HTTP/operator tetap dibedakan dan menjadi Tahap G.
+Source, targeted MariaDB runtime, dan CI Tahap F: PASS. Acceptance browser/HTTP/operator tetap dibedakan dan menjadi Tahap G.
