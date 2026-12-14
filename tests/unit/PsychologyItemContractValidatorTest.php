@@ -79,6 +79,12 @@ final class PsychologyItemContractValidatorTest extends CIUnitTestCase
             'MOST_LEAST hanya didukung pada model penskoran MATRIX.',
             PsychologyItemContractValidator::validate($mostLeast, $this->section('MOST_LEAST'), [10, 11], 'MANUAL')
         );
+
+        $manualReverse = $this->payload(['score_map' => [], 'reverse_scoring' => true]);
+        self::assertContains(
+            'Model MANUAL tidak menggunakan reverse scoring otomatis.',
+            PsychologyItemContractValidator::validate($manualReverse, $this->section(), [10, 11], 'MANUAL')
+        );
     }
 
     public function testMostLeastKeepsExplicitNegativeLeastPointsWithoutReverseScoring(): void
