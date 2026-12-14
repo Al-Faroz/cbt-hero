@@ -358,18 +358,6 @@ class PsychologyInstrumentService
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
                 $db->transRollback(); return $this->error(423, 'VERSION_LOCKED', 'Versi sudah dipublikasikan atau digunakan Preparation.');
             }
-            if (!$this->isScoringModelConfirmed($db, $version)) {
-                $db->transRollback();
-                return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum menyusun butir.');
-            }
-            if (!$this->isScoringModelConfirmed($db, $version)) {
-                $db->transRollback();
-                return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum menyusun butir.');
-            }
-            if (!$this->isScoringModelConfirmed($db, $version)) {
-                $db->transRollback();
-                return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum menyusun butir.');
-            }
 
             $existing = null;
             if ($sectionId !== null) {
@@ -464,6 +452,10 @@ class PsychologyInstrumentService
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
                 $db->transRollback(); return $this->error(423, 'VERSION_LOCKED', 'Versi sudah dipublikasikan atau digunakan Preparation.');
             }
+            if (!$this->isScoringModelConfirmed($db, $version)) {
+                $db->transRollback();
+                return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum menyusun butir.');
+            }
             $section = $db->table('psych_section')->where('id', $sectionId)
                 ->where('psych_instrument_version_id', $versionId)->get()->getRowArray();
             $item = $db->table('psych_item')->where('id', $itemId)
@@ -532,6 +524,10 @@ class PsychologyInstrumentService
             }
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
                 $db->transRollback(); return $this->error(423, 'VERSION_LOCKED', 'Versi sudah dipublikasikan atau digunakan Preparation.');
+            }
+            if (!$this->isScoringModelConfirmed($db, $version)) {
+                $db->transRollback();
+                return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum menyusun butir.');
             }
             $expectedItemType = (string) $section['response_mode'];
             if ($itemType !== $expectedItemType) {
@@ -644,6 +640,10 @@ class PsychologyInstrumentService
             if ($version === null) { $db->transRollback(); return $this->error(404, 'NOT_FOUND', 'Versi tidak ditemukan.'); }
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null) {
                 $db->transRollback(); return $this->error(423, 'VERSION_LOCKED', 'Versi sudah dipublikasikan atau digunakan Preparation.');
+            }
+            if (!$this->isScoringModelConfirmed($db, $version)) {
+                $db->transRollback();
+                return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum menyusun butir.');
             }
             $section = $db->table('psych_section')->where('id', $sectionId)
                 ->where('psych_instrument_version_id', $versionId)->get()->getRowArray();
