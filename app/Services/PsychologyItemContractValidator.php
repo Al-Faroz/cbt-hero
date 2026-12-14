@@ -99,7 +99,7 @@ final class PsychologyItemContractValidator
         if ($sectionType === 'OBJECTIVE') {
             $expectedRoles = $responseMode === 'MOST_LEAST'
                 ? ['MOST', 'LEAST', 'IGNORE'] : ['SELECT', 'REVERSE', 'IGNORE'];
-            $tuples = [];
+            $tuples = []; $matrixRules = []; $dimensionScaleMaxima = [];
             foreach ($scoreMap as $row) {
                 if (!is_array($row)) {
                     $errors[] = 'Baris matriks skor tidak valid.';
@@ -113,6 +113,7 @@ final class PsychologyItemContractValidator
                 if (!isset($optionKeys[mb_strtolower($key, 'UTF-8')])
                     || !is_int($dimensionId) || !in_array($dimensionId, $expectedDimensions, true)
                     || !in_array($role, $expectedRoles, true)
+                    || ($role === 'REVERSE' && (!in_array($responseMode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true) || $reverse === true))
                     || !is_numeric($points) || !is_finite((float) $points)
                     || ((float) $points < 0 && !($responseMode === 'MOST_LEAST' && $role === 'LEAST'))) {
                     $errors[] = 'Matriks skor memuat opsi, dimensi, peran, atau poin yang tidak valid.';
@@ -120,11 +121,59 @@ final class PsychologyItemContractValidator
                 }
                 if (isset($tuples[$tuple])) $errors[] = 'Kombinasi opsi × dimensi pada matriks tidak boleh duplikat.';
                 $tuples[$tuple] = true;
+                $matrixRules[mb_strtolower($key, 'UTF-8')][$dimensionId][$role] = (float) $points;
+                if ($role === 'SELECT') {
+                    $dimensionScaleMaxima[$dimensionId] = max((float) ($dimensionScaleMaxima[$dimensionId] ?? 0), (float) $points);
+                }
             }
             if ($model === 'MATRIX') {
                 $expectedCount = count($optionKeys) * count($expectedDimensions);
                 if (count($tuples) !== $expectedCount) {
                     $errors[] = 'Matriks harus memuat tepat satu baris untuk setiap kombinasi opsi × dimensi.';
+                }
+                $optionTotals = []; $optionRoleTotals = [];
+                foreach (array_keys($optionKeys) as $optionKey) {
+                    $optionTotals[$optionKey] = 0.0;
+                    foreach ($expectedDimensions as $dimensionId) {
+                        $rules = $matrixRules[$optionKey][$dimensionId] ?? [];
+                        if ($responseMode === 'MOST_LEAST') {
+                            foreach (['MOST', 'LEAST'] as $role) {
+                                if (isset($rules[$role])) {
+                                    $optionRoleTotals[$optionKey][$role] = (float) ($optionRoleTotals[$optionKey][$role] ?? 0) + $rules[$role];
+                                }
+                            }
+                        } else {
+                            $role = isset($rules['SELECT']) ? 'SELECT' : (isset($rules['REVERSE']) ? 'REVERSE' : 'IGNORE');
+                            if ($role !== 'IGNORE') {
+                                $points = (float) ($rules[$role] ?? 0);
+                                if ($role === 'REVERSE') $points = max(0.0, (float) ($dimensionScaleMaxima[$dimensionId] ?? 0) - $points);
+                                $optionTotals[$optionKey] += $points;
+                            }
+                        }
+                    }
+                }
+                if ($responseMode === 'MOST_LEAST') {
+                    foreach (array_keys($optionKeys) as $optionKey) {
+                        if (!isset($optionRoleTotals[$optionKey]['MOST']) || !isset($optionRoleTotals[$optionKey]['LEAST'])) {
+                            $errors[] = 'Setiap pilihan MOST_LEAST harus memiliki minimal satu peran MOST dan satu peran LEAST pada matriks.';
+                        }
+                    }
+                    $theoreticalMax = 0.0;
+                    foreach ($optionRoleTotals as $mostKey => $roles) foreach ($optionRoleTotals as $leastKey => $leastRoles) {
+                        if ($mostKey === $leastKey) continue;
+                        $theoreticalMax = max($theoreticalMax, (float) ($roles['MOST'] ?? 0) + (float) ($leastRoles['LEAST'] ?? 0));
+                    }
+                } elseif ($reverse === true) {
+                    $scaleMaximum = array_sum($dimensionScaleMaxima);
+                    $scores = array_values($optionTotals);
+                    $theoreticalMax = $scores ? max(0.0, $scaleMaximum - min($scores)) : 0.0;
+                } elseif (in_array($responseMode, ['SINGLE_CHOICE', 'LIKERT', 'FORCED_CHOICE', 'SELECT_ONE'], true)) {
+                    $theoreticalMax = max([0.0, ...array_values($optionTotals)]);
+                } else {
+                    $theoreticalMax = array_sum(array_map(static fn($value) => max(0.0, $value), array_values($optionTotals)));
+                }
+                if (is_numeric($maxPoint) && abs($theoreticalMax - (float) $maxPoint) > 0.0001) {
+                    $errors[] = 'Skor maksimum harus sama dengan skor maksimum teoretis matriks (' . $theoreticalMax . ').';
                 }
             }
         } elseif ($scoreMap !== []) {
