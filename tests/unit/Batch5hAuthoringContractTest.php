@@ -132,32 +132,101 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('psychStructurePanel', $view);
         self::assertStringContainsString('psychItemsPanel', $view);
         self::assertStringContainsString('psychImportPanel', $view);
-        self::assertStringContainsString('data-psych-step-panel="identity"', $view);
-        self::assertStringContainsString('data-psych-step-target="import"', $view);
-        self::assertStringContainsString('data-psych-step-identity-column', $view);
-        self::assertStringContainsString('data-psych-step-instrument-column', $view);
-        self::assertStringContainsString('Ikuti urutan kerja:', $view);
+        self::assertStringContainsString('data-psych-step-panel="template"', $view);
+        self::assertStringContainsString('data-psych-step-panel="import"', $view);
+        self::assertStringContainsString('data-psych-step-panel="preflight"', $view);
+        self::assertStringContainsString('psychScoringModelForm', $view);
+        self::assertStringContainsString('Ikuti delapan tahap penyusunan.', $view);
         self::assertStringContainsString('setAuthoringStep', $script);
+        self::assertStringContainsString('Tambahkan minimal satu Bagian terlebih dahulu.', $script);
+        self::assertStringContainsString('Tambahkan minimal satu Dimensi Pengukuran terlebih dahulu.', $script);
         self::assertStringContainsString("panel.classList.toggle('d-none'", $script);
         self::assertStringContainsString("instrumentColumn.classList.toggle('col-xl-12'", $script);
         self::assertStringContainsString('/template/docx', $script);
     }
 
-    public function testAuthoringNavigationMatchesIdentityStructureItemsThenWordImportOrder(): void
+    public function testAuthoringNavigationMatchesAllEightNormativeStagesInOrder(): void
     {
         $view = $this->source('Views/manager/psychology/instruments.php');
-        $identity = strpos($view, 'id="psychIdentityPanel"');
-        $structure = strpos($view, 'id="psychStructurePanel"');
-        $items = strpos($view, 'id="psychItemsPanel"');
-        $import = strpos($view, 'id="psychImportPanel"');
-        self::assertNotFalse($identity);
-        self::assertNotFalse($structure);
-        self::assertNotFalse($items);
-        self::assertNotFalse($import);
-        self::assertTrue($identity < $structure);
-        self::assertTrue($structure < $items);
-        self::assertTrue($items < $import);
+        $script = $this->source('../assets/js/manager-psychology-instruments.js');
+        $steps = ['identity', 'sections', 'dimensions', 'scoring', 'summary', 'template', 'import', 'preflight'];
+        $previousTarget = -1;
+        foreach ($steps as $step) {
+            $target = strpos($view, 'data-psych-step-target="' . $step . '"');
+            self::assertNotFalse($target, 'Missing navigation target: ' . $step);
+            self::assertGreaterThan($previousTarget, $target, 'Wizard navigation order is incorrect at: ' . $step);
+            $previousTarget = $target;
+            self::assertStringContainsString('data-psych-step-panel="' . $step . '"', $view);
+            self::assertStringContainsString("'" . $step . "'", $script);
+        }
+        self::assertStringNotContainsString('data-psych-step-panel="items"', $view);
+        $panelOrder = [
+            strpos($view, 'data-psych-step-panel="sections"'),
+            strpos($view, 'data-psych-step-panel="dimensions"'),
+            strpos($view, 'data-psych-step-panel="scoring"'),
+            strpos($view, 'data-psych-step-panel="summary"'),
+            strpos($view, 'data-psych-step-panel="template"'),
+            strpos($view, 'id="psychItemsPanel"'),
+            strpos($view, 'id="psychImportPanel"'),
+            strpos($view, 'data-psych-step-panel="preflight"'),
+        ];
+        foreach ($panelOrder as $position) self::assertNotFalse($position);
+        $sortedPanelOrder = $panelOrder;
+        sort($sortedPanelOrder);
+        self::assertSame($sortedPanelOrder, $panelOrder, 'Wizard content panels must follow the eight normative stages.');
+        self::assertStringContainsString('id="psychItemsPanel"', $view);
+        self::assertStringContainsString('id="psychImportPanel"', $view);
         self::assertStringContainsString('id="psychScoringPanel"', $view);
+        self::assertStringContainsString('id="psychPreflight"', $view);
+        self::assertStringContainsString('id="psychPublish"', $view);
+    }
+
+    public function testScoringModelIsConfiguredBeforeItemsAndManualModeDoesNotSendMatrix(): void
+    {
+        $service = $this->source('Services/PsychologyInstrumentService.php');
+        $import = $this->source('Services/PsychologyImportService.php');
+        $script = $this->source('../assets/js/manager-psychology-instruments.js');
+        $view = $this->source('Views/manager/psychology/instruments.php');
+        self::assertStringContainsString("$" . "requestedModel", $service);
+        self::assertStringContainsString('isScoringModelConfirmed', $service);
+        self::assertStringContainsString('SCORING_MODEL_NOT_CONFIRMED', $service);
+        self::assertStringContainsString('model_confirmed', $import);
+        self::assertStringContainsString('SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE', $import);
+        self::assertStringContainsString('IMPORT_STAGING_EXISTS', $import);
+        self::assertStringContainsString('scoringModelConfirmed', $script);
+        self::assertStringContainsString('SCORING_MODEL_LOCKED', $service);
+        self::assertStringContainsString('assignedItems', $service);
+        self::assertStringContainsString('activeImportJobs', $service);
+        self::assertStringContainsString('$hasNormalization', $service);
+        self::assertStringContainsString('hasStagedImports', $script);
+        self::assertStringContainsString('finally { toggleEditor(); }', $script);
+        self::assertStringContainsString("state.version?.scoring_model === 'MANUAL'", $script);
+        self::assertStringContainsString('Model MANUAL tidak menggunakan matriks', $script);
+        self::assertStringContainsString('psychScoringModelForm', $view);
+        self::assertStringContainsString("scoring_model: 'MATRIX'", $script);
+        self::assertStringContainsString('scoring_model: model', $script);
+        self::assertStringContainsString('Tujuan/Kegunaan: ', $script);
+        self::assertStringContainsString('Dimensi Pengukuran: ', $script);
+        self::assertStringContainsString('slot butir belum diisi', $script);
+        self::assertStringContainsString('psychReverseScoringField', $view);
+        self::assertStringContainsString("points:''", $script);
+        self::assertStringContainsString("score?.points ?? ''", $script);
+        self::assertStringContainsString('tidak ada nilai psikometri yang diisi otomatis', $view);
+        self::assertStringContainsString('pendingImportJobs', $service);
+        self::assertStringContainsString('staging yang belum di-commit', $service);
+        self::assertStringContainsString('state.preflightPassed', $script);
+        self::assertStringContainsString('Jalankan Preflight dan selesaikan seluruh temuan wajib', $script);
+    }
+
+    public function testInstrumentPurposeIsRequiredByIdentityContract(): void
+    {
+        $service = $this->source('Services/PsychologyInstrumentService.php');
+        $view = $this->source('Views/manager/psychology/instruments.php');
+        self::assertStringContainsString("$" . "notes === ''", $service);
+        self::assertStringContainsString('id="psychNotes"', $view);
+        self::assertStringContainsString('id="psychNotesHelp"', $view);
+        self::assertStringContainsString('psychNotes">Tujuan/Kegunaan Instrumen', $view);
+        self::assertStringContainsString('aria-describedby="psychNotesHelp" required', $view);
     }
 
     public function testNegativePointsAreAllowedOnlyForMostLeastLeastRole(): void

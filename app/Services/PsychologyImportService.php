@@ -25,6 +25,11 @@ class PsychologyImportService
         if ($version === null) return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
         if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null)
             return $this->error(423, 'VERSION_LOCKED', 'Impor hanya tersedia untuk versi DRAFT yang belum terkunci.');
+        $versionConfig = json_decode((string) ($version['config_json'] ?? ''), true);
+        $hasAssignedItems = (int) $db->table('psych_version_item')
+            ->where('psych_instrument_version_id', $versionId)->countAllResults() > 0;
+        if (($versionConfig['scoring']['model_confirmed'] ?? false) !== true && !$hasAssignedItems)
+            return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum mengimpor butir.');
 
         $name = $file?->getClientName() ?? '';
         $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
@@ -47,6 +52,34 @@ class PsychologyImportService
 
         $db->transBegin();
         try {
+            // Recheck under the version row lock: scoring model changes and concurrent
+            // uploads must not race the DOCX parsing/staging window.
+            $lockedVersion = $db->query(
+                'SELECT * FROM psych_instrument_version WHERE id = ? FOR UPDATE',
+                [$versionId]
+            )->getRowArray();
+            if ($lockedVersion === null || $lockedVersion['status'] !== 'DRAFT' || $lockedVersion['locked_at'] !== null) {
+                $db->transRollback();
+                $this->discardMediaIds($mediaIds);
+                return $this->error(423, 'VERSION_LOCKED', 'Versi tidak lagi dapat menerima impor.');
+            }
+            $lockedConfig = json_decode((string) ($lockedVersion['config_json'] ?? ''), true);
+            $lockedItems = (int) $db->table('psych_version_item')
+                ->where('psych_instrument_version_id', $versionId)->countAllResults();
+            if (($lockedConfig['scoring']['model_confirmed'] ?? false) !== true && $lockedItems < 1) {
+                $db->transRollback();
+                $this->discardMediaIds($mediaIds);
+                return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum mengimpor butir.');
+            }
+            $activeJobs = (int) $db->table('psych_import_jobs')
+                ->where('psych_instrument_version_id', $versionId)
+                ->where('status <>', 'COMMITTED')->countAllResults();
+            if ($activeJobs > 0) {
+                $db->transRollback();
+                $this->discardMediaIds($mediaIds);
+                return $this->error(409, 'IMPORT_STAGING_EXISTS', 'Selesaikan atau keluarkan staging impor yang masih aktif sebelum mengunggah dokumen berikutnya.');
+            }
+
             $db->table('psych_import_jobs')->insert([
                 'psych_instrument_version_id' => $versionId,
                 'original_filename' => mb_substr(basename($name), 0, 255),
@@ -457,12 +490,17 @@ class PsychologyImportService
             if ($versionId < 1) return $this->error(422, 'VALIDATION_FAILED', 'Versi instrumen tidak valid.');
             $db = Database::connect();
             $version = $db->table('psych_instrument_version AS v')
-                ->select('v.id, v.version_no, v.version_label, v.status, v.locked_at, v.scoring_model, i.nama, i.category')
+                ->select('v.id, v.version_no, v.version_label, v.status, v.locked_at, v.scoring_model, v.config_json, i.nama, i.category')
                 ->join('psych_instrument AS i', 'i.id = v.psych_instrument_id')
                 ->where('v.id', $versionId)->get()->getRowArray();
             if ($version === null) return $this->error(404, 'NOT_FOUND', 'Versi instrumen tidak ditemukan.');
             if ($version['status'] !== 'DRAFT' || $version['locked_at'] !== null)
                 return $this->error(423, 'VERSION_LOCKED', 'Template hanya dapat dibuat dari versi DRAFT yang belum terkunci.');
+            $versionConfig = json_decode((string) ($version['config_json'] ?? ''), true);
+            $hasAssignedItems = (int) $db->table('psych_version_item')
+                ->where('psych_instrument_version_id', $versionId)->countAllResults() > 0;
+            if (($versionConfig['scoring']['model_confirmed'] ?? false) !== true && !$hasAssignedItems)
+                return $this->error(409, 'SCORING_MODEL_NOT_CONFIRMED', 'Pilih dan simpan model penskoran sebelum mengunduh template Word.');
 
             $sections = $db->table('psych_section')->select('id, section_key, name, section_type, response_mode, sort_order, metadata_json')
                 ->where('psych_instrument_version_id', $versionId)->orderBy('sort_order', 'ASC')->orderBy('id', 'ASC')

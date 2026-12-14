@@ -460,6 +460,18 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 ],
             ]);
 
+            $service = new \App\Services\PsychologyInstrumentService();
+            $unconfirmed = $service->preflight($versionId);
+            self::assertFalse($unconfirmed['data']['pass']);
+            self::assertStringContainsString('Pilih dan simpan model penskoran', implode(' | ', $unconfirmed['data']['errors']));
+
+            $blockedTemplate = (new \App\Services\PsychologyImportService())->templateForVersion($versionId);
+            self::assertFalse($blockedTemplate['ok']);
+            self::assertSame('SCORING_MODEL_NOT_CONFIRMED', $blockedTemplate['code']);
+
+            $configured = $service->saveScoringConfig($versionId, ['scoring_model' => 'MATRIX'], ['user_id' => 0]);
+            self::assertTrue($configured['ok'], json_encode($configured, JSON_UNESCAPED_UNICODE));
+
             $result = (new \App\Services\PsychologyImportService())->templateForVersion($versionId);
             self::assertTrue($result['ok']);
             self::assertSame('template_import_instrumen_psikologi_v1.docx', $result['data']['filename']);
@@ -586,6 +598,17 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'metadata_json' => json_encode(['planned_item_count' => 1]),
             ]);
 
+            $blockedUpload = (new \App\Services\PsychologyImportService())->upload(
+                $versionId, null, ['user_id' => 0]
+            );
+            self::assertFalse($blockedUpload['ok']);
+            self::assertSame('SCORING_MODEL_NOT_CONFIRMED', $blockedUpload['code']);
+
+            $configured = (new \App\Services\PsychologyInstrumentService())->saveScoringConfig(
+                $versionId, ['scoring_model' => 'MANUAL'], ['user_id' => 0]
+            );
+            self::assertTrue($configured['ok'], json_encode($configured, JSON_UNESCAPED_UNICODE));
+
             $uploaded = new class(
                 $path,
                 'fixture.docx',
@@ -623,6 +646,16 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             }
             self::assertTrue($result['ok'], json_encode($result, JSON_UNESCAPED_UNICODE));
             self::assertGreaterThan(0, $jobId);
+            $duplicateUpload = (new \App\Services\PsychologyImportService())->upload(
+                $versionId, $uploaded, ['user_id' => 0, 'ip' => '127.0.0.1', 'agent' => 'phpunit']
+            );
+            self::assertFalse($duplicateUpload['ok']);
+            self::assertSame('IMPORT_STAGING_EXISTS', $duplicateUpload['code']);
+            $lockedModel = (new \App\Services\PsychologyInstrumentService())->saveScoringConfig(
+                $versionId, ['scoring_model' => 'MATRIX'], ['user_id' => 0]
+            );
+            self::assertFalse($lockedModel['ok']);
+            self::assertSame('SCORING_MODEL_LOCKED', $lockedModel['code']);
             self::assertGreaterThan(0, $assetId);
 
             $asset = $db->table('media_assets')->where('id', $assetId)->get()->getRowArray();
@@ -721,7 +754,29 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             ]);
             $sectionId = (int) $db->insertID();
 
-            $created = (new \App\Services\PsychologyInstrumentService())->createItem($versionId, [
+            $service = new \App\Services\PsychologyInstrumentService();
+            $blockedItem = $service->createItem($versionId, [
+                'section_id' => $sectionId,
+                'stable_key' => 'ITEM_GUARD_' . $suffix,
+                'item_type' => 'MOST_LEAST',
+                'content_html' => '<p>Uji guard konfirmasi model.</p>',
+                'sequence_no' => 1,
+                'max_point' => 2,
+                'reverse_scoring' => false,
+                'options' => [
+                    ['option_key' => 'A', 'content_html' => 'Pernyataan A'],
+                    ['option_key' => 'B', 'content_html' => 'Pernyataan B'],
+                ],
+                'score_map' => [],
+                'dimension_map' => [],
+            ], ['user_id' => 0]);
+            self::assertFalse($blockedItem['ok']);
+            self::assertSame('SCORING_MODEL_NOT_CONFIRMED', $blockedItem['code']);
+
+            $configured = $service->saveScoringConfig($versionId, ['scoring_model' => 'MATRIX'], ['user_id' => 0]);
+            self::assertTrue($configured['ok'], json_encode($configured, JSON_UNESCAPED_UNICODE));
+
+            $created = $service->createItem($versionId, [
                 'section_id' => $sectionId,
                 'stable_key' => 'ITEM_' . $suffix,
                 'item_type' => 'MOST_LEAST',
@@ -742,7 +797,10 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
                 'dimension_map' => [],
             ], ['user_id' => 0]);
             self::assertTrue($created['ok'], $created['message'] ?? 'Item MOST_LEAST harus dapat dibuat.');
-            $preflight = (new \App\Services\PsychologyInstrumentService())->preflight($versionId);
+            $lockedModel = $service->saveScoringConfig($versionId, ['scoring_model' => 'MANUAL'], ['user_id' => 0]);
+            self::assertFalse($lockedModel['ok']);
+            self::assertSame('SCORING_MODEL_LOCKED', $lockedModel['code']);
+            $preflight = $service->preflight($versionId);
             self::assertTrue($preflight['data']['pass'], implode(' | ', $preflight['data']['errors'] ?? []));
             self::assertSame([], $preflight['data']['errors']);
         } finally {

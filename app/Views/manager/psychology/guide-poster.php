@@ -92,10 +92,14 @@
         <section>
             <h2 class="section-title"><span class="num">3</span> Ikuti wizard penyusunan di CBT-HERO</h2>
             <div class="flow">
-                <div class="step"><em>01</em><strong>Identitas</strong><span>Pilih Kegiatan Psikologi, isi nama, kategori, tujuan/kegunaan, dan model penskoran. Siapkan versi DRAFT.</span></div>
-                <div class="step"><em>02</em><strong>Struktur</strong><span>Buat Bagian, tentukan jumlah butir tiap Bagian, lalu tambahkan Dimensi Pengukuran.</span></div>
-                <div class="step"><em>03</em><strong>Butir & Penskoran</strong><span>Susun butir lewat Manual Editor atau siapkan pilihan dan matriks skor sesuai kontrak instrumen.</span></div>
-                <div class="step"><em>04</em><strong>Template Word & Impor</strong><span>Unduh DOCX sesuai versi DRAFT, isi, unggah, validasi, periksa pratinjau, lalu commit.</span></div>
+                <div class="step"><em>01</em><strong>Identitas Instrumen</strong><span>Pilih Kegiatan Psikologi, isi nama, kategori, tujuan/kegunaan, lalu buat versi DRAFT.</span></div>
+                <div class="step"><em>02</em><strong>Susunan Bagian</strong><span>Atur nama, urutan, petunjuk, jenis respons, dan jumlah butir rencana setiap Bagian.</span></div>
+                <div class="step"><em>03</em><strong>Dimensi</strong><span>Tambahkan kode, nama, definisi, dan urutan Dimensi Pengukuran.</span></div>
+                <div class="step"><em>04</em><strong>Penskoran</strong><span>Pilih MATRIX atau MANUAL. Nilai matriks ditentukan penyusun, bukan ditebak aplikasi.</span></div>
+                <div class="step"><em>05</em><strong>Ringkasan</strong><span>Periksa identitas, bagian, jumlah butir, dimensi, tipe respons, model skor, dan kelengkapan.</span></div>
+                <div class="step"><em>06</em><strong>Template Word</strong><span>Unduh DOCX dari versi DRAFT. Kerangka mengikuti Bagian, Dimensi, model, dan jumlah butir.</span></div>
+                <div class="step"><em>07</em><strong>Isi & Impor Butir</strong><span>Gunakan Editor Manual atau unggah DOCX ke staging, validasi, preview, lalu commit.</span></div>
+                <div class="step"><em>08</em><strong>Preflight & Publikasi</strong><span>Selesaikan temuan wajib. Publikasikan hanya jika preflight domain dan scoring lulus.</span></div>
             </div>
         </section>
 
@@ -126,6 +130,7 @@
                         <li>Buat minimal satu Bagian dan satu Dimensi sebelum mengunduh template. Total rencana maksimal 200 butir per file.</li>
                         <li>Isi pernyataan, pilihan respons, matriks skor, dan alokasi dimensi. Jangan menebak atau meminta aplikasi membuat nilai psikometri.</li>
                         <li>Unggah DOCX maksimal 5 MB. Gambar pada Pernyataan: JPG/PNG/WebP, maksimal 20 gambar, 5 MB per gambar, total 10 MB.</li>
+                        <li>Di Editor Manual, gambar dapat dipasang pada Pernyataan maupun Pilihan Respons. Di Word, gambar hanya boleh berada pada area Pernyataan.</li>
                         <li>Validasi, periksa pratinjau, perbaiki atau keluarkan baris bermasalah, lalu commit. Manual Editor tetap tersedia sebagai jalur alternatif.</li>
                     </ul>
                 </div>
