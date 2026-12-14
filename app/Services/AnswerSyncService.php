@@ -2,8 +2,7 @@
 
 namespace App\Services;
 
-us
-        if (!$db->transStatus()) throw new \RuntimeException('SYNC_STAGE_EXISTING DB=' . json_encode($db->error()) . ' SQL=' . (string) $db->getLastQuery());e Config\Database;
+use Config\Database;
 use DateTimeImmutable;
 use Throwable;
 
