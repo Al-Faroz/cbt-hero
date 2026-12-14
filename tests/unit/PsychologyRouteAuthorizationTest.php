@@ -109,4 +109,21 @@ final class PsychologyRouteAuthorizationTest extends CIUnitTestCase
         }
     }
 
+
+    public function testPsychologyResultsNeverEnterParticipantOrPublicLiveScoringRoutes(): void
+    {
+        $routes = file_get_contents(APPPATH . 'Config/Routes.php');
+        self::assertIsString($routes);
+        $participantStart = strpos($routes, "\$routes->group('api'");
+        self::assertNotFalse($participantStart);
+        $participantRoutes = substr($routes, $participantStart);
+        self::assertStringNotContainsString("psychology/jadwal/", $participantRoutes);
+        self::assertStringNotContainsString("psychology/results/", $participantRoutes);
+
+        $liveScoring = file_get_contents(APPPATH . 'Services/LiveScoringService.php');
+        self::assertIsString($liveScoring);
+        self::assertStringNotContainsString('psych_dimension_result', $liveScoring);
+        self::assertStringNotContainsString('PSYCHOLOGY', $liveScoring);
+    }
+
 }
