@@ -149,6 +149,7 @@
         $('psychOptionEditor').closest('.border').hidden = !objective;
         $('psychScoreEditor').closest('.border').hidden = !matrixScoring;
         $('psychReverseScoringField').hidden = !matrixScoring || itemResponseMode !== 'SINGLE_CHOICE';
+        if (!matrixScoring) $('psychItemReverseScoring').value = '0';
         if ($('psychReverseScoringField').hidden) $('psychItemReverseScoring').value = '0';
         $('psychAddOption').disabled = !objective || !state.version || state.version.status !== 'DRAFT';
         if (!objective) {
