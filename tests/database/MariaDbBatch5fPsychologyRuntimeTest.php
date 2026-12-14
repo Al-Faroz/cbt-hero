@@ -458,7 +458,7 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
 
             $resultDetail = $resultService->detail((int) $pointer['result_snapshot_id'], $managerActor);
             $this->assertTrue($resultDetail['ok']);
-            $this->assertSame('PSYCHOLOGY', $resultDetail['data']['snapshot']['result_type'] ?? $resultDetail['data']['result']['result_type'] ?? 'PSYCHOLOGY');
+            $this->assertSame('PSYCHOLOGY', $resultDetail['data']['result']['result_type']);
 
             $csv = $resultService->exportCsv($preparationJadwalId, $managerActor);
             $this->assertTrue($csv['ok']);
@@ -480,6 +480,15 @@ final class MariaDbBatch5fPsychologyRuntimeTest extends CIUnitTestCase
             $operatorDetail = $resultService->detail((int) $pointer['result_snapshot_id'], $operatorActor);
             $this->assertFalse($operatorDetail['ok']);
             $this->assertSame('FORBIDDEN', $operatorDetail['code']);
+            $operatorExport = $resultService->exportCsv($preparationJadwalId, $operatorActor);
+            $this->assertFalse($operatorExport['ok']);
+            $this->assertSame('FORBIDDEN', $operatorExport['code']);
+            $operatorAudit = $resultService->auditHistory($preparationJadwalId, $operatorActor);
+            $this->assertFalse($operatorAudit['ok']);
+            $this->assertSame('FORBIDDEN', $operatorAudit['code']);
+            $operatorPending = $resultService->pendingScoring($preparationJadwalId, $operatorActor);
+            $this->assertFalse($operatorPending['ok']);
+            $this->assertSame('FORBIDDEN', $operatorPending['code']);
             $operatorFinalize = (new \\App\\Services\\ResultFinalizationService())->finalize(
                 $preparationJadwalId,
                 'psych-operator-finalize-' . $suffix,
