@@ -276,7 +276,7 @@
                                 </div>
                                 <div class="border rounded p-3 mt-3">
                                     <div class="fw-semibold mb-1">Alokasi Dimensi Butir</div>
-                                    <div class="small text-secondary mb-2">Opsional untuk pembagian skor item manual. Total bobot harus 100%.</div>
+                                    <div class="small text-secondary mb-2">Alokasikan seluruh dimensi tepat satu kali. Total bobot wajib 100% untuk model MATRIX maupun MANUAL.</div>
                                     <div id="psychDimensionMapEditor" class="row g-2"></div>
                                 </div>
                                 <textarea class="d-none" id="psychItemOptions">[{"option_key":"A","content_html":"Pilihan A"},{"option_key":"B","content_html":"Pilihan B"}]</textarea>
