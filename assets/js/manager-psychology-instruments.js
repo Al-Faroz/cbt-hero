@@ -468,12 +468,25 @@
         const categoryLabels = {PERSONALITY:'Kepribadian',INTEREST:'Minat',ATTITUDE:'Sikap',MOTIVATION:'Motivasi',LEARNING_STYLE:'Gaya dan Kebiasaan Belajar'};
         const scoringLabel = state.version?.scoring_model === 'MANUAL' ? 'Manual' : 'Matriks';
         const structureReady = sections.length > 0 && dims.length > 0;
+        const purpose = String(state.instrument?.notes || '').trim();
+        const remainingItems = Math.max(0, plannedTotal - enteredTotal);
         readiness.textContent = (state.instrument?.nama || 'Instrumen') + ' · '
             + (categoryLabels[state.instrument?.category] || 'Kategori belum diatur') + ' · Penskoran ' + scoringLabel
             + ' · ' + sections.length + ' bagian · ' + dims.length + ' dimensi · '
             + plannedTotal + ' butir direncanakan · ' + enteredTotal + ' butir tersedia · '
-            + (structureReady ? 'Struktur minimum lengkap' : 'Struktur belum lengkap');
+            + (structureReady ? 'Struktur minimum lengkap' : 'Struktur belum lengkap')
+            + (remainingItems > 0 ? ' · ' + remainingItems + ' slot butir belum diisi' : '');
         wrapper.append(readiness);
+        const purposeLine = document.createElement('div');
+        purposeLine.className = 'small mb-2';
+        purposeLine.textContent = 'Tujuan/Kegunaan: ' + (purpose || 'Belum diisi');
+        wrapper.append(purposeLine);
+        const dimensionLine = document.createElement('div');
+        dimensionLine.className = 'small mb-3';
+        dimensionLine.textContent = 'Dimensi Pengukuran: ' + (dims.length
+            ? dims.map(dimension => dimension.code + ' — ' + dimension.name).join('; ')
+            : 'Belum ditambahkan');
+        wrapper.append(dimensionLine);
         for (const section of sections) {
             const card = document.createElement('div');
             card.className = 'border rounded p-3 mb-2';
