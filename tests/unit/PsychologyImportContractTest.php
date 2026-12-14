@@ -40,7 +40,7 @@ final class PsychologyImportContractTest extends CIUnitTestCase
             ['Bagian','Kode Item','Tipe Respons','Urutan','Skor Maksimum','Pernyataan','Pilihan Jawaban','Pedoman Skor','Alokasi Dimensi'],
             ['A','ITEM_001','MOST_LEAST','1','2','Pilih pernyataan yang paling menggambarkan diri Anda.',
                 "A. Saya teliti\nB. Saya kreatif",
-                "A | KERJA | MOST | 1\nA | KERJA | LEAST | 0\nB | KERJA | MOST | 1\nB | KERJA | LEAST | 0",
+                "A | KERJA | MOST | 1\nB | KERJA | LEAST | -1",
                 "KERJA | 100"],
         ];
         $xmlRows = '';
@@ -111,6 +111,43 @@ final class PsychologyImportContractTest extends CIUnitTestCase
         self::assertStringContainsString('Gambar DOCX hanya boleh ditempatkan pada kolom Pernyataan.', $source);
         self::assertStringContainsString('discardMediaIds($mediaIds)', $source);
         self::assertStringContainsString('importImage($bytes', $source);
+    }
+
+
+    public function testDocxContextCapturesTargetVersionAndPlannedSectionStructure(): void
+    {
+        $xml = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+            . '<w:p><w:r><w:t>Instrumen: Inventori Belajar</w:t></w:r></w:p>'
+            . '<w:p><w:r><w:t>Kategori: Gaya dan Kebiasaan Belajar</w:t></w:r></w:p>'
+            . '<w:p><w:r><w:t>Versi: Uji (v3)</w:t></w:r></w:p>'
+            . '<w:p><w:r><w:t>Model penskoran: MATRIX</w:t></w:r></w:p>'
+            . '<w:p><w:r><w:t>Kode bagian: BELAJAR — tipe respons: LIKERT — rencana: 12 butir.</w:t></w:r></w:p>'
+            . '</w:body></w:document>';
+        $document = new DOMDocument();
+        self::assertTrue($document->loadXML($xml));
+        $method = new ReflectionMethod(PsychologyImportService::class, 'parseDocxContext');
+        $method->setAccessible(true);
+        $context = $method->invoke(new PsychologyImportService(), new DOMXPath($document));
+
+        self::assertSame('Inventori Belajar', $context['instrument']);
+        self::assertSame('Gaya dan Kebiasaan Belajar', $context['category']);
+        self::assertSame('Uji', $context['version_label']);
+        self::assertSame(3, $context['version_no']);
+        self::assertSame('MATRIX', $context['scoring_model']);
+        self::assertSame(['item_type' => 'LIKERT', 'planned_count' => 12], $context['sections']['BELAJAR']);
+    }
+
+    public function testImportValidationEnforcesCompleteDimensionAllocationAndUniqueMostLeastTuple(): void
+    {
+        $source = file_get_contents(APPPATH . 'Services/PsychologyImportService.php');
+        self::assertIsString($source);
+        self::assertStringContainsString('count($dimensionSeen) !== count($dimensions)', $source);
+        self::assertStringContainsString('abs($dimensionSum - 100.0) > 0.001', $source);
+        self::assertStringContainsString('$tupleKey = $tuple;', $source);
+        self::assertStringContainsString("['MOST', 'LEAST', 'IGNORE']", $source);
+        self::assertStringContainsString('Jumlah slot pada Bagian ', $source);
+        self::assertStringContainsString('Identitas instrumen, kategori, versi, atau model penskoran DOCX tidak cocok', $source);
     }
 
     private function parseDocxFixtureWithImageInCell(int $imageCell): array
