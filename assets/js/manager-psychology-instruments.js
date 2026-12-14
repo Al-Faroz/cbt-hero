@@ -205,6 +205,7 @@
             state.hasStagedImports = true;
             state.preflightPassed = false;
             if ($('psychPublish')) $('psychPublish').disabled = true;
+            $('psychPreflightResult').replaceChildren();
         }
         const host = $('psychImportPreview'); host.replaceChildren();
         if (!state.importJob) return;
@@ -295,6 +296,7 @@
         const detail = await api(base + '/versions/' + id);
         state.detail = detail;
         state.preflightPassed = false;
+        $('psychPreflightResult').replaceChildren();
         state.version = {id: detail.id, status: detail.status, version_label: detail.version_label,
             scoring_model: String(detail.scoring_model || state.instrument?.scoring_model || 'MATRIX').toUpperCase()};
         $('psychScoringModel').value = state.version.scoring_model;
@@ -891,6 +893,9 @@
     });
 
     $('psychPreflight').addEventListener('click', async () => {
+        state.preflightPassed = false;
+        $('psychPublish').disabled = true;
+        $('psychPreflightResult').replaceChildren();
         try {
             const result = await api(base + '/versions/' + requireVersion() + '/preflight');
             state.preflightPassed = Boolean(result.pass);
