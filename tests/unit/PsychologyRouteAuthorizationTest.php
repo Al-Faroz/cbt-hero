@@ -82,15 +82,15 @@ final class PsychologyRouteAuthorizationTest extends CIUnitTestCase
 
     public function testPsychologyResultServicesEnforceRolePermissionsOutsideTheRouteLayer(): void
     {
-        $permissions = new \\App\\Services\\PermissionService();
-        self::assertTrue($permissions->hasPermission('ADMIN', \\App\\Services\\PermissionService::PSYCHOLOGY_RESULTS_VIEW));
-        self::assertTrue($permissions->hasPermission('OPERATOR', \\App\\Services\\PermissionService::PSYCHOLOGY_RESULTS_VIEW));
+        $permissions = new \App\Services\PermissionService();
+        self::assertTrue($permissions->hasPermission('ADMIN', \App\Services\PermissionService::PSYCHOLOGY_RESULTS_VIEW));
+        self::assertTrue($permissions->hasPermission('OPERATOR', \App\Services\PermissionService::PSYCHOLOGY_RESULTS_VIEW));
         foreach ([
-            \\App\\Services\\PermissionService::PSYCHOLOGY_RESPONSES_VIEW,
-            \\App\\Services\\PermissionService::PSYCHOLOGY_SCORING,
-            \\App\\Services\\PermissionService::PSYCHOLOGY_EXPORT,
-            \\App\\Services\\PermissionService::PSYCHOLOGY_FINALIZE,
-            \\App\\Services\\PermissionService::PSYCHOLOGY_AUDIT_VIEW,
+            \App\Services\PermissionService::PSYCHOLOGY_RESPONSES_VIEW,
+            \App\Services\PermissionService::PSYCHOLOGY_SCORING,
+            \App\Services\PermissionService::PSYCHOLOGY_EXPORT,
+            \App\Services\PermissionService::PSYCHOLOGY_FINALIZE,
+            \App\Services\PermissionService::PSYCHOLOGY_AUDIT_VIEW,
         ] as $permission) {
             self::assertTrue($permissions->hasPermission('ADMIN', $permission));
             self::assertFalse($permissions->hasPermission('OPERATOR', $permission));
