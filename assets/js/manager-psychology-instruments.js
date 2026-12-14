@@ -145,8 +145,11 @@
     const syncItemSectionMode = () => {
         const objective = selectedItemSectionType() === 'OBJECTIVE';
         const matrixScoring = objective && state.version?.scoring_model !== 'MANUAL';
+        const itemResponseMode = selectedItemResponseMode();
         $('psychOptionEditor').closest('.border').hidden = !objective;
         $('psychScoreEditor').closest('.border').hidden = !matrixScoring;
+        $('psychReverseScoringField').hidden = !matrixScoring || itemResponseMode === 'MOST_LEAST';
+        if ($('psychReverseScoringField').hidden) $('psychItemReverseScoring').value = '0';
         $('psychAddOption').disabled = !objective || !state.version || state.version.status !== 'DRAFT';
         if (!objective) {
             $('psychItemOptions').value = '[]';
