@@ -42,9 +42,9 @@
                             <option value="MOTIVATION">Motivasi</option>
                             <option value="LEARNING_STYLE">Gaya dan Kebiasaan Belajar</option>
                         </select>
-                        <label class="cbt-form-label" for="psychNotes">Catatan / Tujuan dan Kegunaan</label>
+                        <label class="cbt-form-label" for="psychNotes">Tujuan/Kegunaan Instrumen</label>
                         <textarea class="form-control mb-1" id="psychNotes" rows="2" aria-describedby="psychNotesHelp" required></textarea>
-                        <div class="form-text mb-3" id="psychNotesHelp">Tuliskan tujuan atau kegunaan pengukuran agar penyusun dan operator memahami maksud instrumen.</div>
+                        <div class="form-text mb-3" id="psychNotesHelp">Tuliskan tujuan atau kegunaan pengukuran. Keterangan tambahan bersifat opsional dan dapat disertakan di sini.</div>
                         <button class="btn btn-cbt-primary w-100" type="submit" id="psychIdentitySubmit">Buat Instrumen</button>
                     </form>
                     <button class="btn btn-cbt-primary w-100 mt-3" type="button" data-psych-step-target="sections">Lanjut ke Bagian</button>
