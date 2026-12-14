@@ -138,6 +138,7 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('data-psych-step-instrument-column', $view);
         self::assertStringContainsString('Ikuti urutan kerja:', $view);
         self::assertStringContainsString('setAuthoringStep', $script);
+        self::assertStringContainsString('Tambahkan minimal satu Bagian dan satu Dimensi', $script);
         self::assertStringContainsString("panel.classList.toggle('d-none'", $script);
         self::assertStringContainsString("instrumentColumn.classList.toggle('col-xl-12'", $script);
         self::assertStringContainsString('/template/docx', $script);
@@ -157,6 +158,12 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertTrue($identity < $structure);
         self::assertTrue($structure < $items);
         self::assertTrue($items < $import);
+        $structurePanel = substr($view, $structure, $items - $structure);
+        self::assertStringNotContainsString('data-psych-step-panel="items"', $structurePanel);
+        self::assertStringContainsString('<div class="row g-3" data-psych-step-panel="items">', $view);
+        self::assertStringContainsString('Lanjut ke Struktur', $view);
+        self::assertStringContainsString('Lanjut ke Butir & Penskoran', $view);
+        self::assertStringContainsString('Lanjut ke Template Word & Impor', $view);
         self::assertStringContainsString('id="psychScoringPanel"', $view);
     }
 
