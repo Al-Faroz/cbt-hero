@@ -63,39 +63,39 @@ Pemeriksaan ini adalah review source dan dokumen GitHub. Ini **bukan** eksekusi 
 | A-09 | DOCX dinamis dari versi DRAFT dan struktur aktual; MATRIX punya tabel pedoman skor, MANUAL tidak; jumlah blok sesuai planned count. (Authoring §5–6) | `templateForVersion` membaca versi, section, dimension, response mode, scoring model, dan planned count; generator membedakan MATRIX/MANUAL. | SOURCE ALIGNED |
 | A-10 | Upload → staging → validasi → preview → exclude/include → commit eksplisit dan transaksional. (Authoring §7) | `PsychologyImportService` menyediakan upload, validate, job detail, exclude/include, dan commit; route/controller terpisah. | SOURCE ALIGNED; perlu runtime failure-path |
 | A-11 | Validasi DOCX, versi, section, planned count, opsi, dimensi, matriks, reverse, MOST_LEAST, MANUAL, sanitizer/media. (Authoring §7) | Import validator memeriksa tipe, opsi, matriks/role, dimensi, reverse, dan model; staging menyimpan hasil validasi. | SOURCE ALIGNED; parity lintas jalur perlu diperkuat |
-| A-12 | Word dan Manual Editor memakai normalized contract, response/scoring validation, dimension mapping, reverse guard, shared renderer. (Master §15.3; Authoring §3.2 dan §8) | Keduanya menyimpan revision/option/scoring matrix/dimension map yang sama dan memakai renderer yang sama; validasi import dan editor masih memiliki jalur implementasi berbeda. | PARTIAL — parity harus dibuktikan dengan contract tests lintas jalur |
+| A-12 | Word dan Manual Editor memakai normalized contract, response/scoring validation, dimension mapping, reverse guard, shared renderer. (Master §15.3; Authoring §3.2 dan §8) | PR #39 memakai `PsychologyItemContractValidator` bersama untuk create/revise Manual Editor dan DOCX import; PR #40 memakai validator yang sama pada Preflight publikasi. | SOURCE ALIGNED; browser/operator acceptance Tahap G |
 | A-13 | Gambar DOCX dibatasi pada Pernyataan, dengan batas jumlah/ukuran dan sanitasi. (Authoring §6–7) | Import menolak gambar di kolom selain Pernyataan; ekstraksi dibatasi 20 gambar, 5 MB/gambar, 10 MB total; poster menyampaikan batas. | SOURCE ALIGNED |
 | A-14 | Perubahan authoring hanya pada DRAFT/unlocked; versi yang telah digunakan Preparation immutable. (Master §15.3; Authoring §8 dan §10) | Service memakai row lock dan menolak perubahan saat status bukan DRAFT/locked; fingerprint diperbarui pada perubahan draft. | SOURCE ALIGNED |
 | A-15 | Preparation membekukan versi, fingerprint, struktur, populasi; runtime tidak boleh bergantung pada draft yang berubah. (Master §39 dan §39.3) | `PsychologyPreparationService` menyimpan assignment/version/population snapshots dan memeriksa target/replacement. | SOURCE ALIGNED; race acceptance tetap diperlukan |
 | A-16 | Answer Sync memvalidasi payload/ownership/revision; scoring server-side; Answer Sync dan Result Snapshot konsisten. (Master §39.2.1 dan security/API contracts) | `PsychologyAnswerService`, `PsychologyScoringService`, serta shared Attempt/Answer Sync services; focused 5F/5J tests. | SOURCE ALIGNED; full browser E2E deferred |
 | A-17 | Norma hanya dipakai untuk population key yang cocok; tidak mengarang norma/interpretasi. (Master §39.3 dan Authoring §5.7) | Preparation membekukan population key; scoring memakai exact population key dan menyimpan status bila tidak cocok. | SOURCE ALIGNED |
 | A-18 | Hasil Psikologi tidak ditampilkan ke peserta dan tidak masuk Public Live Scoring. (Master §39.4) | Hasil dikelola pada manager result domain; acceptance 5F dan route manager. | SOURCE ALIGNED; perlu negative HTTP test peserta |
-| A-19 | Hasil/report dapat memuat dimensi, normalisasi, norma, profil, response detail, Excel, PDF, individual PDF. (Master §39.5) | Official pointer menjadi sumber index/export; CSV, XLSX, halaman print jadwal, dan halaman print individu tersedia. | PARTIAL — PDF saat ini berupa halaman print browser; PDF hasil browser belum dibuktikan |
-| A-20 | Akses hasil, response detail, scoring, export, dan audit dipisah sesuai permission. (Master §2; security/API contract) | Route manager memakai filter permission terpisah untuk results.view, responses.view, scoring.manage, results.export, audit.view. | SOURCE ALIGNED; perlu pengujian role matrix HTTP |
+| A-19 | Hasil/report dapat memuat dimensi, normalisasi, norma, profil, response detail, Excel, PDF, individual PDF. (Master §39.5) | Official pointer menjadi sumber index/export; CSV, XLSX, print view jadwal dan individu, snapshot dimensi/norma/profil tersedia. PR #40 memperbaiki deskripsi audit format. | SOURCE ALIGNED untuk print-to-PDF browser; uji browser/A4 Tahap G belum dilakukan; tidak ada klaim PDF server-side |
+| A-20 | Akses hasil, response detail, scoring, export, dan audit dipisah sesuai permission. (Master §2; security/API contract) | Route manager memakai filter permission terpisah untuk results.view, responses.view, scoring.manage, results.export, audit.view; index menyembunyikan identitas/snapshot untuk role tanpa response view. | SOURCE ALIGNED; pengujian role matrix HTTP Tahap G |
 
 ## 4. Gap dan temuan yang harus ditindaklanjuti
 
-### G-01 — Parity validator Word dan Manual Editor belum dibuktikan menyeluruh
+### G-01 — Parity validator Word dan Manual Editor (DITUTUP SOURCE-LEVEL PR #39/#40)
 
 **Temuan:** `PsychologyInstrumentService` menangani create/revise item, sedangkan `PsychologyImportService` mempunyai validator staging sendiri. Keduanya memeriksa kontrak yang beririsan, tetapi source review belum membuktikan seluruh kombinasi invalid payload menghasilkan keputusan identik.
 
-**Tindak lanjut Tahap B–D/E:**
+**Hasil PR #39/#40:** shared validator dipakai pada create/revise, import validation, dan publication preflight. Unit + MariaDB negative tests menutup gap source-level ini. Browser/operator acceptance tetap Tahap G.
 - Buat satu matriks fixture valid/invalid untuk item type, response mode, options, dimension map, scoring tuples, duplicate tuples, reverse scoring, MOST_LEAST, nilai negatif, dan Max Point.
 - Jalankan fixture yang sama melalui Manual Editor dan DOCX staging/commit.
 - Bila hasil berbeda, satukan domain validation tanpa mengubah kontrak Master.
 - Tambahkan regression test untuk create, revise, import validate, dan commit.
 
-### G-02 — Deskripsi audit ekspor selalu menyebut CSV
+### G-02 — Deskripsi audit ekspor selalu menyebut CSV (DITUTUP PR #40)
 
 **Temuan:** `PsychologyResultService::exportCsv(int $jadwalId, array $actor, string $format = 'CSV')` menerima format dan menyimpan `format` pada metadata audit, tetapi deskripsi aktivitas yang dikirim ke `AuditService` tetap berbunyi “Export CSV hasil psikologi” saat dipanggil dari XLSX maupun PDF/print.
 
-**Tindak lanjut Tahap E:**
+**Hasil PR #40:** audit description membedakan CSV, XLSX, dan PRINT; unit test memverifikasi label. Tidak ada perubahan official pointer.
 - Ubah deskripsi audit agar mengikuti format aktual (CSV, XLSX, atau PRINT/PDF).
 - Pertahankan event key yang stabil bila diperlukan untuk kompatibilitas.
 - Tambahkan test bahwa metadata dan deskripsi audit sesuai format.
 - Jangan mengubah sumber data official pointer.
 
-### G-03 — PDF belum terbukti sebagai file PDF hasil end-to-end
+### G-03 — PDF belum terbukti sebagai file PDF hasil end-to-end (ACCEPTANCE BROWSER TAHAP G)
 
 **Temuan:** Route jadwal dan individu menghasilkan halaman HTML yang menyediakan browser print / “Simpan PDF”. Ini merupakan print view, bukan bukti server menghasilkan berkas PDF.
 
@@ -112,7 +112,7 @@ Pemeriksaan ini adalah review source dan dokumen GitHub. Ini **bukan** eksekusi 
 - Pastikan media option dari Manual Editor melewati sanitizer, ownership, revision binding, manifest, dan cleanup.
 - Uji renderer yang sama pada preview, Preparation, dan participant runtime.
 
-### G-05 — Full acceptance browser/HTTP/operator belum PASS
+### G-05 — Full acceptance browser/HTTP/operator belum PASS (TAHAP G)
 
 **Temuan:** Dokumen Phase 5F mencatat focused PASS untuk PHP 8.2/8.3, JavaScript syntax, PHPUnit, dan MariaDB 10.4, tetapi secara eksplisit menunda full HTTP/browser/mobile dan operational acceptance. Audit integrasi tanggal 1 Desember adalah bukti historis, bukan pengganti pengujian setelah source authoring/report terbaru.
 
