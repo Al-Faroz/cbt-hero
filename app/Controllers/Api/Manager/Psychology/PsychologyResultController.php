@@ -29,6 +29,44 @@ class PsychologyResultController extends BaseController
             ->setBody($result['data']['csv']);
     }
 
+    public function exportXlsx(string $jadwalId)
+    {
+        $this->response->setHeader('Cache-Control', 'no-store, private');
+        $result = (new PsychologyResultService())->exportXlsx((int) $jadwalId, $this->actor());
+        if (!($result['ok'] ?? false))
+            return $this->apiError($result['code'], $result['message'], $result['status']);
+        return $this->response->setStatusCode(200)
+            ->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $result['data']['filename'] . '"')
+            ->setHeader('Cache-Control', 'no-store, private')
+            ->setHeader('X-Content-Type-Options', 'nosniff')
+            ->setBody($result['data']['content']);
+    }
+
+    public function printable(string $jadwalId)
+    {
+        $this->response->setHeader('Cache-Control', 'no-store, private');
+        $result = (new PsychologyResultService())->printable((int) $jadwalId, $this->actor());
+        if (!($result['ok'] ?? false)) {
+            return $this->response->setStatusCode((int) $result['status'])->setBody(esc($result['message']));
+        }
+        return $this->response->setBody(view('manager/report/print', [
+            'report' => $result['data'], 'pageTitle' => $result['data']['title'],
+        ]));
+    }
+
+    public function individualPdf(string $snapshotId)
+    {
+        $this->response->setHeader('Cache-Control', 'no-store, private');
+        $result = (new PsychologyResultService())->detail((int) $snapshotId, $this->actor());
+        if (!($result['ok'] ?? false)) {
+            return $this->response->setStatusCode((int) $result['status'])->setBody(esc($result['message']));
+        }
+        return $this->response->setBody(view('manager/psychology/individual-print', [
+            'data' => $result['data'], 'pageTitle' => 'Laporan Individu Psikologis',
+        ]));
+    }
+
     public function auditHistory(string $jadwalId)
     {
         $this->response->setHeader('Cache-Control', 'no-store, private');
