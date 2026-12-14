@@ -181,6 +181,11 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('Model MANUAL tidak menggunakan matriks', $script);
         self::assertStringContainsString('psychScoringModelForm', $view);
         self::assertStringContainsString("scoring_model: 'MATRIX'", $script);
+        self::assertStringContainsString('psychReverseScoringField', $view);
+        self::assertStringContainsString('pendingImportJobs', $service);
+        self::assertStringContainsString('staging yang belum di-commit', $service);
+        self::assertStringContainsString('state.preflightPassed', $script);
+        self::assertStringContainsString('Jalankan Preflight dan selesaikan seluruh temuan wajib', $script);
     }
 
     public function testInstrumentPurposeIsRequiredByIdentityContract(): void
@@ -190,6 +195,7 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString("$" . "notes === ''", $service);
         self::assertStringContainsString('id="psychNotes"', $view);
         self::assertStringContainsString('id="psychNotesHelp"', $view);
+        self::assertStringContainsString('psychNotes">Tujuan/Kegunaan Instrumen', $view);
         self::assertStringContainsString('aria-describedby="psychNotesHelp" required', $view);
     }
 
