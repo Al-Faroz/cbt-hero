@@ -115,7 +115,7 @@ final class PsychologyRouteAuthorizationTest extends CIUnitTestCase
         $view = file_get_contents(APPPATH . 'Views/manager/psychology/results.php');
         self::assertIsString($view);
         self::assertStringContainsString(
-            "$canViewPsychologyResponses ? 'Peserta' : 'Informasi'",
+            '$canViewPsychologyResponses ? \'Peserta\' : \'Informasi\'',
             $view
         );
         self::assertStringContainsString("data-can-view-responses=", $view);
@@ -125,7 +125,7 @@ final class PsychologyRouteAuthorizationTest extends CIUnitTestCase
     {
         $routes = file_get_contents(APPPATH . 'Config/Routes.php');
         self::assertIsString($routes);
-        $psychologyStart = strpos($routes, "$psychology = ");
+        $psychologyStart = strpos($routes, '$psychology = ');
         $bankExcel = strpos($routes, "import-template/bank-soal.xlsx");
         self::assertNotFalse($psychologyStart);
         self::assertNotFalse($bankExcel);
