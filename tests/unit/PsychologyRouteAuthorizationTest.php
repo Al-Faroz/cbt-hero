@@ -110,6 +110,32 @@ final class PsychologyRouteAuthorizationTest extends CIUnitTestCase
     }
 
 
+    public function testRestrictedOperatorResultViewDoesNotExposeParticipantColumnLabel(): void
+    {
+        $view = file_get_contents(APPPATH . 'Views/manager/psychology/results.php');
+        self::assertIsString($view);
+        self::assertStringContainsString(
+            "$canViewPsychologyResponses ? 'Peserta' : 'Informasi'",
+            $view
+        );
+        self::assertStringContainsString("data-can-view-responses=", $view);
+    }
+
+    public function testPsychologyExcelImportIsClosedWithoutRemovingAcademicExcelTemplate(): void
+    {
+        $routes = file_get_contents(APPPATH . 'Config/Routes.php');
+        self::assertIsString($routes);
+        $psychologyStart = strpos($routes, "$psychology = ");
+        $bankExcel = strpos($routes, "import-template/bank-soal.xlsx");
+        self::assertNotFalse($psychologyStart);
+        self::assertNotFalse($bankExcel);
+        $psychologyRoutes = substr($routes, $psychologyStart, $bankExcel - $psychologyStart);
+        self::assertStringNotContainsString("psychology/template/xlsx", $psychologyRoutes);
+        self::assertStringNotContainsString("psychology/template/excel", $psychologyRoutes);
+        self::assertStringContainsString("import-template/bank-soal.xlsx", $routes);
+    }
+
+
     public function testPsychologyResultsNeverEnterParticipantOrPublicLiveScoringRoutes(): void
     {
         $routes = file_get_contents(APPPATH . 'Config/Routes.php');
