@@ -57,7 +57,7 @@
                     <h2 class="fs-6 mb-3">Daftar Hasil</h2>
                     <div class="table-responsive">
                         <table class="table manager-table mb-0">
-                            <thead><tr><th>Peserta</th><th>Skor Mentah</th><th>Status</th><th></th></tr></thead>
+                            <thead><tr><th><?= $canViewPsychologyResponses ? 'Peserta' : 'Informasi' ?></th><th>Skor Mentah</th><th>Status</th><th></th></tr></thead>
                             <tbody id="psychResultRows"><tr><td colspan="4" class="text-secondary">Pilih Jadwal.</td></tr></tbody>
                         </table>
                     </div>
