@@ -24,8 +24,14 @@ final class PsychologyHttpAcceptanceTest extends CIUnitTestCase
 
     public function testPsychologyResultEndpointIsNotExposedInParticipantRealm(): void
     {
-        $response = $this->get('api/psychology/jadwal/1/results');
-
-        $response->assertStatus(404);
+        try {
+            $this->get('api/psychology/jadwal/1/results');
+            self::fail('Participant realm must not register a Psychology result endpoint.');
+        } catch (PageNotFoundException $exception) {
+            self::assertStringContainsString(
+                "api/psychology/jadwal/1/results",
+                $exception->getMessage()
+            );
+        }
     }
 }
