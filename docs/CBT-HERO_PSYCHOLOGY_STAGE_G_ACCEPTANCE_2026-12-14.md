@@ -1,10 +1,10 @@
 # CBT-HERO — Tahap G Acceptance Tes Psikologi V1
 
-Tanggal: 14 Desember 2026  
+Tanggal pembaruan: 16 Desember 2026  
 Acuan tertinggi: `docs/CBT-HERO_DOKUMEN_ACUAN_UTAMA.md` v1.6 §39  
 Acuan turunan: `docs/CBT-HERO_PSYCHOLOGY_AUTHORING_REDESIGN_SPEC.md` §12–14  
-Baseline: `main` setelah PR #40 (`f5f7207dca80c15aef8e27fd1a2394a5c8dcc4d5`)  
-Branch: `test/psychology-stage-g-acceptance-e2e`
+Baseline: `main` setelah PR #41 (`6f6dba6c94c580dc895699a33da6fad130204126`)  
+Tindak lanjut acceptance: `fix/psychology-stage-g-http-acceptance`
 
 ## 1. Batas penerimaan
 
@@ -50,16 +50,21 @@ Automated test memeriksa:
 - route peserta tidak mendaftarkan endpoint hasil Psikologi;
 - Live Scoring publik tidak membaca snapshot dimensi Psikologi.
 
+### G-04 — HTTP realm acceptance
+
+Tindak lanjut Tahap G menambahkan Feature Tests HTTP melalui CodeIgniter FeatureTestTrait untuk memastikan endpoint API Manager Psikologi menolak request tanpa sesi dengan HTTP 401 dan endpoint hasil Psikologi tidak tersedia pada realm Peserta (HTTP 404). Tes ini memeriksa routing dan filter aktual, bukan sekadar pencarian teks source. Hasil final pada PR #42: Feature Test HTTP berjalan pada CodeIgniter test app. Request tanpa sesi ke Manager API menghasilkan HTTP 401 dengan `AUTH_REQUIRED`; route hasil Psikologi pada realm Peserta tidak terdaftar dan ditolak oleh router (PageNotFound/404).
+
 ## 3. Hasil automated CI
 
 CI berhasil menjalankan rangkaian automated acceptance pada MariaDB disposable. Bukti run pada commit `05aa7d4658fee0783115f94b1c8b95e8661da0f8`:
 
 - PHP 8.2 dan PHP 8.3 lint + JavaScript syntax: PASS.
-- Psychology route authorization/norm/unit acceptance: PASS, masing-masing 34 tests / 192 assertions pada PHP 8.2 dan PHP 8.3.
-- Full unit regression: PASS, masing-masing 64 tests / 471 assertions pada PHP 8.2 dan PHP 8.3.
-- Batch 5G integration contracts: PASS, masing-masing 51 tests / 426 assertions pada PHP 8.2 dan PHP 8.3.
+- Psychology route authorization/norm/unit acceptance: PASS, masing-masing 36 tests / 201 assertions pada PHP 8.2 dan PHP 8.3.
+- Full unit regression: PASS, masing-masing 68 tests / 484 assertions pada PHP 8.2 dan PHP 8.3.
+- Batch 5G integration contracts: PASS, masing-masing 53 tests / 435 assertions pada PHP 8.2 dan PHP 8.3.
 - MariaDB 10.4 runtime lifecycle: PASS, 4 tests / 144 assertions.
 - MariaDB 10.4 versioning/import acceptance: PASS, 5 tests / 166 assertions.
+- HTTP realm acceptance: PASS; Manager API unauthenticated = 401, route hasil Psikologi pada realm Peserta = tidak terdaftar (404).
 
 Pada pengujian awal ditemukan workflow Batch 5F tidak menerapkan migration 6D payload_hash. Urutan disposable migration diperbaiki menjadi Schema → 6D idempotency ledger → 6D payload hash → 5F versioning → 5G → 5H → 5I. Tidak ada perubahan schema produksi.
 
@@ -72,15 +77,16 @@ Hasil akhir CI diverifikasi ulang setelah diagnostic sementara dihapus:
 | ID | Skenario | Bukti | Status |
 |---|---|---|---|
 | AG-01 | Preparation membekukan versi dan assignment | MariaDB service test | PASS |
-| AG-02 | START melalui shared Attempt service | MariaDB service test | Menunggu CI branch |
-| AG-03 | Bootstrap menampilkan MOST_LEAST dan opsi | MariaDB service test | Menunggu CI branch |
-| AG-04 | Answer Sync ACK dan menyimpan {most, least} | MariaDB service test | Menunggu CI branch |
-| AG-05 | Attempt finish tidak membocorkan hasil Psikologi | MariaDB service test | Menunggu CI branch |
-| AG-06 | Manager finalization membuat PSYCHOLOGY snapshot dan official pointer | MariaDB service test | Menunggu CI branch |
-| AG-07 | Manager melihat hasil, detail, CSV, XLSX, dan print data | MariaDB service test | Menunggu CI branch |
-| AG-08 | Operator hanya melihat agregat; akses detail/export/scoring/audit ditolak | MariaDB + unit permission test | Menunggu CI branch |
-| AG-09 | Tidak ada hasil Psikologi di realm peserta/Public Live Scoring | Unit route/source regression | Menunggu CI branch |
-| AG-10 | Role permission ditegakkan pada service dan route | Unit + MariaDB | Menunggu CI branch |
+| AG-02 | START melalui shared Attempt service | MariaDB service test | PASS |
+| AG-03 | Bootstrap menampilkan MOST_LEAST dan opsi | MariaDB service test | PASS |
+| AG-04 | Answer Sync ACK dan menyimpan {most, least} | MariaDB service test | PASS |
+| AG-05 | Attempt finish tidak membocorkan hasil Psikologi | MariaDB service test | PASS |
+| AG-06 | Manager finalization membuat PSYCHOLOGY snapshot dan official pointer | MariaDB service test | PASS |
+| AG-07 | Manager melihat hasil, detail, CSV, XLSX, dan print data | MariaDB service test | PASS |
+| AG-08 | Operator hanya melihat agregat; akses detail/export/scoring/audit ditolak | MariaDB + unit permission test | PASS |
+| AG-09 | Tidak ada hasil Psikologi di realm peserta/Public Live Scoring | Unit route/source regression | PASS |
+| AG-10 | Role permission ditegakkan pada service dan route | Unit + MariaDB | PASS |
+| AG-11 | HTTP request tanpa sesi ditolak; hasil Psikologi tidak memiliki route Peserta | CodeIgniter FeatureTestTrait, HTTP route/filter aktual | PASS |
 
 ## 5. Checklist browser operator/guru — wajib dijalankan pada aplikasi hidup
 
@@ -137,8 +143,9 @@ Gunakan data uji yang tidak berisi data psikologis sensitif peserta nyata. Catat
 
 - Source/security hardening: PASS automated dan sudah merged melalui PR #41.
 - Automated runtime E2E: PASS pada MariaDB 10.4 disposable; CI final seluruh 6 checks PASS.
-- Browser/HTTP manual acceptance: BELUM DIJALANKAN.
+- HTTP realm acceptance: PASS pada Feature Test.
+- Browser desktop/mobile acceptance: BELUM DIJALANKAN.
 - Operator/guru usability acceptance: BELUM DIJALANKAN.
-- Full Stage G: **NOT YET PASS** sampai browser dan operator/guru menyelesaikan checklist BG-01–BG-22.
+- Full Stage G: **NOT YET PASS** sampai browser desktop/mobile dan operator/guru menyelesaikan checklist BG-01–BG-22.
 
 Tidak ada klaim bahwa aplikasi lokal pengguna telah dijalankan atau bahwa operator/guru telah menguji alur. Tidak ada dump SQL produksi yang diminta karena pekerjaan automated saat ini tidak memerlukannya.
