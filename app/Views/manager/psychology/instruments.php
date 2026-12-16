@@ -36,6 +36,7 @@
                         <input class="form-control mb-2" id="psychName" maxlength="180" required>
                         <label class="cbt-form-label" for="psychCategory">Kategori Instrumen</label>
                         <select class="form-select mb-2" id="psychCategory" required>
+                            <option value="">Pilih kategori instrumen...</option>
                             <option value="PERSONALITY">Kepribadian</option>
                             <option value="INTEREST">Minat</option>
                             <option value="ATTITUDE">Sikap</option>
