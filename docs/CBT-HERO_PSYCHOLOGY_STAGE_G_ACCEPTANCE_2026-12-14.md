@@ -1,10 +1,10 @@
 # CBT-HERO — Tahap G Acceptance Tes Psikologi V1
 
-Tanggal: 14 Desember 2026  
+Tanggal pembaruan: 16 Desember 2026  
 Acuan tertinggi: `docs/CBT-HERO_DOKUMEN_ACUAN_UTAMA.md` v1.6 §39  
 Acuan turunan: `docs/CBT-HERO_PSYCHOLOGY_AUTHORING_REDESIGN_SPEC.md` §12–14  
-Baseline: `main` setelah PR #40 (`f5f7207dca80c15aef8e27fd1a2394a5c8dcc4d5`)  
-Branch: `test/psychology-stage-g-acceptance-e2e`
+Baseline: `main` setelah PR #41 (`6f6dba6c94c580dc895699a33da6fad130204126`)  
+Tindak lanjut acceptance: `fix/psychology-stage-g-http-acceptance`
 
 ## 1. Batas penerimaan
 
@@ -50,6 +50,10 @@ Automated test memeriksa:
 - route peserta tidak mendaftarkan endpoint hasil Psikologi;
 - Live Scoring publik tidak membaca snapshot dimensi Psikologi.
 
+### G-04 — HTTP realm acceptance
+
+Tindak lanjut Tahap G menambahkan Feature Tests HTTP melalui CodeIgniter FeatureTestTrait untuk memastikan endpoint API Manager Psikologi menolak request tanpa sesi dengan HTTP 401 dan endpoint hasil Psikologi tidak tersedia pada realm Peserta (HTTP 404). Tes ini memeriksa routing dan filter aktual, bukan sekadar pencarian teks source. Hasil final mengikuti CI PR tindak lanjut.
+
 ## 3. Hasil automated CI
 
 CI berhasil menjalankan rangkaian automated acceptance pada MariaDB disposable. Bukti run pada commit `05aa7d4658fee0783115f94b1c8b95e8661da0f8`:
@@ -72,15 +76,15 @@ Hasil akhir CI diverifikasi ulang setelah diagnostic sementara dihapus:
 | ID | Skenario | Bukti | Status |
 |---|---|---|---|
 | AG-01 | Preparation membekukan versi dan assignment | MariaDB service test | PASS |
-| AG-02 | START melalui shared Attempt service | MariaDB service test | Menunggu CI branch |
-| AG-03 | Bootstrap menampilkan MOST_LEAST dan opsi | MariaDB service test | Menunggu CI branch |
-| AG-04 | Answer Sync ACK dan menyimpan {most, least} | MariaDB service test | Menunggu CI branch |
-| AG-05 | Attempt finish tidak membocorkan hasil Psikologi | MariaDB service test | Menunggu CI branch |
-| AG-06 | Manager finalization membuat PSYCHOLOGY snapshot dan official pointer | MariaDB service test | Menunggu CI branch |
-| AG-07 | Manager melihat hasil, detail, CSV, XLSX, dan print data | MariaDB service test | Menunggu CI branch |
-| AG-08 | Operator hanya melihat agregat; akses detail/export/scoring/audit ditolak | MariaDB + unit permission test | Menunggu CI branch |
-| AG-09 | Tidak ada hasil Psikologi di realm peserta/Public Live Scoring | Unit route/source regression | Menunggu CI branch |
-| AG-10 | Role permission ditegakkan pada service dan route | Unit + MariaDB | Menunggu CI branch |
+| AG-02 | START melalui shared Attempt service | MariaDB service test | PASS |
+| AG-03 | Bootstrap menampilkan MOST_LEAST dan opsi | MariaDB service test | PASS |
+| AG-04 | Answer Sync ACK dan menyimpan {most, least} | MariaDB service test | PASS |
+| AG-05 | Attempt finish tidak membocorkan hasil Psikologi | MariaDB service test | PASS |
+| AG-06 | Manager finalization membuat PSYCHOLOGY snapshot dan official pointer | MariaDB service test | PASS |
+| AG-07 | Manager melihat hasil, detail, CSV, XLSX, dan print data | MariaDB service test | PASS |
+| AG-08 | Operator hanya melihat agregat; akses detail/export/scoring/audit ditolak | MariaDB + unit permission test | PASS |
+| AG-09 | Tidak ada hasil Psikologi di realm peserta/Public Live Scoring | Unit route/source regression | PASS |
+| AG-10 | Role permission ditegakkan pada service dan route | Unit + MariaDB | PASS |
 
 ## 5. Checklist browser operator/guru — wajib dijalankan pada aplikasi hidup
 
@@ -137,7 +141,8 @@ Gunakan data uji yang tidak berisi data psikologis sensitif peserta nyata. Catat
 
 - Source/security hardening: PASS automated dan sudah merged melalui PR #41.
 - Automated runtime E2E: PASS pada MariaDB 10.4 disposable; CI final seluruh 6 checks PASS.
-- Browser/HTTP manual acceptance: BELUM DIJALANKAN.
+- HTTP realm acceptance: ditambahkan sebagai Feature Test pada PR tindak lanjut; menunggu CI.
+- Browser desktop/mobile acceptance: BELUM DIJALANKAN.
 - Operator/guru usability acceptance: BELUM DIJALANKAN.
 - Full Stage G: **NOT YET PASS** sampai browser dan operator/guru menyelesaikan checklist BG-01–BG-22.
 
