@@ -241,6 +241,16 @@ final class Batch5hAuthoringContractTest extends CIUnitTestCase
         self::assertStringContainsString('aria-describedby="psychNotesHelp" required', $view);
     }
 
+    public function testInstrumentCategoryMustBeExplicitAndLegacyNullIsNotDefaulted(): void
+    {
+        $view = $this->source('Views/manager/psychology/instruments.php');
+        $script = $this->source('../assets/js/manager-psychology-instruments.js');
+        self::assertStringContainsString('<option value="">Pilih kategori instrumen...</option>', $view);
+        self::assertStringContainsString("$('psychCategory').value = state.instrument.category || '';", $script);
+        self::assertStringContainsString("$('psychCategory').value = '';", $script);
+        self::assertStringNotContainsString("$('psychCategory').value = 'PERSONALITY';", $script);
+    }
+
     public function testNegativePointsAreAllowedOnlyForMostLeastLeastRole(): void
     {
         $service = new PsychologyInstrumentService();
