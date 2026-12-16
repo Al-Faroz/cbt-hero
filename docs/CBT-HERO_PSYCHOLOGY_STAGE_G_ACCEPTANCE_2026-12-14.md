@@ -4,7 +4,7 @@ Tanggal pembaruan: 16 Desember 2026
 Acuan tertinggi: `docs/CBT-HERO_DOKUMEN_ACUAN_UTAMA.md` v1.6 §39  
 Acuan turunan: `docs/CBT-HERO_PSYCHOLOGY_AUTHORING_REDESIGN_SPEC.md` §12–14  
 Baseline: `main` setelah PR #41 (`6f6dba6c94c580dc895699a33da6fad130204126`)  
-Tindak lanjut acceptance: `fix/psychology-stage-g-http-acceptance`
+Tindak lanjut acceptance: PR #42 (merged)
 
 ## 1. Batas penerimaan
 
@@ -71,6 +71,7 @@ Pada pengujian awal ditemukan workflow Batch 5F tidak menerapkan migration 6D pa
 Hasil akhir CI diverifikasi ulang setelah diagnostic sementara dihapus:
 - Head PR final: `bc9f1ccfded3f4c9fa13e1a5c67f44e86b0c5f63` — seluruh 6 checks PASS.
 - PR #41 merged ke `main`: `6f6dba6c94c580dc895699a33da6fad130204126`.
+- PR #42 HTTP acceptance + UI restriction regression: head `61b3deadea51d3719e78a58e86e024a88a358ee0`, seluruh 6 checks PASS, merged ke `main` pada `83642180c7f50bc54cc1c430dc0cc0dd18016565`.
 
 ## 4. Matriks automated acceptance
 
