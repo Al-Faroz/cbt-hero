@@ -63,11 +63,11 @@
         const selected = Boolean(state.instrument);
         if (selected) {
             $('psychName').value = state.instrument.nama || '';
-            $('psychCategory').value = state.instrument.category || 'PERSONALITY';
+            $('psychCategory').value = state.instrument.category || '';
             $('psychNotes').value = state.instrument.notes || '';
         } else {
             $('psychName').value = '';
-            $('psychCategory').value = 'PERSONALITY';
+            $('psychCategory').value = '';
             $('psychNotes').value = '';
         }
         const submit = $('psychIdentitySubmit');
