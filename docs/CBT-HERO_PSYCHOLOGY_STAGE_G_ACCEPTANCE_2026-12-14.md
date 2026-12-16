@@ -135,8 +135,10 @@ Gunakan data uji yang tidak berisi data psikologis sensitif peserta nyata. Catat
 
 ## 7. Dump database dan keselamatan data
 
-- Tidak ada perubahan schema/migrasi pada Tahap G.
-- CI memakai database MariaDB disposable yang dibangun dari schema dan migrasi berurutan pada workflow; dump produksi tidak diperlukan untuk automated acceptance.
+- Tidak ada perubahan schema/migrasi produksi yang menjadi requirement Tahap G; CI tetap memakai database MariaDB disposable yang dibangun dari schema dan migrasi berurutan.
+- Pemeriksaan read-only terhadap dump lokal yang dikirim pada 16 Desember 2026 menemukan drift spesifik: tabel `psych_instrument` sudah memiliki tabel/relasi versioning Batch 5F, tetapi kolom `category` tidak ada. Upgrade resmi `CBT-HERO_PHASE_5F_PSYCHOLOGY_VERSIONING_UPGRADE.sql` secara eksplisit menambahkan kolom tersebut. Source `PsychologyInstrumentService` saat ini membaca dan menulis kolom `category`, sehingga BG-02 dapat gagal pada database lokal sebelum perbaikan.
+- Dump memuat satu instrumen DRAFT lama tanpa metadata kategori. Kategori tidak boleh ditebak atau diisi otomatis. UI diperbaiki agar kategori kosong harus dipilih eksplisit oleh Operator; tidak ada fallback diam-diam ke PERSONALITY.
+- Repair terbatas dan idempotent tersedia pada `docs/CBT-HERO_PSYCHOLOGY_CATEGORY_SCHEMA_REPAIR_2026-12-16.sql`. Script hanya mengubah database bernama `cbt_hero`, hanya menambahkan kolom nullable yang hilang, dan tidak mengubah data instrumen. Backup tetap wajib sebelum eksekusi. Setelah repair, Operator harus menetapkan kategori instrumen lama secara eksplisit.
 - Jangan jalankan test destructive pada database lokal/produksi. Gunakan database uji terpisah dan data dummy.
 - Acceptance browser lokal dapat memakai data dummy yang dibuat melalui UI; jangan mengunggah data psikologis peserta nyata ke lingkungan uji.
 
